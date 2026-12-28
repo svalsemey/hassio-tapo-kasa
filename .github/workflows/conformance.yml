@@ -5,9 +5,9 @@ name: Conformance
 # at run time, verified against the pinned checksums, read as data only and
 # removed at the end of the job; they are never committed, cached, uploaded
 # or printed. Only fixture names, outcome classes, counts and the names the
-# ledger does not know leave the job. The release workflow calls this one,
-# so that a tag that fails the replay is not released; pull requests never
-# run it.
+# ledger does not know leave the job. The release workflow calls this one for
+# the replay alone, so that a version that fails it is not published; pull
+# requests never run it.
 
 on:
   schedule:
@@ -27,9 +27,16 @@ on:
         required: false
         type: string
   # The release workflow calls it with the pinned fixtures; the inputs are
-  # declared alike so that the steps read them the same way.
+  # declared alike so that the steps read them the same way. A called workflow
+  # sees the event of its caller, which is started by hand like this one: only
+  # an input tells that the replay is asked for alone.
   workflow_call:
     inputs:
+      replay_only:
+        description: Leave out the property tests and the histories, which take hours
+        required: false
+        type: boolean
+        default: false
       kasa_commit:
         description: python-kasa commit to replay instead of the pinned one
         required: false
@@ -150,7 +157,7 @@ jobs:
 
   properties:
     name: Property tests (nightly profile)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.replay_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -194,7 +201,7 @@ jobs:
   # is named with the stack of its threads.
   histories:
     name: Histories of a hub entry (${{ matrix.hub }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !inputs.replay_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:

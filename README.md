@@ -6,69 +6,55 @@
 
 # Tapo / Kasa for Home Assistant
 
-Control your TP-Link Tapo cameras, video doorbells and chimes, and your Tapo and Kasa hubs with the sensors, buttons, switches and radiator valves paired with them, from Home Assistant.
+Control your TP-Link Tapo cameras, video doorbells, chimes and hubs from Home Assistant, and your Kasa hubs too. The sensors, buttons, switches and radiator valves paired with a hub come with it.
+
 Everything happens on your local network, without the TP-Link cloud.
 
 > Community project — not affiliated with or endorsed by TP-Link.
 
-Check the [Requirements](#requirements) first (**Third-party compatibility** turned on in the Tapo app, and the password of your TP-Link account), then follow these two steps, detailed under [Installation](#installation) and [Configuration](#configuration):
+Check the [requirements](#requirements) first, then follow these two steps, explained under [Installation](#installation) and [Configuration](#configuration):
 
-1. Install **Tapo / Kasa** from the Marketplace, which asks you to connect a free GitHub account first, then restart Home Assistant: [![Open your Home Assistant instance and open the repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=svalsemey&repository=hassio-tapo-kasa&category=integration)
+1. Install **Tapo / Kasa** from the Marketplace and restart Home Assistant: [![Open your Home Assistant instance and open the repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=svalsemey&repository=hassio-tapo-kasa&category=integration)
 2. Add your first device: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tapo_kasa)
 
 ## Use cases
 
-With this integration, Home Assistant can (ready-to-use automations are given in [Examples](#examples), and more in the [examples of the user guide](docs/guide/examples.md)):
+- Show your cameras live on your dashboards, and record clips.
+- React to a person in the driveway, a vehicle, a pet, or a package left at the door.
+- Get a picture on your phone when someone rings the doorbell, and greet the visitor with a message played by its speaker.
+- Control the lights of a room with a Tapo button or remote dimmer, without wiring.
+- Be warned at once of a water leak or a door left open, and sound the siren of the hub.
+- Heat each room according to your schedules and to who is at home.
+- Mask the indoor cameras while you are at home, and unmask them when everybody leaves.
+- Point a camera at the gate when it opens.
+- Watch the recordings of the memory cards from the media browser.
 
-- Show the live view of every camera on your dashboards, and record clips with the camera actions of Home Assistant.
-- React to what the cameras detect: a person in the driveway, a vehicle, a pet, a package left at the door, a line crossed, or someone tampering with a camera.
-- Send a notification with a picture when someone rings the doorbell, and greet or warn the visitor through the speaker of the camera.
-- Turn the lights of a room on, off or brighter with a Tapo button or remote dimmer placed anywhere, without wiring.
-- Warn the household at once of a water leak, a door left open or motion in an empty house, and sound the siren of the hub.
-- Heat each room with the radiator valves following the schedules and the presence known to Home Assistant.
-- Mask the cameras indoors with privacy mode while the household is at home, and unmask them when everybody leaves.
-- Point a pan and tilt camera at a preset when a door opens, and change the recording schedule of the memory card when the house is empty.
-- Browse and play the recordings of the memory cards from the media browser.
-- Keep the firmware of your devices up to date, follow their memory card, battery and signal, and keep the clock right on devices kept off the internet.
+Ready-to-use automations are in [Examples](#examples).
 
 ## Features
 
-What makes this integration different:
-
-- **Local only.** Everything stays on your network: the integration never contacts the TP-Link cloud, and your password is only sent to the device.
-- **One integration for Tapo and Kasa, meant to grow.** Cameras, doorbells, chimes and hubs are handled; plugs, bulbs and the other device types will be added over time (see [Unsupported devices](#unsupported-devices)).
-- **One Home Assistant device per product.** A camera or doorbell shows as one device, whichever hub lists it and whether or not you also add it on its own. When it goes from one to the other, it keeps its device, name and area, and the entities both ways provide keep their IDs and history ([details](docs/guide/configuration.md#a-camera-added-on-its-own-and-through-its-hub)).
-- **Hubs and their devices without the cloud.** The sensors, buttons, light switches and radiator valves paired with your Tapo and Kasa hubs all show in Home Assistant, which can also pair and unpair them.
-- **Instant detections and rings.** Detections are pushed by the camera (with the camera account), and rings by the doorbell or its hub, which is expected only while a chime or a hub is paired with the doorbell; any other ring, or one missed on the network, is looked for at the next read of the doorbell, which can miss it (see [Known limitations](#known-limitations)).
-- **Events you can trust.** Each press, turn or alert of a device paired with a hub fires once, never twice, and is never replayed after a restart.
-- **Gentle with your devices.** Each form you submit logs in once, so a typo costs one attempt; a device is only asked for what an enabled entity shows, which spares the batteries; a change the device may already have made is never sent twice, and a device that briefly refuses connections is tried again for a few seconds instead of failing at once.
-- **Current firmware.** Works with the logins of the current firmware of the cameras and hubs, the most recent one included (the login of some recent firmware of the smart hubs, such as the H100 on 1.7.10, is still to confirm, see the [test status](docs/guide/test-status.md#behaviours-not-confirmed-on-real-devices)), and recognises by itself a device whose login changes after an update.
-- **Found and followed automatically.** New devices are discovered on your network, the cameras your hub lists included, and a device that changes address is followed without any action.
-- **Repairs that explain.** A repair issue tells you when a device turns Home Assistant away, changed its login, locked its logins, stays unreachable, has a memory card problem or cannot deliver its detections, and what to do.
+- **Local only.** The integration never contacts the TP-Link cloud. Your password is only sent to the device.
+- **Video and detections.** On mains power, live video of each lens in high and standard definition, and detections of motion, people, vehicles, pets, packages and more. On battery, still pictures.
+- **Camera controls.** Pan and tilt with presets and patrols, speaker, siren, lamps, privacy mode, detection and image settings.
+- **Recordings.** Browse the memory card from the media browser, and set its recording schedule.
+- **Hubs and what is paired with them.** Home Assistant shows your sensors, buttons, switches and radiator valves, and can pair or unpair them.
+- **Events you can trust.** A press, turn or alert of a device paired with a hub never fires twice, and is never replayed after a restart.
+- **One device per product.** A camera paired with a hub and also added on its own shows only once. It keeps its name and area when it goes from one to the other ([details](docs/guide/configuration.md#a-camera-added-on-its-own-and-through-its-hub)).
+- **Found automatically.** New devices are discovered on your network, the cameras of your hub included. A device that changes address is followed.
+- **Firmware updates.** Install them from Home Assistant and follow their progress.
+- **Repairs that explain.** When a device needs your attention, Home Assistant tells what happens and what to do.
 - **Diagnostics you can share.** Passwords, addresses, identifiers, names and location are masked.
-- **27 languages.**
-- **Quality.** Every rule of the Home Assistant quality scale up to Platinum is met, and answers captured from real devices are replayed every night ([how it is tested](docs/guide/test-status.md)).
+- **Quality.** The integration meets every rule of the Home Assistant quality scale up to Platinum, and is tested every night against answers captured from real devices ([how it is tested](docs/guide/test-status.md)).
 
-What it offers:
-
-- Setup from the UI with the address of the device alone.
-- High and standard definition video of each lens with the optional camera account, and still pictures for the cameras that serve no video.
-- Detections (motion, person, vehicle, pet, line crossing, intrusion, tamper and package) and doorbell rings.
-- The camera speaker for media, text-to-speech and announcements.
-- Pan and tilt with presets and patrols, sirens, lamps and privacy mode.
-- Detection and image settings, the recording schedule of the memory card, and its recordings in the media browser.
-- The sensors, buttons, light switches and radiator valves (as thermostats) paired with the hubs.
-- Firmware updates with progress, and an optional clock synchronisation for devices kept off the internet.
-
-Full documentation: [user guide and technical reference](docs/README.md).
+Everything in detail: [user guide and technical reference](docs/README.md).
 
 ## Supported devices
 
-Every model of a type below is expected to work the same way, each getting the entities of the settings it reports. Statuses:
+Every model of a type below is expected to work the same way.
 
-- **Supported**: handled by the integration, and the way the device talks is proven by a capture of a real device or by released code in use for that model.
-- **Untested**: handled by the integration, but no published work shows how this device talks, so its dialogue could not be modelled on something already proven, and it has not been tried on a real device yet.
-- **Not yet supported**: not handled yet (see [Unsupported devices](#unsupported-devices)).
+- **Supported**: the integration handles it. How it communicates is known from a real device, or from released software that people use with it.
+- **Untested**: the integration handles it, but nobody has published how it communicates or tried it on a real device yet. Your reports are welcome.
+- **Not yet supported**: see [Unsupported devices](#unsupported-devices).
 
 | Device reached directly | Example models | Status |
 |---|---|---|
@@ -79,9 +65,9 @@ Every model of a type below is expected to work the same way, each getting the e
 | Battery and solar cameras | C402, C410, C425, C460 | Supported |
 | Wired doorbells | D130 | Supported |
 | Battery and hybrid doorbells | TD21, D205, D235 | Supported |
-| Camera hubs | H200, H500 | Supported (the cameras of an H500, and the Wi-Fi cameras that record on an H200: three diagnostic sensors through the hub, disabled by default, and everything they offer directly once added on their own) |
+| Camera hubs | H200, H500 | Supported, see [Cameras paired with a hub](#cameras-paired-with-a-hub) |
 | Smart hubs | H100, KH100 | Supported |
-| Smart hub with infrared | H110 | Supported (its infrared remotes: not yet supported) |
+| Smart hub with infrared | H110 | Supported, except its infrared remotes |
 | Chimes | D100C | Supported |
 | Other camera, doorbell and hub models | C121, C230, C235WB, C411, C51A, C530W, C560WS, C615F, C840, TC46, TC71, TC90, D210, D225, D260, TD20, H110C | Untested |
 
@@ -96,139 +82,187 @@ Every model of a type below is expected to work the same way, each getting the e
 | Buttons and remote dimmers | S200B, S200D | Supported |
 | Battery light switches | S210, S220 | Supported |
 | Radiator valves | KE100, KE110 | Supported |
-| Sensors, buttons and switches paired with a camera hub (H200, H500) | T110, T310, S200B | Supported (buttons and switches paired with an H500: still to confirm, see the [test status](docs/guide/test-status.md#behaviours-not-confirmed-on-real-devices)) |
+| Sensors, buttons and switches paired with a camera hub (H200, H500) | T110, T310, S200B | Supported, except buttons and switches paired with an H500: still to confirm |
 | Other devices of the same radio | | Untested: they get the entities every paired device has |
 
-The devices paired with a hub are reached through it, except the cameras on your Wi-Fi (all those of an H500), which are added on their own to get more than three diagnostic sensors. Each one is one device in Home Assistant, linked to the hub. The integration is tested against answers captured from real devices; the behaviours still to confirm on real devices are listed in the [test status](docs/guide/test-status.md), and reports with diagnostics are welcome. What each device type gets: [Supported devices in the user guide](docs/guide/devices.md). Every known model: [catalogue of models](docs/devices/README.md#catalogue-of-models).
+More about devices:
+
+- [What each type of device gets](docs/guide/devices.md)
+- [Every known model](docs/devices/README.md#catalogue-of-models)
+- [What is still to confirm on real devices](docs/guide/test-status.md#behaviours-not-confirmed-on-real-devices)
 
 ## Unsupported devices
 
-Support for more device types will be added over time.
+Support for more types of devices will be added over time.
 
-| Device type | Example models | Status | Notes |
-|---|---|---|---|
-| Plugs and power strips | P100, P110, P300, HS100, HS300, KP115 | Not yet supported | Use the [TP-Link Smart Home](https://www.home-assistant.io/integrations/tplink/) integration of Home Assistant |
-| Bulbs and light strips | L530, L900, KL130 | Not yet supported | Use the TP-Link Smart Home integration |
-| Wi-Fi wall switches, dimmers and fan controls | S500, S505D, HS200, KS220, KS240 | Not yet supported | Use the TP-Link Smart Home integration |
-| Infrared remotes stored in an H110 | | Not yet supported | They are listed in the diagnostics of the hub |
-| Smart locks | DL100, DL110, DL130 | Not yet supported | Their local control needs a key issued by the TP-Link cloud |
-| Robot vacuums | RV30 Max, RV20 Max Plus | Not yet supported | The setup tells they are not supported |
-| First-generation Kasa devices | EC60, KC100, KC200 | Not yet supported | The setup tells they are not supported |
-| Kasa cameras and video doorbell | KC401, KC420WS, KD110 | Not yet supported | They use the Kasa video stream, which the integration does not speak |
-| Kasa hub and its cameras | KH300, KC300 | Not yet supported | They speak another protocol |
+| Device type | Example models | What to know |
+|---|---|---|
+| Plugs and power strips | P100, P110, P300, HS100, HS300, KP115 | Use the [TP-Link Smart Home](https://www.home-assistant.io/integrations/tplink/) integration of Home Assistant |
+| Bulbs and light strips | L530, L900, KL130 | Use the TP-Link Smart Home integration |
+| Wi-Fi wall switches, dimmers and fan controls | S500, S505D, HS200, KS220, KS240 | Use the TP-Link Smart Home integration |
+| Infrared remotes stored in an H110 | | Only listed in the diagnostics of the hub |
+| Smart locks | DL100, DL110, DL130 | Their local control needs a key issued by the TP-Link cloud |
+| Robot vacuums | RV30 Max, RV20 Max Plus | |
+| First-generation Kasa devices | EC60, KC100, KC200 | |
+| Kasa cameras and video doorbell | KC401, KC420WS, KD110 | They use another video stream |
+| Kasa hub and its cameras | KH300, KC300 | They speak another protocol |
 
 ## Requirements
 
-- Home Assistant 2026.11.0 or later
-- The device on the same local network as Home Assistant (the ports it uses are listed under [Network ports](docs/guide/configuration.md#network-ports))
-- For cameras, doorbells and hubs: **Third-party compatibility** enabled in the Tapo app, under **Me → Third-Party Services → Third-Party Compatibility** (**Me → Tapo Lab** on older app versions)
-- The password of the TP-Link account the device is registered to; for a chime or a smart hub without cameras (H100, H110, KH100), its e-mail address too. An H200, an H500 and a camera only ask for the password
-- Optional, for the video streams, the detections and the clock synchronisation of a camera or doorbell on mains power: a **camera account**, created in the Tapo app in the settings of the device under **Advanced settings → Camera account**. It is separate from the TP-Link account.
-- FFmpeg, for the speaker and the recordings: included in Home Assistant OS and in the container image, to be installed on a Home Assistant Core installation
+- **Home Assistant** 2026.11.0 or later.
+- **The same local network** for Home Assistant and the device ([ports used](docs/guide/configuration.md#network-ports)).
+- **Your TP-Link account**: the password you sign in to the Tapo app with. A chime or a smart hub without cameras (H100, H110, KH100) also needs its email address.
+- **FFmpeg**, for the speaker and the recordings. It comes with Home Assistant OS and the container image; install it yourself on a Home Assistant Core installation.
+
+### Third-Party Compatibility
+
+Cameras, doorbells and hubs with a recent firmware refuse Home Assistant until you allow it in the Tapo app. Once is enough for all your devices:
+
+1. Open **Me → Third-Party Services** (**Me → Tapo Lab** in older versions).
+2. Turn on **Third-Party Compatibility**.
+
+### Camera account
+
+A camera or doorbell on mains power needs a second account for its live video, its detections and the setting of its clock. It is separate from your TP-Link account, and everything else works without it.
+
+Create it in the Tapo app, for each camera:
+
+1. Open the settings of the camera.
+2. Go to **Advanced settings → Camera account**.
+3. Choose a username and a password. They may be the same for all your cameras.
 
 ## Installation
 
 ### Marketplace
 
-The integration is not in the default catalogue of the Marketplace yet. Before it adds such a repository, the Marketplace asks you to connect a GitHub account (free): open the GitHub page it links to, enter there the code it shows, then come back and open the link below again. Without a GitHub account, use the [manual installation](#manual).
+The integration is not in the default catalogue of the Marketplace yet, so you add it with its link.
 
-Open it in the Marketplace directly with [![Open your Home Assistant instance and open the repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=svalsemey&repository=hassio-tapo-kasa&category=integration) or add the repository by hand:
+1. Open it in the Marketplace: [![Open your Home Assistant instance and open the repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=svalsemey&repository=hassio-tapo-kasa&category=integration)
+2. If the Marketplace asks for a GitHub account (free), open the page it links to and enter the code it shows. Then open the link above again.
+3. Install **Tapo / Kasa**, then restart Home Assistant.
 
-1. Go to **Settings → Marketplace** and select **Add from link**.
-2. Enter the repository URL `https://github.com/svalsemey/hassio-tapo-kasa` and select the type **Integration**.
-3. Install **Tapo / Kasa** and restart Home Assistant.
+If the link does not work, go to **Settings → Marketplace** and select **Add from link**. Enter `https://github.com/svalsemey/hassio-tapo-kasa` and select the type **Integration**.
+
+If you have no GitHub account, use the manual installation.
 
 ### Manual
 
 1. Download `tapo_kasa.zip` from the [latest release](https://github.com/svalsemey/hassio-tapo-kasa/releases/latest).
-2. In the configuration folder of Home Assistant, create the folder `custom_components/tapo_kasa` and unpack the file into it: `manifest.json` must be directly in that folder.
-3. Restart Home Assistant.
-
-No YAML configuration is required; everything is set up from the interface.
+2. In the configuration folder of Home Assistant, the one that holds `configuration.yaml`, create the folder `custom_components/tapo_kasa`.
+3. Unpack the file into it: `manifest.json` must be directly in that folder.
+4. Restart Home Assistant.
 
 ### Updating
 
-1. **Make a backup first**, under **Settings → System → Backups**.
+1. Make a backup, under **Settings → System → Backups**.
 2. Install the new version from the Marketplace, which offers it while your GitHub account is connected. For a manual installation, empty the folder `custom_components/tapo_kasa`, then unpack the new file into it.
 3. Restart Home Assistant.
 
 ### Coming from Tapo: Cameras Control
 
-This integration has its own domain, `tapo_kasa`: the entries, entities and automations of Tapo: Cameras Control (`tapo_control`) are not migrated. Remove a device from it before adding the device here, since a device accepts only a few sessions at a time; the same holds for a hub set up in another integration: remove it there first. While both are set up, both receive the doorbell rings, since they share UDP port 20005. Some of its features and options have no equivalent here, such as the sound detection sensor, the direct streams without a camera account and two-way audio: see [Features not offered](docs/guide/limitations.md#features-not-offered) and [Moving a device from another integration](docs/guide/configuration.md#moving-a-device-from-another-integration).
+Your devices and automations are not migrated. A device accepts only a few connections at a time, so for each device, hubs included:
+
+1. Remove it from the other integration.
+2. Add it here.
+
+Some features have no equivalent, such as the sound detection sensor and two-way audio: see [what is not offered](docs/guide/limitations.md#features-not-offered) and [how to move a device](docs/guide/configuration.md#moving-a-device-from-another-integration).
 
 ## Configuration
 
-Add each device from **Settings → Devices & services → Add integration → Tapo / Kasa**, or with this link: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tapo_kasa)
+### Adding a device
 
-While devices wait under *Discovered*, Home Assistant lists them first: select **Set up another instance of Tapo / Kasa**, the last line, to enter an address.
+If you have a hub, start with it. Its sensors, buttons, switches and valves come with it, and some of its cameras too ([which ones](#cameras-paired-with-a-hub)). Then repeat these steps for each other camera, doorbell and chime.
 
-Each device you add gets a line of its own, its *entry* (*config entry* in the messages of Home Assistant), under **Settings → Devices & services → Tapo / Kasa**, where Home Assistant lists all of them, cameras included, under **Hubs**. Its **⋮** menu holds **Reload**, **Reconfigure**, **Disable** and **Delete**.
+1. Start here: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tapo_kasa) or select **Settings → Devices & services → Add integration → Tapo / Kasa**.
+2. If Home Assistant lists devices it found, pick yours and go to step 4. To enter an address instead, select **Set up another instance of Tapo / Kasa**, the last line.
+3. In **Host**, enter the IP address of the device, and leave **Port** empty. To find the address in the Tapo app, open the device, then the gear icon, then **Device Info**.
+4. Enter the **password** of your TP-Link account. A chime or a smart hub without cameras also asks for its email, written exactly as in the Tapo app.
+5. For a camera or doorbell on mains power, enter its [camera account](#camera-account). Leave it empty to do without live video and detections, and add it later if you want.
 
-The device is recognised from its address alone, and the setup only asks for the account it needs ([details](docs/guide/configuration.md#adding-a-device)):
+> Check your password before you submit it. After a few wrong ones, the device refuses every login for about 30 minutes.
 
-1. **Host**: the IP address or host name of the device. To find the IP address, open the device in the Tapo app, then the gear icon at the top right, then **Device Info**; your router lists it too.
-2. **Password** of your TP-Link account, the one you sign in to the Tapo app with; for a chime or a smart hub without cameras (H100, H110, KH100), its **e-mail** too, written exactly as in the Tapo app. An H200, an H500 and a camera only ask for the password. It comes first because the device accepts no other account to be controlled: with it, the integration identifies the device and drives everything but the live video and the detections. The password is only sent to the device, never to the cloud.
-3. **Camera account** (optional, cameras and doorbells on mains power): a separate account of the camera itself, created in the Tapo app under **Advanced settings → Camera account**, which serves only the live video and the detections; your TP-Link account does not open them. Leave it empty to add it later.
+Home Assistant also finds devices by itself and shows them under *Discovered*, in **Settings → Devices & services** ([details](docs/guide/configuration.md#automatic-discovery)).
 
-> A device locks its logins for about 30 minutes after a few wrong passwords: check the password before submitting. Each form you submit logs in to the device only once.
+### Cameras paired with a hub
 
-To add several devices, add the integration once per device. A sensor, button, switch or valve paired with a hub comes with the entry of the hub. A camera or doorbell paired with a hub can also be added on its own: it stays the same device, with everything it offers directly. Delete or disable that entry and the hub shows the camera again, with what the hub gives for it: everything it relays for a battery camera of an H200, three diagnostic sensors for the cameras described below ([details](docs/guide/configuration.md#a-camera-added-on-its-own-and-through-its-hub)).
+- **Battery cameras an H200 reaches by radio**, such as the C420 or the D230, come with the hub: there is nothing to add.
+- **Cameras of an H500, and Wi-Fi cameras that record on an H200** (firmware 1.6 or later), are added one by one. Until then their devices look empty, because the hub gives very little about them.
 
-Home Assistant finds the devices on your network and shows them under *Discovered* in **Settings → Devices & services**; a device that does not show there, because Home Assistant does not recognise its network name, is added by its IP address. A device that changes IP address is followed automatically ([details](docs/guide/configuration.md#automatic-discovery)).
+The hub looks for the cameras to add on your network, and offers them under *Discovered*. For each one:
 
-**The cameras of an H500**, and the Wi-Fi cameras that record on an H200 from firmware 1.6, get only three diagnostic sensors through the hub (*Recording to hub storage*, *Continuous recording* and *Backup Wi-Fi*), disabled by default ([how to enable them](docs/guide/entities.md#how-entities-are-created)): until you add such a camera on its own, its device looks empty. The hub therefore looks for them on your network and offers each one under *Discovered* ([details](docs/guide/configuration.md#cameras-a-hub-lists)):
+1. Select **Add**, then confirm.
+2. If **Check the device first** shows, compare the IP address with the one in the Tapo app. If they differ, close the window and add the camera with the address of the Tapo app.
+3. Enter the password of your TP-Link account, then, for a camera on mains power, its [camera account](#camera-account).
 
-1. In the Tapo app, turn **Third-party compatibility** on once for all your devices, then create a **camera account** in the settings of **each** camera on mains power. You may choose the same username and password for all of them.
-2. In Home Assistant, under *Discovered*, select **Add** on the offer, then confirm it. If **Check the device first** shows, compare the IP address with the one the Tapo app gives for the camera. If they differ, close the window, leave that offer aside, and add the camera by the IP address the Tapo app shows, with **Set up another instance of Tapo / Kasa** as above.
-3. Enter the password of your TP-Link account, then the camera account of a camera on mains power.
+It stays the same device, now with everything the camera offers.
 
-A battery camera that sleeps is offered about 15 minutes later at the soonest: wait half an hour. A camera that is still not offered can be added by its IP address, with the same result ([possible causes](docs/guide/troubleshooting.md#a-camera-the-hub-lists-is-not-offered)).
+A battery camera can take half an hour to be offered. If a camera is still missing, add it with its IP address: the result is the same ([possible causes](docs/guide/troubleshooting.md#a-camera-the-hub-lists-is-not-offered)).
 
-Options (**⚙ Configure** on the entry) of cameras, doorbells and smart hubs: **Stream transport** is TCP by default, to change only when the streams do not play; **Synchronize the clock** sets the clock of the device from Home Assistant every hour, for a device kept off the internet (a camera or doorbell needs its camera account). [Details](docs/guide/configuration.md#options).
+### Options
 
-Afterwards:
+In **Settings → Devices & services → Tapo / Kasa**, select **⚙ Configure** next to a smart hub, or next to a camera or doorbell that has its [camera account](#camera-account):
 
-- **Reauthenticate**: offered by itself when the device refuses the password of your TP-Link account; enter the current one, not the one of the camera account, which is changed with **Reconfigure**.
-- **Reconfigure** (**⋮ → Reconfigure** on the entry): change the address of the device or its camera account.
-- **Pair new device**: put the new device in pairing mode, then press the *Pair new device* button of the hub ([details](docs/guide/configuration.md#pairing-and-unpairing)).
-- **Unpair device**: the *Unpair device* button of a sensor, button, switch or valve, disabled by default, makes the hub forget it. A camera or doorbell has no such button: remove it from the hub in the Tapo app.
-- **Delete a device**: a device your hub still lists cannot be deleted, since the hub would bring it back at once: remove it from the hub first, in the Tapo app. A sensor, button, switch or valve then leaves by itself; a camera or doorbell stays, without its hub, until you delete it. When Home Assistant refuses, the message tells what to do ([details](docs/guide/configuration.md#deleting-a-device)).
-- **Download diagnostics**: see [Troubleshooting](#troubleshooting).
+- **Stream transport**, for a camera or doorbell: keep TCP, unless the video does not play.
+- **Synchronize the clock**: Home Assistant sets the clock of the device every hour. This is for a device kept off the internet.
+
+More in the [options of the user guide](docs/guide/configuration.md#options).
+
+### Changing or removing a device
+
+- **Change the address, or add or change the camera account**: in **Settings → Devices & services → Tapo / Kasa**, select **⋮ → Reconfigure** next to the device.
+- **Your TP-Link password changed**: Home Assistant asks for the new one by itself.
+- **Pair a device with a hub**: put the device in pairing mode, then press the *Pair new device* button of the hub ([details](docs/guide/configuration.md#pairing-and-unpairing)).
+- **Unpair a sensor, button, switch or valve**: [enable](#entities) its *Unpair device* button, then press it. The hub forgets the device, which leaves Home Assistant at once.
+- **Delete a camera or doorbell of a hub**: remove it from the hub in the Tapo app first. Until then, Home Assistant refuses and tells what to do ([details](docs/guide/configuration.md#deleting-a-device)).
 
 ## Entities
 
-Each device gets the entities of the settings and readings it reports. Settings are configuration entities, technical readings are diagnostic entities, and some are disabled by default. After a change made from Home Assistant, the device is read again, so an entity always shows what the device reports.
+Each device gets an entity for each thing it reports or lets you control. Some are disabled by default. To enable one:
+
+1. Open the page of its device and select **+… disabled entities**.
+2. Open the entity, then its settings (gear icon).
+3. Turn **Enabled** on. The entity shows after about half a minute.
 
 | Device type | What you get |
 |---|---|
-| Cameras and doorbells on mains power | With the camera account: live video of each lens in high and standard definition, detections, clock synchronisation. Always: still pictures, speaker, privacy mode, siren, lamps, pan and tilt with presets and patrols, detection and image settings, recordings of the memory card, firmware updates |
-| Doorbells | As a camera, plus the ring event, package detection and quick responses |
-| Battery cameras and doorbells reached directly | Still pictures, speaker, settings, lamps, siren, recordings of the memory card, firmware updates, and the ring event of a doorbell |
-| Battery cameras and doorbells an H200 relays | Still pictures, speaker, settings, lamps, siren, recordings, firmware updates, and the ring event of a doorbell |
-| Cameras and doorbells of an H500, and the Wi-Fi cameras that record on an H200 | Three diagnostic sensors through the hub, disabled by default; everything of the first rows once added on their own |
-| Camera hubs | Siren, storage, settings, firmware updates, pairing, and the devices paired with them |
-| Smart hubs | Siren, status LED, clock, firmware updates, pairing, and the devices paired with them |
+| Cameras and doorbells on mains power | Still pictures, speaker, privacy mode, siren, lamps, pan and tilt, settings, recordings, firmware updates. With the camera account: live video, detections, clock synchronisation |
+| Doorbells on mains power | The same as the row above, plus the ring, package detection and quick responses |
+| Battery cameras and doorbells | Still pictures, speaker, settings, lamps, siren, recordings, firmware updates, and the ring of a doorbell |
+| Cameras to add on their own (H500, H200), until you do | Three diagnostic sensors, disabled by default |
+| Camera hubs | Siren, storage, settings, firmware updates, pairing |
+| Smart hubs | Siren, status LED, clock, firmware updates, pairing |
 | Chimes | Ring on demand, ringtone, volume and duration for each paired doorbell, firmware versions |
 | Motion, contact and water leak sensors | Their state and their events |
-| Temperature and humidity sensors | Temperature, humidity, comfort state and warnings, comfort events |
-| Buttons and remote dimmers | Single and double presses, and the turns of the dial with their angle, as events |
-| Battery light switches | One switch per gang, its status LED, its usage time, press events |
+| Temperature and humidity sensors | Temperature, humidity, comfort state, warnings and events |
+| Buttons and remote dimmers | Single and double presses, and the turns of the dial, as events |
+| Battery light switches | One switch for each light it controls, its status LED, its usage time, press events |
 | Radiator valves | A thermostat, temperature offset, child lock, valve state |
-| Every sensor, button, switch or valve paired with a hub | Battery, signal, firmware updates, restart and unpair buttons |
+| Everything paired with a hub, except cameras and doorbells | Battery, signal, firmware updates, restart and unpair buttons |
 
-Every entity, the devices that get it and whether it is enabled by default: [binary sensors](docs/guide/entities.md#binary-sensors), [buttons](docs/guide/entities.md#buttons), [cameras](docs/guide/entities.md#cameras), [climate](docs/guide/entities.md#climate), [events](docs/guide/entities.md#events), [lights](docs/guide/entities.md#lights), [media players](docs/guide/entities.md#media-players), [numbers](docs/guide/entities.md#numbers), [selects](docs/guide/entities.md#selects), [sensors](docs/guide/entities.md#sensors), [sirens](docs/guide/entities.md#sirens), [switches](docs/guide/entities.md#switches) and [updates](docs/guide/entities.md#updates). The recordings of the memory cards are in **Media → Tapo / Kasa**, by device and by day ([details](docs/guide/entities.md#recordings)).
+The recordings are in **Media → Tapo / Kasa**, by device and by day.
+
+The full list, with what is disabled by default: [entities in the user guide](docs/guide/entities.md).
 
 ## Actions
 
-The devices paired with a hub use the standard actions of Home Assistant, such as `climate.set_temperature` for a valve or `siren.turn_on` for a hub. The actions of the integration target its camera entities ([fields and rules](docs/guide/entities.md#actions)):
+Your devices use the standard actions of Home Assistant, such as `climate.set_temperature` for a valve or `siren.turn_on` for a hub.
 
-- `tapo_kasa.save_preset`: saves the current position of the pan and tilt motor as a preset.
-- `tapo_kasa.delete_preset`: deletes a preset of the pan and tilt motor.
-- `tapo_kasa.set_record_plan`: switches recording to the memory card on or off and sets the time ranges recorded on each day of the week.
+The integration adds three actions for its cameras ([fields and rules](docs/guide/entities.md#actions)):
+
+- `tapo_kasa.save_preset`: saves the current position of a pan and tilt camera as a preset.
+- `tapo_kasa.delete_preset`: deletes a preset.
+- `tapo_kasa.set_record_plan`: turns recording to the memory card on or off, and sets the hours recorded on each day of the week.
 
 ## Examples
 
-The examples use the entity IDs created for a doorbell named *Front door*, a hub named *Hallway hub*, a T300 water leak sensor named *Laundry leak* and a pan and tilt camera named *Living room camera* in the Tapo app, and a phone registered with the Home Assistant Companion app as *My phone*; replace them with your own, listed in **Settings → Devices & services → Entities**. Each example is a complete automation: create a new automation, open the ⋮ menu, select *Edit in YAML* and paste it.
+To use an example:
+
+1. In **Settings → Automations & scenes**, create a new automation.
+2. Open the **⋮** menu, select **Edit in YAML**, and replace the text there with the example.
+3. Replace the entity IDs, such as `camera.front_door`, with yours. They are listed in **Settings → Devices & services → Entities**.
+4. Replace `notify.mobile_app_my_phone` with the action of your phone, which starts with `notify.mobile_app`.
+
+The examples use a doorbell named *Front door*, a hub named *Hallway hub*, a water leak sensor named *Laundry leak*, a camera named *Living room camera*, and a phone with the Companion app named *My phone*.
 
 ### Notify when someone rings the doorbell
 
@@ -238,7 +272,7 @@ Get a notification with a picture of the door as soon as someone presses the doo
 - **Condition**: the event is a ring
 - **Action**: Notifications: Send a notification via mobile_app_my_phone, with the picture of *Front door*
 
-The picture is fetched by the Companion app through Home Assistant, with your authentication: it is never written to a public folder.
+The picture stays private: it is never saved in a public folder.
 
 <details>
 <summary>Example YAML configuration</summary>
@@ -329,68 +363,94 @@ actions:
 
 </details>
 
-More examples in the user guide: [control a light with a remote dimmer](docs/guide/examples.md#control-a-light-with-a-remote-dimmer), [heat the office on working days](docs/guide/examples.md#heat-the-office-on-working-days), [record a clip when a person is detected](docs/guide/examples.md#record-a-clip-when-a-person-is-detected), [record continuously while the house is empty](docs/guide/examples.md#record-continuously-while-the-house-is-empty), [look at the gate when it opens](docs/guide/examples.md#look-at-the-gate-when-it-opens) and [greet visitors through the camera speaker](docs/guide/examples.md#greet-visitors-through-the-camera-speaker).
+More examples in the user guide:
+
+- [Control a light with a remote dimmer](docs/guide/examples.md#control-a-light-with-a-remote-dimmer)
+- [Heat the office on working days](docs/guide/examples.md#heat-the-office-on-working-days)
+- [Record a clip when a person is detected](docs/guide/examples.md#record-a-clip-when-a-person-is-detected)
+- [Record continuously while the house is empty](docs/guide/examples.md#record-continuously-while-the-house-is-empty)
+- [Look at the gate when it opens](docs/guide/examples.md#look-at-the-gate-when-it-opens)
+- [Greet visitors through the camera speaker](docs/guide/examples.md#greet-visitors-through-the-camera-speaker)
 
 ## Data updates
 
-- The devices are read regularly over the local network: every 30 seconds on mains power, every 10 minutes on battery so that they can sleep, and every 5 seconds for a smart hub, and for a camera hub once a sensor, button, switch or valve is paired with it.
-- Only what an enabled entity shows is read again, to spare the battery devices: an entity you enable is read from then on.
-- Detections (with the camera account) are pushed by the cameras as they happen. Doorbell rings are too, which is expected only while a chime or a hub is paired with the doorbell; the other rings are looked for at the next read of the doorbell. The presses and alerts of the devices paired with a hub arrive within a few seconds. A device the hub reports offline becomes unavailable at once, and the devices paired with a hub follow its pairing without a restart.
-- After every change made from Home Assistant, the device is read again. A new firmware reloads the entry once, so the entities it brings appear.
-- The polling interval is not configurable: to refresh on your own schedule, see [Refresh on your own schedule](docs/guide/data-updates.md#refresh-on-your-own-schedule). Every rule, retries included: [Data updates in the user guide](docs/guide/data-updates.md).
+- **Cameras, doorbells and chimes on mains power** are read every 30 seconds.
+- **Battery cameras and doorbells** are read every 10 minutes, so that they can sleep.
+- **Sensors, buttons, switches and valves** are read through their hub, every 5 seconds.
+- **Detections** arrive as they happen, with the camera account.
+- **Doorbell rings** should arrive as they happen while a chime or a hub is paired with the doorbell. Otherwise they come with the next read, and can be missed.
+
+These intervals cannot be changed, but an automation can [refresh a device on your own schedule](docs/guide/data-updates.md#refresh-on-your-own-schedule). Every rule is in [Data updates](docs/guide/data-updates.md).
 
 ## Known limitations
 
-- Battery cameras and doorbells, and the cameras shown through a hub, show still pictures at most: no video stream and no detection. A camera on mains power added on its own has both.
-- The stills and the recordings of a device share one media connection and take turns, so a still can wait a few seconds while a recording downloads. The speaker has a connection of its own, which a device busy with other streams may refuse. The speaker plays one media at a time, and there is no two-way audio.
-- Cameras accept only a few video streams at once: other viewers, a recorder or the Tapo app use them too. The camera account must be created in the Tapo app: the integration does not create it.
-- Rings are expected to arrive at once only while a chime or a hub is paired with the doorbell; otherwise they are looked for when the doorbell is read, every 30 seconds on mains power and every 10 minutes on battery, and can be missed, for example when a motion alarm follows the ring before that read. Treat a ring as a hint for automations, never as a proof that someone is at the door.
-- Set each device up in one integration only: the TP-Link Smart Home integration also discovers Tapo cameras, hubs and doorbells, so ignore them there. Another program that logs in to a hub with the same account may make its entities unavailable at times (not yet confirmed on a real device).
-- The cameras of an H500, and the Wi-Fi cameras that record on an H200 from firmware 1.6, only get three diagnostic sensors through the hub, disabled by default: add such a camera on its own for everything it offers directly. Some firmware of the H500 may not list its cameras at all: add them by their IP address then.
-- The recordings an H500 keeps for its cameras, and an H200 for the Wi-Fi cameras that record on it, are not shown in Home Assistant, even once the camera is added on its own: watch them in the Tapo app. Such a camera only shows the recordings of its own memory card.
-- A sensor, button, switch or valve paired with another hub becomes a new device; only cameras and doorbells keep their device from one hub to another. A camera that two hubs list is shown by one of them at a time.
-- Presses and alerts of the devices paired with a hub arrive a few seconds after they happen; those made while Home Assistant was stopped are not replayed. There are no device triggers: automations trigger on the event entities (see [Examples](#examples)).
-- A button paired with a camera hub can keep no record of its presses, and then fires no event: an S200B on firmware 1.13.0 paired with an H200 on firmware 1.6.1 behaves this way.
-- Summer mode, schedules, boost and hold of the radiator valves are set in the Tapo app, and a schedule of the valve keeps changing its target.
+- Battery cameras and doorbells have no live video and no detections, only still pictures.
+- Never treat a doorbell ring as a proof that someone is at the door. It can be missed, mostly without a paired chime or hub.
+- There is no two-way audio. The speaker plays one sound at a time.
+- Cameras accept only a few video streams at once, the Tapo app included.
+- The recordings an H500 keeps for its cameras are only shown in the Tapo app. The same goes for the Wi-Fi cameras that record on an H200.
+- Set up each device in one integration only. TP-Link Smart Home also discovers Tapo cameras, doorbells and hubs: ignore them there.
+- Summer mode, schedules, boost and hold of the radiator valves are set in the Tapo app. A schedule left on there keeps changing the temperature you set in Home Assistant.
 - The firmware of a chime cannot be installed from Home Assistant.
-- More details: [Known limitations in the user guide](docs/guide/limitations.md); behaviours not yet confirmed on real devices: [test status](docs/guide/test-status.md).
+
+More in [Known limitations](docs/guide/limitations.md) and in the [test status](docs/guide/test-status.md).
 
 ## Security and privacy
 
-- Everything stays on your local network: the integration never contacts the TP-Link cloud. Only the firmware checks make a device ask the cloud for new firmware; disabling the firmware entity of a device stops its daily checks.
-- Nothing on a network proves that a discovered device is yours: check its address against the Tapo app when the setup asks you to, before you enter your password.
-- Your TP-Link password (and e-mail for a chime or a smart hub) and the camera account are stored in the entry, and so in your backups. The password is only sent to the device.
-- Video streams and detections are not encrypted on the network: keep the devices on a trusted network and never forward their ports to the internet.
-- Passwords and stream addresses never appear in the logs or in error messages.
-- Recordings are served to logged-in users only, and their cached copies are left out of backups.
-- Diagnostics mask passwords, addresses, identifiers, names and location.
-- Every detail: [Security and privacy in the user guide](docs/guide/security-and-privacy.md).
+- The integration never contacts the TP-Link cloud. To look for new firmware, the device itself contacts TP-Link once a day: disable its firmware entity to stop this.
+- When the setup asks you to check the address of a device, do it before you enter your password. Another device on your network could pretend to be yours.
+- Your TP-Link password, your email address for a chime or a smart hub, and the camera accounts are stored in Home Assistant, and so in your backups.
+- Live video and detections are not encrypted: keep your devices on a network you trust, and never open their ports to the internet.
+- Passwords never appear in the logs, and the diagnostics mask personal data.
+- Only logged-in users can watch the recordings.
+
+More in [Security and privacy](docs/guide/security-and-privacy.md).
 
 ## Troubleshooting
 
-- **The device cannot be added**: check its address, and that nothing, such as a firewall or a separate VLAN, blocks its [ports](docs/guide/configuration.md#network-ports). *The device or its login scheme is not supported*: the device is not one of the [supported devices](#supported-devices), or its firmware must be updated with the Tapo app.
-- **A camera of your hub is not offered under *Discovered***: add it by its IP address. If you ignored its offer, select **Show ignored integrations** in the menu of **Settings → Devices & services**, then **Stop ignoring** ([other causes](docs/guide/troubleshooting.md#a-camera-the-hub-lists-is-not-offered)).
-- ***The device at this address is not the one of this entry***: another device took its IP address. Reconfigure the entry with the new address, and give the device a fixed address in your router.
-- **The password is refused**: use the password of the TP-Link account of the device, the one you sign in to the Tapo app with, not the one of the camera account (and, for a chime or a smart hub without cameras, its e-mail written exactly as in the Tapo app), and check that **Third-party compatibility** is on in the Tapo app, under **Me → Third-Party Services → Third-Party Compatibility** (**Me → Tapo Lab** on older app versions): a device on which it is off may refuse the password itself, and the reauthentication form reminds you of this setting.
-- **The device turns local applications away**, or the repair **… refuses the login of Home Assistant**: the device refuses Home Assistant whatever the password. In the Tapo app, with the device online, turn **Third-Party Compatibility** on under **Me → Third-Party Services**, or off and on again if it is already on; restart the device if it still refuses. The entry tries again by itself, and the repair disappears at the next successful login.
-- **Logins suspended**: devices lock their logins for about 30 minutes after a few refused attempts. Wait; the entry retries by itself. Make sure no other app tries an old password.
-- **Repairs** (**Settings → System → Repairs**): *… changed its login scheme*: update the integration, then reconfigure the address of the device. *… is unreachable*: check that the device is powered on and connected, and reconfigure its address if it changed. *The storage of … needs attention*: the device reports a problem with its SD card or its built-in storage (an H500 has the latter): check it in the Tapo app and, if it is an SD card, format or replace it. *Detections of … are not received*: its text gives the reason and the fix.
-- **No video stream**: check the camera account in the Tapo app, under **Advanced settings → Camera account** in the settings of the device; it is not the TP-Link account.
-- **Doorbell rings not received**: the warning *Doorbell rings cannot be received on UDP port 20005* means another program holds the port without sharing it: the rings are then only looked for when the doorbells are read, so they may come late, and a ring followed by another alarm before that read is missed; the warning *Ring announced by … is lost* means the doorbells of a hub do not report the rings it announces; pair a chime or a hub with the doorbell in the Tapo app; check that no firewall, separate VLAN or container without host networking blocks the announcements.
-- **A camera on your Wi-Fi that looks empty under its hub**, as those of an H500 and those that record on an H200, is normal: its three diagnostic sensors are disabled (its page shows *+3 disabled entities*). Add it on its own, from its offer under *Discovered* or by its address.
-- **Devices paired with a hub**: a camera or doorbell with no entity at all, not even a disabled one, is no longer listed by its hub: delete it, add it on its own, or pair it again. When its own entry tells that a hub *relays this device*, there is nothing to repair: the camera is shown through the hub until it is back on your network. *The hub reports the device as offline*: the device is out of reach of its hub, or its battery is flat. No event: enable the event entity of the device, disabled by default for sensors and switches.
-- **Unavailable controls**: the pan and tilt controls are unavailable while privacy mode is on, and the format button while no memory card is inserted.
-- **Debug logs**: select **⋮ → Enable debug logging** on the integration page, reproduce the problem, then disable it to download the log.
-- **Reporting a problem**: download the diagnostics (**Settings → Devices & services → Tapo / Kasa → ⋮ → Download diagnostics**), review the file, and attach it to the issue. Owners of these devices can also [help confirm what is still untested](docs/guide/test-status.md#helping-confirm-device-behaviours).
+**The device cannot be added.** Check its address, and that no firewall or separate network blocks its [ports](docs/guide/configuration.md#network-ports). If the message says that it is not supported, check the [supported devices](#supported-devices) and update its firmware in the Tapo app.
 
-Every repair and log warning, and the errors that need an action from you: [Troubleshooting in the user guide](docs/guide/troubleshooting.md).
+**The password is refused.** Use the password of your TP-Link account, not the one of the camera account. For a chime or a smart hub without cameras, the email must be written exactly as in the Tapo app. Also check that [Third-Party Compatibility](#third-party-compatibility) is on.
+
+**The device turns local applications away.** Turn [Third-Party Compatibility](#third-party-compatibility) on, or off and on again, while the device is online. Restart the device if it still refuses.
+
+**Logins are suspended.** Wait for the time shown, about 30 minutes, then try again. A device you already added is tried again by itself. Make sure that no other app uses an old password.
+
+**A camera of your hub is not offered.** Add it with its IP address. If you ignored it earlier, select **Show ignored integrations** in the menu of **Settings → Devices & services**, then **Stop ignoring**.
+
+**A camera of your hub looks empty.** This is normal for a Wi-Fi camera until you [add it on its own](#cameras-paired-with-a-hub).
+
+**The device at this address is not the one of this entry.** Another device took its IP address. Select **⋮ → Reconfigure**, enter the new address, and give the device a fixed address in your router.
+
+**There is no live video.** Battery cameras have none. For the others, check the [camera account](#camera-account) in the Tapo app, then enter it in Home Assistant with **⋮ → Reconfigure**.
+
+**Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app, and check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
+
+**A sensor or light switch gives no event.** [Enable](#entities) its event entity, which is disabled by default.
+
+**A button gives no event.** Paired with an H200 or an H500, some buttons give none ([details](docs/guide/limitations.md#events-of-paired-devices)).
+
+**Some controls are unavailable.** Pan and tilt stop while privacy mode is on, and the format button needs a memory card.
+
+**A repair is shown.** Open it in **Settings → System → Repairs**: it tells what happens and what to do.
+
+Every message and its solution: [Troubleshooting](docs/guide/troubleshooting.md).
+
+### Reporting a problem
+
+1. Go to **Settings → Devices & services → Tapo / Kasa**.
+2. Open the **⋮** menu of the device and select **Download diagnostics**.
+3. Review the file, then attach it to a [new issue](https://github.com/svalsemey/hassio-tapo-kasa/issues/new/choose).
+
+You can also [help confirm what is still untested](docs/guide/test-status.md#helping-confirm-device-behaviours).
 
 ## Removal
 
 1. Go to **Settings → Devices & services → Tapo / Kasa**.
-2. Open the **⋮** menu of the entry and select **Delete**.
+2. Open the **⋮** menu of the device and select **Delete**. For a hub, what is paired with it goes too, except the cameras and doorbells you also added on their own.
+3. To remove the integration itself, uninstall it from the Marketplace, or delete the folder `custom_components/tapo_kasa`. Then restart Home Assistant.
 
-Everything the entry holds is removed, the devices paired with a hub included, and nothing is changed on the device. A camera or doorbell also paired with a hub goes back to the hub as the same device, and one that also has its own entry, or that another hub set up here lists, stays when you delete the entry of its hub. To remove the integration itself, uninstall it from the Marketplace, or delete the `custom_components/tapo_kasa` folder for a manual installation, and restart Home Assistant ([details](docs/guide/configuration.md#removing-an-entry)). A single device is deleted from its page once no hub lists it; otherwise Home Assistant tells why and what to do ([details](docs/guide/configuration.md#deleting-a-device)).
+Nothing is changed on the device. A camera that is also paired with a hub stays, shown through the hub ([details](docs/guide/configuration.md#removing-an-entry)).
 
 ## Translations
 

@@ -3,7 +3,8 @@
 This page describes what a device needs before it is added, how it is
 found and added, the options of an entry, and how devices are
 reauthenticated, reconfigured, paired, unpaired, moved between a hub and an
-entry of their own, deleted and removed afterwards.
+entry of their own, deleted and removed afterwards. No YAML configuration is
+required: everything is set up from the interface.
 
 Each device you add gets a line of its own, its *entry* (*config entry* in
 the messages of Home Assistant), under **Settings → Devices & services →

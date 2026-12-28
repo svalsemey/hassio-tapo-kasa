@@ -231,7 +231,8 @@ the network for those that have none, and offers each one it finds under
 *Discovered* in **Settings → Devices & services**, under the name it has in
 Home Assistant, with a confirmation that names the hub.
 
-Before you confirm such an offer, prepare the camera in the Tapo app:
+Two things are done in the Tapo app. The setup tells when it needs each of
+them, and you can also prepare them first:
 
 1. Turn on **Third-Party Compatibility** under **Me → Third-Party Services →
    Third-Party Compatibility** (**Me → Tapo Lab** on older app versions),

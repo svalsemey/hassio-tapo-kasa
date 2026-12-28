@@ -44,17 +44,18 @@ A hub is set up like any other device, by its own address, and the devices
 paired with it are reached through it. A camera or a doorbell paired with a hub
 may have an entry of its own as well, which then reaches it directly, with
 everything it offers, as one device, which the hub keeps adding what only it
-lists to: the discovery of a device a hub of the integration lists says so
-before it is set up. The entry keeps the identifier the device reports at
-login, which every login of a flow stores, when the entry is added,
-reauthenticated or moved to another address, so that a hub that lists the
-device with another MAC address, as some camera hub firmware may list a camera
-with its own, leaves it to that entry all the same. The discovery names a hub
-that lists the device under the MAC address of the device before the login, and
-one that lists it under another address once the login revealed the identifier,
-which alone tells the device apart there. The hub and the name the device has
-in Home Assistant are looked up each time the confirmation is shown, since the
-hub may be set up after the discovery.
+lists to. The discovery of a device a hub of the integration lists names the
+hub and tells that the device will not show twice, before it is set up. The
+entry keeps the identifier the device reports at login, which every login of a
+flow stores, when the entry is added, reauthenticated or moved to another
+address, so that a hub that lists the device with another MAC address, as some
+camera hub firmware may list a camera with its own, leaves it to that entry all
+the same. The discovery names a hub that lists the device under the MAC address
+of the device before the login, and one that lists it under another address
+once the login revealed the identifier, which alone tells the device apart
+there. The hub and the name the device has in Home Assistant are looked up each
+time the confirmation is shown, since the hub may be set up after the
+discovery.
 
 Nothing vouches for a device discovered on the network: any host can answer in
 its name. Its confirmation shows the host, and a login that hands a reusable

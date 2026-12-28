@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Your TP-Link account",
-        "description": "Home Assistant controls the device at {host} directly on your local network, with the **TP-Link account** the device is registered to: the one you sign in to the Tapo app with. The device accepts no other account for this, which is why this one comes first: with it, Home Assistant identifies the device, finds out what it offers, then manages its settings and controls, and gets its pictures and recordings. Only the password is needed. It is sent to the device alone, never to the TP-Link cloud.\n\nThird-party compatibility must be turned on in the Tapo app, under Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab on older app versions).\n\nFor a camera or doorbell on mains power, you will then be asked for a second, separate account: its **camera account**.",
+        "description": "Enter the password of your **TP-Link account**, the one you sign in to the Tapo app with. It comes first because only this account can control the device. It is only sent to the device ({host}), never to the cloud.\n\n**Before you go on**, allow third-party apps such as Home Assistant in the Tapo app:\n1. Open **Me > Third-Party Services** (**Me > Tapo Lab** in older versions).\n2. Turn on **Third-Party Compatibility**, if it is not on yet.\n\nFor a camera or doorbell on mains power, you will then be asked for the **camera account**.",
         "data": {
           "password": "Password"
         },
         "data_description": {
-          "password": "Password of your TP-Link account, the one you sign in to the Tapo app with, not the one of a camera account."
+          "password": "Your TP-Link account password, not the one of a camera account."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Camera account",
-        "description": "The **camera account** is not your TP-Link account: it is an account of the camera itself, which serves only its live video streams and its detection events. The TP-Link account entered before cannot open them. Create the camera account in the Tapo app, in the settings of the device at {host}, under Advanced settings > Camera account, with a username and a password of your choice, then enter them here.\n\nLeave both fields empty to set the device up without live video and detections: everything else works with the TP-Link account alone, and the camera account can be added later by reconfiguring the device.",
+        "description": "The **camera account** gives access to the live video and the detections. It is separate from your TP-Link account.\n\nIf it does not exist yet, create it in the Tapo app:\n1. Open the settings of the device ({host}).\n2. Go to **Advanced settings > Camera account**.\n3. Choose a username and a password, then enter them here.\n\nYou can also leave both fields empty: the device then works without live video and detections. You can add this account later by reconfiguring the device.",
         "data": {
           "stream_username": "Username",
           "stream_password": "Password"
         },
         "data_description": {
-          "stream_username": "Username chosen for the camera account in the Tapo app, not the email address of your TP-Link account.",
-          "stream_password": "Password of the camera account, not the one of your TP-Link account."
+          "stream_username": "The username chosen in the Tapo app, not your email address.",
+          "stream_password": "The camera account password, not the one of your TP-Link account."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "TP-Link device discovered",
-        "description": "{hub} lists {name}, which also answers on your network at {host}. Set it up on its own to get everything it offers, its video streams and events included when it runs on mains power: it stays one device in Home Assistant, linked to {hub}, which keeps adding what only {hub} provides for it. Before you go on, turn Third-Party Compatibility on in the Tapo app, under Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab on older app versions), and, if it runs on mains power (a battery powered camera or doorbell has no camera account), create the camera account its streams and detections use, under Advanced settings > Camera account in its settings. You will then enter your TP-Link account, and that camera account if it runs on mains power."
+        "description": "{name}, paired with {hub}, was found on your network at {host}.\n\nAdd it to get everything it offers in Home Assistant. It will not show up twice: it stays linked to {hub}.\n\nYou will be asked for:\n- the password of your **TP-Link account**, the one you use for the Tapo app\n- the **camera account**, if the device runs on mains power: you can create it along the way"
       },
       "older_login": {
         "title": "Check the device first",
-        "description": "{name} ({host}) accepts logins the way older devices and firmware do: it receives your TP-Link password, in a form that can be reused, before it has proved that it is your device, and another device on your network could answer in its place. Before you go on, check in the Tapo app that {host} is the IP address of your device, and update its firmware there if an update is offered. If the address is not the one of your device, close this window."
+        "description": "{name} uses an older way to log in: it receives your TP-Link password before Home Assistant can check that it is your device. Another device on your network could pose as it and get this password.\n\nCheck it first in the Tapo app:\n1. Open the device, then its settings (gear icon), and look for its IP address.\n2. Make sure that it is **{host}**.\n3. If an update of the device is offered, install it.\n\nIf the address is different, close this window: it may not be your device. Then add yours with the address shown in the Tapo app."
       },
       "hub_confirm": {
         "title": "TP-Link device discovered",
-        "description": "{name} ({host}) is also listed by {hub}. Set up on its own, it is reached directly, with everything it offers, and stays one device in Home Assistant, linked to {hub}, which keeps adding what only {hub} provides for it. Do you want to go on and set it up on its own?"
+        "description": "{name} ({host}) accepted your password. It is paired with {hub}.\n\nDo you want to add it to get everything it offers in Home Assistant? It will not show up twice: it stays linked to {hub}."
       },
       "reauth_confirm": {
         "title": "Reauthenticate",

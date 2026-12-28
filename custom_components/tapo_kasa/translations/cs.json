@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Váš účet TP-Link",
-        "description": "Home Assistant ovládá zařízení na adrese {host} přímo ve vaší místní síti pomocí **účtu TP-Link**, ke kterému je zařízení zaregistrováno, tedy toho, kterým se přihlašujete do aplikace Tapo. Zařízení k tomu nepřijímá žádný jiný účet, a proto se tento účet zadává jako první: díky němu Home Assistant zařízení identifikuje, zjistí, co nabízí, a poté spravuje jeho nastavení, ovládací prvky, snímky a záznamy. Je potřeba pouze heslo. Odesílá se výhradně do zařízení, nikdy do cloudu TP-Link.\n\nV aplikaci Tapo musí být povolena kompatibilita s produkty třetích stran, v nabídce Já > Služby třetích stran > Kompatibilita s produkty třetích stran (Já > Tapo Lab ve starších verzích aplikace).\n\nU kamery nebo zvonku napájených z elektrické sítě budete poté požádáni o druhý, samostatný účet: **účet kamery**.",
+        "description": "Zadejte heslo svého **účtu TP-Link**, kterým se přihlašujete do aplikace Tapo. Tento účet se zadává jako první, protože jen s ním lze zařízení ovládat. Heslo se odesílá pouze do zařízení ({host}), nikdy do cloudu.\n\n**Než budete pokračovat**, povolte v aplikaci Tapo přístup aplikacím třetích stran, jako je Home Assistant:\n1. Otevřete **Já > Služby třetích stran** (**Já > Tapo Lab** ve starších verzích).\n2. Zapněte možnost **Kompatibilita s produkty třetích stran**, pokud ještě není zapnutá.\n\nU kamery nebo zvonku napájených z elektrické sítě pak zadáte ještě **účet kamery**.",
         "data": {
           "password": "Heslo"
         },
         "data_description": {
-          "password": "Heslo vašeho účtu TP-Link, kterým se přihlašujete do aplikace Tapo, nikoli heslo účtu kamery."
+          "password": "Heslo k vašemu účtu TP-Link, nikoli k účtu kamery."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Účet kamery",
-        "description": "**Účet kamery** není váš účet TP-Link: je to účet samotné kamery, který zpřístupňuje pouze její proudy živého videa a události detekce. Dříve zadaný účet TP-Link k nim přístup neumožňuje. Vytvořte účet kamery v aplikaci Tapo v nastavení zařízení na adrese {host}, v části Pokročilé nastavení > Účet kamery, s uživatelským jménem a heslem podle vlastního výběru. Poté je zadejte zde.\n\nChcete-li zařízení nastavit bez živého videa a detekcí, ponechte obě pole prázdná: pro vše ostatní stačí samotný účet TP-Link a účet kamery lze přidat později přenastavením zařízení.",
+        "description": "**Účet kamery** umožňuje přístup k živému videu a detekcím. Je to jiný účet než váš účet TP-Link.\n\nPokud účet kamery ještě nemáte, vytvořte ho v aplikaci Tapo:\n1. Otevřete nastavení zařízení ({host}).\n2. Přejděte do části **Pokročilé nastavení > Účet kamery**.\n3. Zvolte si uživatelské jméno a heslo a pak je zadejte zde.\n\nObě pole můžete také nechat prázdná: zařízení pak bude fungovat bez živého videa a detekcí. Účet kamery můžete přidat později přenastavením zařízení.",
         "data": {
           "stream_username": "Uživatelské jméno",
           "stream_password": "Heslo"
         },
         "data_description": {
-          "stream_username": "Uživatelské jméno zvolené pro účet kamery v aplikaci Tapo, nikoli e-mailová adresa vašeho účtu TP-Link.",
-          "stream_password": "Heslo účtu kamery, nikoli heslo vašeho účtu TP-Link."
+          "stream_username": "Uživatelské jméno zvolené v aplikaci Tapo, nikoli vaše e-mailová adresa.",
+          "stream_password": "Heslo k účtu kamery, nikoli k vašemu účtu TP-Link."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "Nalezeno zařízení TP-Link",
-        "description": "Zařízení {name} je v seznamu hubu {hub} a odpovídá také ve vaší síti na adrese {host}. Nastavte ho samostatně, abyste získali vše, co nabízí, včetně jeho proudů videa a událostí, pokud je napájeno z elektrické sítě: zůstane jedním zařízením v Home Assistantu, propojeným s hubem {hub}, který ho bude dál doplňovat o to, co poskytuje jen {hub}. Než budete pokračovat, zapněte v aplikaci Tapo kompatibilitu s produkty třetích stran v nabídce Já > Služby třetích stran > Kompatibilita s produkty třetích stran (Já > Tapo Lab ve starších verzích aplikace) a pokud je zařízení napájeno z elektrické sítě (kamera nebo zvonek napájené z baterie účet kamery nemají), vytvořte účet kamery, který používají jeho proudy a detekce, v jeho nastavení v části Pokročilé nastavení > Účet kamery. Poté zadáte svůj účet TP-Link a pokud je zařízení napájeno z elektrické sítě, také tento účet kamery."
+        "description": "Zařízení {name}, spárované s hubem {hub}, bylo nalezeno ve vaší síti na adrese {host}.\n\nPřidejte ho, abyste v Home Assistantu získali vše, co nabízí. Neobjeví se tam dvakrát: zůstane propojené s hubem {hub}.\n\nPoté zadáte:\n- heslo svého **účtu TP-Link**, kterým se přihlašujete do aplikace Tapo\n- **účet kamery**, pokud je zařízení napájené z elektrické sítě: účet můžete vytvořit i během nastavování"
       },
       "older_login": {
         "title": "Nejprve zařízení ověřte",
-        "description": "Zařízení {name} ({host}) přijímá přihlášení způsobem starších zařízení a firmwaru: dostane vaše heslo TP-Link v podobě, kterou lze znovu použít, dříve než prokáže, že je to vaše zařízení, a místo něj by mohlo odpovědět jiné zařízení ve vaší síti. Než budete pokračovat, zkontrolujte v aplikaci Tapo, že {host} je IP adresa vašeho zařízení, a pokud je nabízena aktualizace jeho firmwaru, nainstalujte ji tam. Pokud to není adresa vašeho zařízení, zavřete toto okno."
+        "description": "Zařízení {name} používá starší způsob přihlašování: dostane vaše heslo TP-Link dřív, než Home Assistant může ověřit, že je to opravdu vaše zařízení. Jiné zařízení ve vaší síti by se za něj mohlo vydávat a toto heslo získat.\n\nNejprve zařízení zkontrolujte v aplikaci Tapo:\n1. Otevřete zařízení, potom jeho nastavení (ikona ozubeného kolečka) a najděte jeho IP adresu.\n2. Ujistěte se, že je to **{host}**.\n3. Pokud je k dispozici aktualizace zařízení, nainstalujte ji.\n\nPokud je adresa jiná, zavřete toto okno: možná to není vaše zařízení. Potom přidejte to své a zadejte adresu uvedenou v aplikaci Tapo."
       },
       "hub_confirm": {
         "title": "Nalezeno zařízení TP-Link",
-        "description": "Zařízení {name} ({host}) je také v seznamu hubu {hub}. Nastavené samostatně je ovládáno přímo, se vším, co nabízí, a zůstane jedním zařízením v Home Assistantu, propojeným s hubem {hub}, který ho bude dál doplňovat o to, co poskytuje jen {hub}. Chcete pokračovat a nastavit ho samostatně?"
+        "description": "Zařízení {name} ({host}) přijalo vaše heslo. Je spárované s hubem {hub}.\n\nChcete ho přidat, abyste v Home Assistantu získali vše, co nabízí? Neobjeví se tam dvakrát: zůstane propojené s hubem {hub}."
       },
       "reauth_confirm": {
         "title": "Znovu ověřit",

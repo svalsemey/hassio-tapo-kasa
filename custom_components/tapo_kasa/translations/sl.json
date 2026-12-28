@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Vaš račun TP-Link",
-        "description": "Home Assistant upravlja napravo na naslovu {host} neposredno v vašem lokalnem omrežju z **računom TP-Link**, v katerem je naprava registrirana, torej s tistim, s katerim se prijavljate v aplikacijo Tapo. Naprava za to ne sprejme nobenega drugega računa, zato se ta račun zahteva najprej: z njim Home Assistant prepozna napravo, ugotovi, kaj ponuja, nato pa upravlja njene nastavitve, kontrolnike, slike in posnetke. Potrebno je le geslo. Pošlje se samo napravi, nikoli v oblak TP-Link.\n\nV aplikaciji Tapo mora biti omogočena združljivost z drugimi ponudniki, v meniju Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab v starejših različicah aplikacije).\n\nPri kameri ali zvoncu z omrežnim napajanjem boste nato pozvani k vnosu drugega, ločenega računa: **računa kamere**.",
+        "description": "Vnesite geslo svojega **računa TP-Link**, s katerim se prijavljate v aplikacijo Tapo. Ta račun vnesete najprej, ker je napravo mogoče upravljati samo z njim. Geslo se pošlje samo napravi ({host}), nikoli v oblak.\n\n**Preden nadaljujete**, v aplikaciji Tapo dovolite dostop aplikacijam drugih ponudnikov, kot je Home Assistant:\n1. Odprite **Me > Third-Party Services** (**Me > Tapo Lab** v starejših različicah).\n2. Vklopite možnost **Third-Party Compatibility**, če še ni vklopljena.\n\nPri kameri ali zvoncu z omrežnim napajanjem boste nato vnesli še **račun kamere**.",
         "data": {
           "password": "Geslo"
         },
         "data_description": {
-          "password": "Geslo vašega računa TP-Link, s katerim se prijavljate v aplikacijo Tapo, ne pa geslo računa kamere."
+          "password": "Geslo vašega računa TP-Link, ne računa kamere."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Račun kamere",
-        "description": "**Račun kamere** ni vaš račun TP-Link: to je račun same kamere, ki služi le za njene video tokove v živo in dogodke zaznavanja. Prej vneseni račun TP-Link ne omogoča dostopa do njih. Račun kamere ustvarite v aplikaciji Tapo, v nastavitvah naprave na naslovu {host}, v razdelku Advanced settings > Camera account, z uporabniškim imenom in geslom po lastni izbiri, nato ju vnesite tukaj.\n\nČe želite napravo nastaviti brez videa v živo in zaznav, pustite obe polji prazni: vse drugo deluje že s samim računom TP-Link, račun kamere pa lahko dodate pozneje s ponovno konfiguracijo naprave.",
+        "description": "**Račun kamere** omogoča dostop do videa v živo in zaznav. Ločen je od vašega računa TP-Link.\n\nČe računa kamere še nimate, ga ustvarite v aplikaciji Tapo:\n1. Odprite nastavitve naprave ({host}).\n2. Pojdite v razdelek **Advanced settings > Camera account**.\n3. Izberite uporabniško ime in geslo, nato ju vnesite tukaj.\n\nObe polji lahko tudi pustite prazni: naprava bo potem delovala brez videa v živo in zaznav. Račun kamere lahko dodate pozneje s ponovno konfiguracijo naprave.",
         "data": {
           "stream_username": "Uporabniško ime",
           "stream_password": "Geslo"
         },
         "data_description": {
-          "stream_username": "Uporabniško ime, izbrano za račun kamere v aplikaciji Tapo, ne pa e-poštni naslov vašega računa TP-Link.",
-          "stream_password": "Geslo računa kamere, ne pa geslo vašega računa TP-Link."
+          "stream_username": "Uporabniško ime, izbrano v aplikaciji Tapo, ne vaš e-poštni naslov.",
+          "stream_password": "Geslo računa kamere, ne vašega računa TP-Link."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "Odkrita naprava TP-Link",
-        "description": "Naprava {name} je na seznamu zvezdišča {hub} in se odziva tudi v vašem omrežju na naslovu {host}. Nastavite jo posebej, da dobite vse, kar ponuja, tudi njene video tokove in dogodke, če ima omrežno napajanje: ostane ena naprava v Home Assistantu, povezana z zvezdiščem {hub}, ki ji še naprej dodaja, kar zagotavlja samo {hub}. Preden nadaljujete, v aplikaciji Tapo omogočite združljivost z drugimi ponudniki v meniju Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab v starejših različicah aplikacije) in, če ima naprava omrežno napajanje (kamera ali zvonec na baterije nima računa kamere), v njenih nastavitvah v razdelku Advanced settings > Camera account ustvarite račun kamere, ki ga uporabljajo njeni tokovi in zaznave. Nato boste vnesli svoj račun TP-Link in, če ima naprava omrežno napajanje, še ta račun kamere."
+        "description": "Naprava {name}, seznanjena z zvezdiščem {hub}, je bila najdena v vašem omrežju na naslovu {host}.\n\nDodajte jo, da boste v Home Assistantu lahko uporabljali vse, kar ponuja. Tam se ne bo pojavila dvakrat: ostala bo povezana z zvezdiščem {hub}.\n\nNato boste vnesli:\n- geslo svojega **računa TP-Link**, s katerim se prijavljate v aplikacijo Tapo\n- **račun kamere**, če ima naprava omrežno napajanje: ustvarite ga lahko kar med nastavljanjem"
       },
       "older_login": {
         "title": "Najprej preverite napravo",
-        "description": "Naprava {name} ({host}) sprejema prijave tako kot starejše naprave in starejša vdelana programska oprema: vaše geslo TP-Link prejme v obliki, ki jo je mogoče znova uporabiti, še preden dokaže, da je vaša naprava, namesto nje pa bi lahko odgovorila druga naprava v vašem omrežju. Preden nadaljujete, v aplikaciji Tapo preverite, ali je {host} IP-naslov vaše naprave, in tam posodobite njeno vdelano programsko opremo, če je posodobitev na voljo. Če to ni naslov vaše naprave, zaprite to okno."
+        "description": "Naprava {name} uporablja starejši način prijave: vaše geslo TP-Link prejme, še preden lahko Home Assistant preveri, ali je to res vaša naprava. Druga naprava v vašem omrežju bi se lahko izdajala zanjo in tako dobila to geslo.\n\nNajprej preverite napravo v aplikaciji Tapo:\n1. Odprite napravo, nato njene nastavitve (ikona zobnika) in poiščite njen IP-naslov.\n2. Prepričajte se, da je to **{host}**.\n3. Če je na voljo posodobitev naprave, jo namestite.\n\nČe je naslov drugačen, zaprite to okno: to morda ni vaša naprava. Nato dodajte svojo in vnesite naslov, ki je prikazan v aplikaciji Tapo."
       },
       "hub_confirm": {
         "title": "Odkrita naprava TP-Link",
-        "description": "Naprava {name} ({host}) je tudi na seznamu zvezdišča {hub}. Posebej nastavljena je dosegljiva neposredno, z vsem, kar ponuja, in ostane ena naprava v Home Assistantu, povezana z zvezdiščem {hub}, ki ji še naprej dodaja, kar zagotavlja samo {hub}. Ali želite nadaljevati in jo nastaviti posebej?"
+        "description": "Naprava {name} ({host}) je sprejela vaše geslo. Seznanjena je z zvezdiščem {hub}.\n\nAli jo želite dodati, da boste v Home Assistantu lahko uporabljali vse, kar ponuja? Tam se ne bo pojavila dvakrat: ostala bo povezana z zvezdiščem {hub}."
       },
       "reauth_confirm": {
         "title": "Ponovno preverjanje pristnosti",

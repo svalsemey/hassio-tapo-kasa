@@ -132,7 +132,10 @@ _PRODUCT_EXCEPTIONS: Final = {
 
 # Text about an account -> the words that tell the user which account it is,
 # and when a device has one: the TP-Link account opens every device, while the
-# camera account is the one of a camera or doorbell on mains power alone.
+# camera account is the one of a camera or doorbell on mains power alone. The
+# form of the TP-Link password also tells why this account comes first and which
+# setting of the Tapo app lets Home Assistant in, the form of the camera account
+# where to create it, and the step before an older login what is at stake.
 _ACCOUNT_WORDS: Final = {
     ("config", "error", "invalid_auth"): ("TP-Link account", "camera account"),
     ("config", "error", "invalid_stream_auth"): (
@@ -145,9 +148,12 @@ _ACCOUNT_WORDS: Final = {
         "**TP-Link account**",
     ),
     ("config", "step", "cloud_password", "description"): (
-        "**TP-Link account**",
-        "**camera account**",
-        "on mains power",
+        "**TP-Link account**, the one you sign in to the Tapo app with",
+        "It comes first because only this account can control the device",
+        "**Me > Third-Party Services** (**Me > Tapo Lab** in older versions)",
+        "Turn on **Third-Party Compatibility**",
+        "For a camera or doorbell on mains power",
+        "the **camera account**",
     ),
     ("config", "step", "cloud_password", "data_description", "password"): (
         "TP-Link account",
@@ -159,13 +165,30 @@ _ACCOUNT_WORDS: Final = {
         "on mains power",
     ),
     ("config", "step", "discovery_confirm_hub", "description"): (
-        "events included when it runs on mains power",
-        "if it runs on mains power (a battery powered camera or doorbell has no camera",
-        "TP-Link account, and that camera account if it runs on mains power",
+        "the password of your **TP-Link account**, the one you use for the Tapo app",
+        "the **camera account**, if the device runs on mains power",
+    ),
+    ("config", "step", "older_login", "description"): (
+        "receives your TP-Link password before Home Assistant can check",
+        "**{host}**",
+        "close this window",
     ),
     ("config", "step", "reauth_confirm", "data_description", "password"): (
         "TP-Link account",
         "camera account",
+    ),
+    ("config", "step", "stream", "description"): (
+        "**camera account**",
+        "It is separate from your TP-Link account",
+        "**Advanced settings > Camera account**",
+        "leave both fields empty",
+    ),
+    ("config", "step", "stream", "data_description", "stream_username"): (
+        "not your email address",
+    ),
+    ("config", "step", "stream", "data_description", "stream_password"): (
+        "camera account",
+        "not the one of your TP-Link account",
     ),
     ("issues", "login_scheme", "description"): ("your TP-Link account",),
 }
@@ -212,11 +235,11 @@ _FORMS_LEFT_ASIDE: Final = {
         r"|uvádí zařízení|přeposílá"
     ),
     "da": (
-        r"up to date|: (?!den, du|enhedens )[a-zæøå]|svarer også på|genbruges, før"
+        r"up to date|: (?!den, du)[a-zæøå]|svarer også på|genbruges, før"
         r"|vises af|viser stadig|hvorefter den bliver|videresender|slet den"
     ),
     "de": (
-        r": (?!dem Konto|ihr \*\*)[a-zäöü]|[Ee]igenständig|führt auch|darüber bereit"
+        r": (?!dem Konto)[a-zäöü]|[Ee]igenständig|führt auch|darüber bereit"
         r"|leitet dieses"
     ),
     "el": (
@@ -706,7 +729,7 @@ def test_same_placeholders(language: str) -> None:
 
 @pytest.mark.parametrize("path", _ACCOUNT_WORDS, ids=".".join)
 def test_accounts_told_apart(path: tuple[str, ...]) -> None:
-    """Test that a text about an account says which one, and when there is one."""
+    """Test that a text about an account says which one, when, and what it needs."""
     for words in _ACCOUNT_WORDS[path]:
         assert words in ENGLISH[path], words
 
@@ -728,14 +751,17 @@ def test_same_names_steps_and_questions(language: str) -> None:
     """Test that every text of a language says as much as the English one.
 
     It gives the names of English, the steps of the same menu paths and asks
-    the same questions, which a translation of an earlier wording would not. A
-    menu path stands apart from the words that follow it.
+    the same questions, which a translation of an earlier wording would not. Its
+    paragraphs, its lists and its bold words are those of English, and a menu
+    path stands apart from the words that follow it.
     """
     mark = _QUESTION_MARKS.get(language, "?")
     for path, text in _leaves(TRANSLATIONS[language]):
         english = ENGLISH[path]
         assert all(name in text for name in _NAMES if name in english), path
         assert text.count(_MENU_STEP) == english.count(_MENU_STEP), path
+        assert text.count("\n") == english.count("\n"), path
+        assert text.count("**") == english.count("**"), path
         assert _REPEATED_LABEL.search(text) is None, path
         assert text.count(mark) == english.count("?"), path
 

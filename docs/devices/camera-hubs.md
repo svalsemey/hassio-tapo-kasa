@@ -1718,11 +1718,11 @@ datagrams in
 3. The confirmation names the hub (step `discovery_confirm_hub` of
    `custom_components/tapo_kasa/config_flow.py`): set up on its own, the
    camera stays one device, linked to the hub, which keeps adding what only
-   it lists. The Tapo app has to have Third-Party Compatibility on, and a
-   camera on mains power needs a camera account for its streams and
-   detections.
-4. The account is asked for, then the camera account. The device of the
-   camera moves to the new entry with its settings.
+   it lists.
+4. The password of the TP-Link account is asked for, which needs Third-Party
+   Compatibility on in the Tapo app, then, for a camera on mains power, the
+   camera account its streams and detections need. The device of the camera
+   moves to the new entry with its settings.
 
 Rules of the offer:
 

@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Tu cuenta TP-Link",
-        "description": "Home Assistant controla el dispositivo en {host} directamente en tu red local, con la **cuenta TP-Link** en la que está registrado el dispositivo: la que usas para iniciar sesión en la aplicación Tapo. El dispositivo no acepta ninguna otra cuenta para ello, y por eso es la que se pide primero: con ella, Home Assistant identifica el dispositivo, averigua lo que ofrece y, después, gestiona sus ajustes, controles, imágenes y grabaciones. Solo se necesita la contraseña. Se envía únicamente al dispositivo, nunca a la nube de TP-Link.\n\nLa compatibilidad con terceros debe estar activada en la aplicación Tapo, en Yo > Servicios de terceros > Compatibilidad con terceros (Yo > Tapo Lab en versiones anteriores de la aplicación).\n\nSi se trata de una cámara o un timbre conectados a la corriente, después se te pedirá una segunda cuenta, distinta: la **cuenta de la cámara**.",
+        "description": "Introduce la contraseña de tu **cuenta TP-Link**, la que usas para iniciar sesión en la aplicación Tapo. Esta cuenta se pide primero porque es la única que permite controlar el dispositivo. La contraseña solo se envía al dispositivo ({host}), nunca a la nube.\n\n**Antes de continuar**, autoriza las aplicaciones de terceros, como Home Assistant, en la aplicación Tapo:\n1. Abre **Yo > Servicios de terceros** (**Yo > Tapo Lab** en versiones anteriores).\n2. Activa la opción **Compatibilidad con terceros**, si aún no lo has hecho.\n\nSi se trata de una cámara o un timbre conectados a la corriente, después se te pedirá la **cuenta de la cámara**.",
         "data": {
           "password": "Contraseña"
         },
         "data_description": {
-          "password": "Contraseña de tu cuenta TP-Link, la que usas para iniciar sesión en la aplicación Tapo, no la de la cuenta de la cámara."
+          "password": "La contraseña de tu cuenta TP-Link, no la de la cuenta de la cámara."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Cuenta de la cámara",
-        "description": "La **cuenta de la cámara** no es tu cuenta TP-Link: es una cuenta de la propia cámara, que solo sirve para sus transmisiones de vídeo en directo y sus eventos de detección. La cuenta TP-Link introducida antes no da acceso a ellos. Crea la cuenta de la cámara en la aplicación Tapo, en los ajustes del dispositivo en {host}, en Ajustes avanzados > Cuenta de la cámara, con un nombre de usuario y una contraseña de tu elección, y luego introdúcelos aquí.\n\nDeja ambos campos vacíos para configurar el dispositivo sin vídeo en directo ni detecciones: todo lo demás funciona solo con la cuenta TP-Link, y la cuenta de la cámara se puede añadir más tarde volviendo a configurar el dispositivo.",
+        "description": "La **cuenta de la cámara** da acceso al vídeo en directo y a las detecciones. Es distinta de tu cuenta TP-Link.\n\nSi aún no existe, créala en la aplicación Tapo:\n1. Abre los ajustes del dispositivo ({host}).\n2. Ve a **Ajustes avanzados > Cuenta de la cámara**.\n3. Elige un nombre de usuario y una contraseña, y luego introdúcelos aquí.\n\nTambién puedes dejar ambos campos vacíos: en ese caso, el dispositivo funcionará sin vídeo en directo ni detecciones. Podrás añadir esta cuenta más tarde volviendo a configurar el dispositivo.",
         "data": {
           "stream_username": "Nombre de usuario",
           "stream_password": "Contraseña"
         },
         "data_description": {
-          "stream_username": "Nombre de usuario elegido para la cuenta de la cámara en la aplicación Tapo, no la dirección de correo electrónico de tu cuenta TP-Link.",
-          "stream_password": "Contraseña de la cuenta de la cámara, no la de tu cuenta TP-Link."
+          "stream_username": "El nombre de usuario elegido en la aplicación Tapo, no tu dirección de correo electrónico.",
+          "stream_password": "La contraseña de la cuenta de la cámara, no la de tu cuenta TP-Link."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "Dispositivo TP-Link descubierto",
-        "description": "{name} figura en la lista de {hub} y también responde en tu red en {host}. Configúralo por separado para disponer de todo lo que ofrece, incluidas sus transmisiones de vídeo y sus eventos si está conectado a la corriente: sigue siendo un único dispositivo en Home Assistant, vinculado a {hub}, que continúa añadiéndole lo que solo {hub} aporta. Antes de continuar, activa la compatibilidad con terceros en la aplicación Tapo, en Yo > Servicios de terceros > Compatibilidad con terceros (Yo > Tapo Lab en versiones anteriores de la aplicación) y, si está conectado a la corriente (una cámara o un timbre con batería no tiene cuenta de la cámara), crea la cuenta de la cámara que usan sus transmisiones y detecciones, en sus ajustes, en Ajustes avanzados > Cuenta de la cámara. A continuación, introducirás tu cuenta TP-Link y, si está conectado a la corriente, esa cuenta de la cámara."
+        "description": "El dispositivo {name}, vinculado al hub {hub}, se ha encontrado en tu red en la dirección {host}.\n\nAñádelo para aprovechar todo lo que ofrece en Home Assistant. No aparecerá duplicado: seguirá vinculado al hub {hub}.\n\nA continuación, tendrás que introducir:\n- la contraseña de tu **cuenta TP-Link**, la que usas en la aplicación Tapo\n- la **cuenta de la cámara**, si el dispositivo está conectado a la corriente: podrás crearla durante la configuración"
       },
       "older_login": {
         "title": "Comprueba primero el dispositivo",
-        "description": "{name} ({host}) acepta los inicios de sesión como lo hacen los dispositivos y firmwares más antiguos: recibe tu contraseña de TP-Link, en una forma que se puede reutilizar, antes de haber demostrado que es tu dispositivo, y otro dispositivo de tu red podría responder en su lugar. Antes de continuar, comprueba en la aplicación Tapo que {host} es la dirección IP de tu dispositivo y actualiza allí su firmware si se ofrece una actualización. Si no es la dirección de tu dispositivo, cierra esta ventana."
+        "description": "El dispositivo {name} usa una forma más antigua de iniciar sesión: recibe tu contraseña de TP-Link antes de que Home Assistant pueda comprobar que es realmente tu dispositivo. Otro dispositivo de tu red podría hacerse pasar por el tuyo y obtener esa contraseña.\n\nPrimero, comprueba el dispositivo en la aplicación Tapo:\n1. Abre el dispositivo, luego sus ajustes (icono de engranaje), y busca su dirección IP.\n2. Asegúrate de que es **{host}**.\n3. Si se ofrece una actualización del dispositivo, instálala.\n\nSi la dirección es distinta, cierra esta ventana: puede que no sea tu dispositivo. Después, añade el tuyo con la dirección que aparece en la aplicación Tapo."
       },
       "hub_confirm": {
         "title": "Dispositivo TP-Link descubierto",
-        "description": "{name} ({host}) también figura en la lista de {hub}. Configurado por separado, se accede a él directamente, con todo lo que ofrece, y sigue siendo un único dispositivo en Home Assistant, vinculado a {hub}, que continúa añadiéndole lo que solo {hub} aporta. ¿Quieres continuar y configurarlo por separado?"
+        "description": "El dispositivo {name} ({host}) ha aceptado tu contraseña. Está vinculado al hub {hub}.\n\n¿Quieres añadirlo para aprovechar todo lo que ofrece en Home Assistant? No aparecerá duplicado: seguirá vinculado al hub {hub}."
       },
       "reauth_confirm": {
         "title": "Volver a autenticar",

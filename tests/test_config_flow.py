@@ -2339,12 +2339,12 @@ async def test_integration_discovery_of_a_device_a_hub_lists(
 
     It is asked about under the name it has in Home Assistant, or under the
     one the search gives while nothing tells which device of Home Assistant
-    it is. A hub that lists it with its own MAC address is named
-    before the login, by a confirmation that tells to turn on the setting
-    that lets the device be reached directly and the camera account; a hub
-    that lists it with the MAC address of the hub is named once the login
-    revealed the identifier of the device, before the device is added.
-    Either way, the device is set up under its own MAC address.
+    it is. A hub that lists it with its own MAC address is named before the
+    login; a hub that lists it with the MAC address of the hub is named once
+    the login revealed the identifier of the device, before the device is
+    added. Either way, the form of the password tells to turn on the setting
+    that lets the device be reached directly, and the device is set up under
+    its own MAC address.
     """
     camera = fake_device.children[HUB_CAMERA_ID]
     if hub_mac:
@@ -2372,14 +2372,14 @@ async def test_integration_discovery_of_a_device_a_hub_lists(
     else:
         assert result["step_id"] == "discovery_confirm_hub"
         assert result["description_placeholders"] == named
-        assert (
-            "Third-Party Compatibility"
-            in (STRINGS["config"]["step"]["discovery_confirm_hub"]["description"])
-        )
     assert _placeholders(result) == result["description_placeholders"].keys()
 
     result = await _async_submit(hass, result, {})
     assert result["step_id"] == "cloud_password"
+    assert (
+        "Third-Party Compatibility"
+        in STRINGS["config"]["step"][result["step_id"]]["description"]
+    )
     result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
     if hub_mac:
         assert result["type"] is FlowResultType.FORM

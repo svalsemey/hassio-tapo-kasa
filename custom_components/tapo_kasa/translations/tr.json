@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "TP-Link hesabınız",
-        "description": "Home Assistant, {host} adresindeki cihazı doğrudan yerel ağınız üzerinden, cihazın kayıtlı olduğu **TP-Link hesabı** ile kontrol eder: Tapo uygulamasında oturum açarken kullandığınız hesap. Cihaz bunun için başka hiçbir hesabı kabul etmez, bu yüzden ilk olarak bu hesap istenir: Home Assistant bu hesapla cihazı tanımlar, neler sunduğunu öğrenir, ardından ayarlarını, kontrollerini, görüntülerini ve kayıtlarını yönetir. Yalnızca şifre gerekir. Şifre sadece cihaza gönderilir, asla TP-Link bulutuna gönderilmez.\n\nTapo uygulamasında Ben > Üçüncü taraf hizmetleri > Üçüncü taraf uyumluluğu (uygulamanın eski sürümlerinde Ben > Tapo Lab) altında üçüncü taraf uyumluluğu etkinleştirilmiş olmalıdır.\n\nŞebeke elektriğiyle çalışan bir kamera veya kapı zili için ardından ikinci ve ayrı bir hesap istenir: **kamera hesabı**.",
+        "description": "Tapo uygulamasında oturum açarken kullandığınız **TP-Link hesabının** şifresini girin. Önce bu hesap istenir, çünkü cihaz yalnızca bu hesapla kontrol edilebilir. Şifre yalnızca cihaza ({host}) gönderilir, asla buluta gönderilmez.\n\n**Devam etmeden önce** Tapo uygulamasında, Home Assistant gibi üçüncü taraf uygulamalara izin verin:\n1. **Ben > Üçüncü taraf hizmetleri** bölümünü açın (eski sürümlerde **Ben > Tapo Lab**).\n2. Henüz etkin değilse **Üçüncü taraf uyumluluğu** seçeneğini etkinleştirin.\n\nŞebeke elektriğiyle çalışan bir kamera veya kapı zili için daha sonra **kamera hesabı** da istenir.",
         "data": {
           "password": "Şifre"
         },
         "data_description": {
-          "password": "Tapo uygulamasında oturum açarken kullandığınız TP-Link hesabınızın şifresi, bir kamera hesabının şifresi değil."
+          "password": "TP-Link hesabınızın şifresi, bir kamera hesabının şifresi değil."
         }
       },
       "account": {
@@ -966,13 +966,13 @@
       },
       "stream": {
         "title": "Kamera hesabı",
-        "description": "**Kamera hesabı** TP-Link hesabınız değildir: kameranın kendisine ait, yalnızca canlı video akışları ve algılama olayları için kullanılan bir hesaptır. Daha önce girilen TP-Link hesabıyla bunlara erişilemez. Kamera hesabını Tapo uygulamasında, {host} adresindeki cihazın ayarlarında Gelişmiş ayarlar > Kamera hesabı altında, seçtiğiniz bir kullanıcı adı ve şifreyle oluşturun, ardından bunları buraya girin.\n\nCihazı canlı video ve algılamalar olmadan kurmak için her iki alanı da boş bırakın: diğer her şey yalnızca TP-Link hesabıyla çalışır ve kamera hesabı daha sonra cihaz yeniden yapılandırılarak eklenebilir.",
+        "description": "**Kamera hesabı**, canlı videoya ve algılamalara erişim sağlar. Bu hesap, TP-Link hesabınızdan ayrıdır.\n\nKamera hesabı henüz yoksa Tapo uygulamasında oluşturun:\n1. Cihazın ({host}) ayarlarını açın.\n2. **Gelişmiş ayarlar > Kamera hesabı** bölümüne gidin.\n3. Bir kullanıcı adı ve şifre belirleyin, ardından bunları buraya girin.\n\nİsterseniz iki alanı da boş bırakabilirsiniz: bu durumda cihaz, canlı video ve algılamalar olmadan çalışır. Bu hesabı daha sonra cihazı yeniden yapılandırarak ekleyebilirsiniz.",
         "data": {
           "stream_username": "Kullanıcı adı",
           "stream_password": "Şifre"
         },
         "data_description": {
-          "stream_username": "Tapo uygulamasında kamera hesabı için seçilen kullanıcı adı, TP-Link hesabınızın e-posta adresi değil.",
+          "stream_username": "Tapo uygulamasında belirlenen kullanıcı adı, e-posta adresiniz değil.",
           "stream_password": "Kamera hesabının şifresi, TP-Link hesabınızın şifresi değil."
         }
       },
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "TP-Link cihazı bulundu",
-        "description": "{name}, {hub} listesinde yer alıyor ve ağınızda {host} adresinde de yanıt veriyor. Şebeke elektriğiyle çalışıyorsa video akışları ve olayları dahil, sunduğu her şeyden yararlanmak için ayrı olarak kurun: Home Assistant'ta {hub} ile bağlantılı tek bir cihaz olarak kalır ve {hub} yalnızca kendisinin sağladığı bilgileri ona eklemeye devam eder. Devam etmeden önce Tapo uygulamasında Ben > Üçüncü taraf hizmetleri > Üçüncü taraf uyumluluğu (uygulamanın eski sürümlerinde Ben > Tapo Lab) altında üçüncü taraf uyumluluğunu etkinleştirin ve cihaz şebeke elektriğiyle çalışıyorsa (pille çalışan bir kameranın veya kapı zilinin kamera hesabı yoktur), akışlarının ve algılamalarının kullandığı kamera hesabını cihazın ayarlarında Gelişmiş ayarlar > Kamera hesabı altında oluşturun. Ardından TP-Link hesabınızı ve cihaz şebeke elektriğiyle çalışıyorsa bu kamera hesabını gireceksiniz."
+        "description": "{name} cihazı ağınızda {host} adresinde bulundu. Cihaz, {hub} hub'ı ile eşleştirilmiş.\n\nSunduğu her şeyi Home Assistant'ta kullanmak için cihazı ekleyin. Cihaz iki kez görünmez: {hub} hub'ı ile bağlantılı kalır.\n\nSizden şunlar istenecek:\n- **TP-Link hesabınızın** şifresi, yani Tapo uygulaması için kullandığınız şifre\n- cihaz şebeke elektriğiyle çalışıyorsa **kamera hesabı**: bu hesabı kurulum sırasında da oluşturabilirsiniz"
       },
       "older_login": {
         "title": "Önce cihazı kontrol edin",
-        "description": "{name} ({host}), oturum açma isteklerini eski cihazlar ve donanım yazılımları gibi kabul eder: sizin cihazınız olduğunu kanıtlamadan önce TP-Link şifrenizi yeniden kullanılabilecek bir biçimde alır ve ağınızdaki başka bir cihaz onun yerine yanıt verebilir. Devam etmeden önce Tapo uygulamasında {host} adresinin cihazınızın IP adresi olduğunu kontrol edin ve bir güncelleme sunuluyorsa donanım yazılımını oradan güncelleyin. Bu, cihazınızın adresi değilse bu pencereyi kapatın."
+        "description": "{name} cihazı daha eski bir oturum açma yöntemi kullanıyor: TP-Link şifreniz, Home Assistant bunun gerçekten sizin cihazınız olduğunu doğrulayamadan cihaza gönderiliyor. Ağınızdaki başka bir cihaz kendini bu cihaz gibi gösterip şifrenizi ele geçirebilir.\n\nÖnce cihazı Tapo uygulamasında kontrol edin:\n1. Cihazı seçin, ayarlarını açın (dişli simgesi) ve IP adresini bulun.\n2. Adresin **{host}** olduğundan emin olun.\n3. Cihaz için bir güncelleme sunuluyorsa güncellemeyi yükleyin.\n\nAdres farklıysa bu pencereyi kapatın: bu, sizin cihazınız olmayabilir. Ardından kendi cihazınızı Tapo uygulamasında gösterilen adresle ekleyin."
       },
       "hub_confirm": {
         "title": "TP-Link cihazı bulundu",
-        "description": "{name} ({host}) aynı zamanda {hub} listesinde yer alıyor. Ayrı olarak kurulduğunda cihaza, sunduğu her şeyle birlikte doğrudan erişilir ve cihaz Home Assistant'ta {hub} ile bağlantılı tek bir cihaz olarak kalır; {hub} yalnızca kendisinin sağladığı bilgileri ona eklemeye devam eder. Devam edip cihazı ayrı olarak kurmak istiyor musunuz?"
+        "description": "{name} cihazı ({host}) şifrenizi kabul etti. Cihaz, {hub} hub'ı ile eşleştirilmiş.\n\nSunduğu her şeyi Home Assistant'ta kullanmak için cihazı eklemek istiyor musunuz? Cihaz iki kez görünmez: {hub} hub'ı ile bağlantılı kalır."
       },
       "reauth_confirm": {
         "title": "Yeniden kimlik doğrula",

@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Contul tău TP-Link",
-        "description": "Home Assistant controlează dispozitivul de la {host} direct în rețeaua ta locală, cu **contul TP-Link** în care este înregistrat dispozitivul: cel cu care te autentifici în aplicația Tapo. Dispozitivul nu acceptă niciun alt cont în acest scop, de aceea contul TP-Link este cerut mai întâi: cu el, Home Assistant identifică dispozitivul, află ce oferă și apoi îi gestionează setările, comenzile, imaginile și înregistrările. Este necesară doar parola. Aceasta este trimisă numai dispozitivului, niciodată în cloudul TP-Link.\n\nCompatibilitatea cu terțe părți trebuie activată în aplicația Tapo, la Eu > Servicii terțe > Compatibilitate cu terțe părți (Eu > Tapo Lab în versiunile mai vechi ale aplicației).\n\nPentru o cameră sau o sonerie alimentată de la rețeaua electrică ți se va cere apoi un al doilea cont, separat: **contul camerei**.",
+        "description": "Introdu parola **contului tău TP-Link**, cel cu care te autentifici în aplicația Tapo. Acest cont este cerut primul, deoarece dispozitivul poate fi controlat numai cu el. Parola este trimisă doar dispozitivului ({host}), niciodată în cloud.\n\n**Înainte de a continua**, permite din aplicația Tapo accesul aplicațiilor terțe, precum Home Assistant:\n1. Deschide **Eu > Servicii terțe** (**Eu > Tapo Lab** în versiunile mai vechi).\n2. Activează opțiunea **Compatibilitate cu terțe părți**, dacă nu este deja activată.\n\nPentru o cameră sau o sonerie alimentată de la rețeaua electrică, ți se va cere apoi **contul camerei**.",
         "data": {
           "password": "Parola"
         },
         "data_description": {
-          "password": "Parola contului tău TP-Link, cea cu care te autentifici în aplicația Tapo, nu cea a contului camerei."
+          "password": "Parola contului tău TP-Link, nu cea a contului camerei."
         }
       },
       "account": {
@@ -966,13 +966,13 @@
       },
       "stream": {
         "title": "Contul camerei",
-        "description": "**Contul camerei** nu este contul tău TP-Link: este un cont al camerei înseși, care servește doar pentru fluxurile sale video în direct și pentru evenimentele sale de detectare. Contul TP-Link introdus anterior nu permite accesul la ele. Creează contul camerei în aplicația Tapo, în setările dispozitivului de la {host}, la Setări avansate > Contul camerei, cu un nume de utilizator și o parolă alese de tine, apoi introdu-le aici.\n\nLasă ambele câmpuri necompletate pentru a configura dispozitivul fără video în direct și fără detectări: tot restul funcționează doar cu contul TP-Link, iar contul camerei poate fi adăugat ulterior prin reconfigurarea dispozitivului.",
+        "description": "**Contul camerei** oferă acces la video în direct și la detectări. Este separat de contul tău TP-Link.\n\nDacă nu există încă, creează-l în aplicația Tapo:\n1. Deschide setările dispozitivului ({host}).\n2. Mergi la **Setări avansate > Contul camerei**.\n3. Alege un nume de utilizator și o parolă, apoi introdu-le aici.\n\nPoți și să lași ambele câmpuri necompletate: în acest caz, dispozitivul funcționează fără video în direct și fără detectări. Poți adăuga acest cont mai târziu, reconfigurând dispozitivul.",
         "data": {
           "stream_username": "Utilizator",
           "stream_password": "Parola"
         },
         "data_description": {
-          "stream_username": "Numele de utilizator ales pentru contul camerei în aplicația Tapo, nu adresa de e-mail a contului tău TP-Link.",
+          "stream_username": "Numele de utilizator ales în aplicația Tapo, nu adresa ta de e-mail.",
           "stream_password": "Parola contului camerei, nu cea a contului tău TP-Link."
         }
       },
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "Dispozitiv TP-Link descoperit",
-        "description": "Dispozitivul {name} apare în lista hubului {hub} și răspunde și în rețeaua ta, la {host}. Configurează-l separat pentru a beneficia de tot ce oferă, inclusiv de fluxurile video și de evenimente dacă este alimentat de la rețeaua electrică: rămâne un singur dispozitiv în Home Assistant, asociat cu {hub}, care continuă să îi adauge ceea ce doar {hub} furnizează. Înainte de a continua, activează compatibilitatea cu terțe părți în aplicația Tapo, la Eu > Servicii terțe > Compatibilitate cu terțe părți (Eu > Tapo Lab în versiunile mai vechi ale aplicației) și, dacă este alimentat de la rețeaua electrică (o cameră sau o sonerie alimentată de la baterie nu are un cont al camerei), creează contul camerei folosit de fluxurile și detectările sale, în setările sale, la Setări avansate > Contul camerei. Vei introduce apoi contul tău TP-Link și, dacă este alimentat de la rețeaua electrică, acest cont al camerei."
+        "description": "Dispozitivul {name}, asociat cu hubul {hub}, a fost găsit în rețeaua ta, la adresa {host}.\n\nAdaugă-l ca să îi folosești toate funcțiile în Home Assistant. Nu va apărea de două ori: rămâne asociat cu hubul {hub}.\n\nȚi se vor cere:\n- parola **contului tău TP-Link**, cea pe care o folosești pentru aplicația Tapo\n- **contul camerei**, dacă dispozitivul este alimentat de la rețeaua electrică: îl poți crea pe parcurs"
       },
       "older_login": {
         "title": "Verifică mai întâi dispozitivul",
-        "description": "{name} ({host}) acceptă autentificările în felul dispozitivelor și al versiunilor de firmware mai vechi: primește parola ta TP-Link, într-o formă care poate fi reutilizată, înainte de a fi dovedit că este dispozitivul tău, iar un alt dispozitiv din rețeaua ta ar putea răspunde în locul lui. Înainte de a continua, verifică în aplicația Tapo că {host} este adresa IP a dispozitivului tău și actualizează-i acolo firmware-ul, dacă este oferită o actualizare. Dacă nu este adresa dispozitivului tău, închide această fereastră."
+        "description": "Dispozitivul {name} folosește o metodă mai veche de autentificare: primește parola ta TP-Link înainte ca Home Assistant să poată verifica dacă este într-adevăr dispozitivul tău. Un alt dispozitiv din rețeaua ta ar putea să se dea drept el și să obțină această parolă.\n\nVerifică mai întâi dispozitivul în aplicația Tapo:\n1. Selectează dispozitivul, deschide-i setările (pictograma roată dințată) și caută adresa lui IP.\n2. Asigură-te că aceasta este **{host}**.\n3. Dacă este oferită o actualizare a dispozitivului, instaleaz-o.\n\nDacă adresa este diferită, închide această fereastră: s-ar putea să nu fie dispozitivul tău. Adaugă-l apoi pe al tău cu adresa afișată în aplicația Tapo."
       },
       "hub_confirm": {
         "title": "Dispozitiv TP-Link descoperit",
-        "description": "Dispozitivul {name} ({host}) apare și în lista hubului {hub}. Configurat separat, este accesat direct, cu tot ce oferă, și rămâne un singur dispozitiv în Home Assistant, asociat cu {hub}, care continuă să îi adauge ceea ce doar {hub} furnizează. Dorești să continui și să îl configurezi separat?"
+        "description": "Dispozitivul {name} ({host}) ți-a acceptat parola. Este asociat cu hubul {hub}.\n\nDorești să îl adaugi ca să îi folosești toate funcțiile în Home Assistant? Nu va apărea de două ori: rămâne asociat cu hubul {hub}."
       },
       "reauth_confirm": {
         "title": "Reautentificare",

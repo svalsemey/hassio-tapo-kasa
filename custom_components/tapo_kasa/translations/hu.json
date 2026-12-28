@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Az Ön TP-Link fiókja",
-        "description": "A Home Assistant közvetlenül a helyi hálózatán vezérli a(z) {host} címen lévő eszközt, azzal a **TP-Link fiókkal**, amelyhez az eszköz regisztrálva van: azzal, amellyel Ön a Tapo alkalmazásba bejelentkezik. Az eszköz ehhez semmilyen más fiókot nem fogad el, ezért kell elsőként ezt megadni: ennek segítségével azonosítja a Home Assistant az eszközt, deríti ki, mit kínál, majd kezeli a beállításait, a vezérlőit, a képeit és a felvételeit. Csak a jelszóra van szükség. A jelszót kizárólag az eszköz kapja meg, a TP-Link felhője soha.\n\nA Tapo alkalmazásban engedélyezni kell a harmadik féltől származó kompatibilitást, az Én > Harmadik féltől származó szolgáltatások > Harmadik féltől származó kompatibilitás (az alkalmazás régebbi verzióiban Én > Tapo Lab) menüpontban.\n\nHálózati áramról működő kamera vagy ajtócsengő esetén ezután egy második, különálló fiókot is meg kell adnia: a **kamerafiókot**.",
+        "description": "Adja meg annak a **TP-Link fióknak** a jelszavát, amellyel Ön a Tapo alkalmazásba bejelentkezik. Először erre a fiókra van szükség, mert az eszköz csak ezzel vezérelhető. A jelszót csak az eszköz ({host}) kapja meg, a felhő soha.\n\n**Mielőtt folytatja**, engedélyezze a Tapo alkalmazásban a harmadik féltől származó alkalmazásokat, például a Home Assistantot:\n1. Nyissa meg az **Én > Harmadik féltől származó szolgáltatások** menüpontot (régebbi verziókban: **Én > Tapo Lab**).\n2. Kapcsolja be a **Harmadik féltől származó kompatibilitás** lehetőséget, ha még nincs bekapcsolva.\n\nHálózati áramról működő kamera vagy ajtócsengő esetén ezután a **kamerafiókot** is meg kell adnia.",
         "data": {
           "password": "Jelszó"
         },
         "data_description": {
-          "password": "A TP-Link fiókja jelszava, amellyel Ön a Tapo alkalmazásba bejelentkezik, nem pedig egy kamerafiók jelszava."
+          "password": "A TP-Link fiókjának jelszava, nem pedig egy kamerafióké."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Kamerafiók",
-        "description": "A **kamerafiók** nem az Ön TP-Link fiókja: ez magának a kamerának a fiókja, amely kizárólag az élő videostreamjeit és az észlelési eseményeit szolgálja ki. A korábban megadott TP-Link fiókkal ezek nem nyithatók meg. Hozza létre a kamerafiókot a Tapo alkalmazásban, a(z) {host} címen lévő eszköz beállításaiban, a Speciális beállítások > Kamerafiók menüpontban, egy Ön által választott felhasználónévvel és jelszóval, majd adja meg ezeket itt.\n\nHa élő videó és észlelések nélkül szeretné beállítani az eszközt, hagyja üresen mindkét mezőt: minden más egyedül a TP-Link fiókkal is működik, a kamerafiók pedig később, az eszköz újrakonfigurálásával is hozzáadható.",
+        "description": "A **kamerafiók** ad hozzáférést az élő videóhoz és az észlelésekhez. Ez nem azonos az Ön TP-Link fiókjával.\n\nHa még nincs kamerafiók, hozza létre a Tapo alkalmazásban:\n1. Nyissa meg az eszköz ({host}) beállításait.\n2. Lépjen a **Speciális beállítások > Kamerafiók** menüpontra.\n3. Válasszon egy felhasználónevet és egy jelszót, majd adja meg ezeket itt.\n\nMindkét mezőt üresen is hagyhatja: az eszköz ekkor élő videó és észlelések nélkül működik. Ezt a fiókot később is hozzáadhatja az eszköz újrakonfigurálásával.",
         "data": {
           "stream_username": "Felhasználónév",
           "stream_password": "Jelszó"
         },
         "data_description": {
-          "stream_username": "A kamerafiókhoz a Tapo alkalmazásban választott felhasználónév, nem pedig a TP-Link fiókja e-mail-címe.",
-          "stream_password": "A kamerafiók jelszava, nem pedig a TP-Link fiókja jelszava."
+          "stream_username": "A Tapo alkalmazásban választott felhasználónév, nem pedig az Ön e-mail-címe.",
+          "stream_password": "A kamerafiók jelszava, nem pedig a TP-Link fiókjáé."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "TP-Link eszköz felfedezve",
-        "description": "A(z) {hub} listáján szerepel a következő eszköz: {name}, amely az Ön hálózatán is válaszol a(z) {host} címen. Állítsa be külön, hogy mindent elérjen, amit kínál, hálózati áramról működő eszköz esetén a videostreamjeit és az eseményeit is: egyetlen eszköz marad a Home Assistantban, a(z) {hub} eszközhöz kapcsolva, amely továbbra is kiegészíti azzal, amit csak a(z) {hub} biztosít. Mielőtt továbblép, kapcsolja be a harmadik féltől származó kompatibilitást a Tapo alkalmazásban, az Én > Harmadik féltől származó szolgáltatások > Harmadik féltől származó kompatibilitás (az alkalmazás régebbi verzióiban Én > Tapo Lab) menüpontban, és ha az eszköz hálózati áramról működik (az akkumulátoros kamerának vagy ajtócsengőnek nincs kamerafiókja), hozza létre a beállításaiban, a Speciális beállítások > Kamerafiók menüpontban azt a kamerafiókot, amelyet a streamjei és az észlelései használnak. Ezután meg kell adnia a TP-Link fiókját, és ha az eszköz hálózati áramról működik, ezt a kamerafiókot is."
+        "description": "A Home Assistant megtalálta a(z) {name} eszközt az Ön hálózatán, a(z) {host} címen. Az eszköz a(z) {hub} hubbal van párosítva.\n\nAdja hozzá, hogy minden funkcióját használhassa a Home Assistantban. Nem fog kétszer megjelenni: a(z) {hub} hubhoz kapcsolva marad.\n\nA következőket kell majd megadnia:\n- a **TP-Link fiókjának** jelszavát, amelyet a Tapo alkalmazáshoz is használ\n- a **kamerafiókot**, ha az eszköz hálózati áramról működik: ezt menet közben is létrehozhatja"
       },
       "older_login": {
         "title": "Először ellenőrizze az eszközt",
-        "description": "{name} ({host}) a régebbi eszközök és firmware-ek módján fogadja a bejelentkezéseket: újra felhasználható formában megkapja az Ön TP-Link jelszavát, mielőtt bizonyította volna, hogy az Ön eszköze, és a hálózat egy másik eszköze is válaszolhatna helyette. Mielőtt folytatja, ellenőrizze a Tapo alkalmazásban, hogy {host} az Ön eszközének IP-címe-e, és frissítse ott a firmware-ét, ha elérhető frissítés. Ha ez nem az Ön eszközének címe, zárja be ezt az ablakot."
+        "description": "A(z) {name} eszköz régebbi bejelentkezési módot használ: megkapja az Ön TP-Link jelszavát, mielőtt a Home Assistant ellenőrizhetné, hogy valóban az Ön eszköze-e. A hálózatán egy másik eszköz kiadhatná magát ennek az eszköznek, és így megszerezhetné a jelszót.\n\nElőször ellenőrizze az eszközt a Tapo alkalmazásban:\n1. Válassza ki az eszközt, nyissa meg a beállításait (fogaskerék ikon), és keresse meg az IP-címét.\n2. Győződjön meg róla, hogy ez a cím látható: **{host}**.\n3. Ha elérhető frissítés az eszközhöz, telepítse.\n\nHa a cím eltér, zárja be ezt az ablakot: lehet, hogy ez nem az Ön eszköze. Ezután adja hozzá a sajátját a Tapo alkalmazásban látható címmel."
       },
       "hub_confirm": {
         "title": "TP-Link eszköz felfedezve",
-        "description": "A következő eszköz a(z) {hub} listáján is szerepel: {name} ({host}). Külön beállítva közvetlenül elérhető, minden funkciójával együtt, és egyetlen eszköz marad a Home Assistantban, a(z) {hub} eszközhöz kapcsolva, amely továbbra is kiegészíti azzal, amit csak a(z) {hub} biztosít. Szeretné folytatni, és külön beállítani?"
+        "description": "A(z) {name} eszköz ({host}) elfogadta az Ön jelszavát. Az eszköz a(z) {hub} hubbal van párosítva.\n\nSzeretné hozzáadni, hogy minden funkcióját használhassa a Home Assistantban? Nem fog kétszer megjelenni: a(z) {hub} hubhoz kapcsolva marad."
       },
       "reauth_confirm": {
         "title": "Újrahitelesítés",

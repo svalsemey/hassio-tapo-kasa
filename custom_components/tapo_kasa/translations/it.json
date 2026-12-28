@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Il tuo account TP-Link",
-        "description": "Home Assistant controlla il dispositivo all'indirizzo {host} direttamente nella tua rete locale, con l'**account TP-Link** a cui è registrato il dispositivo: quello con cui accedi all'app Tapo. Il dispositivo non accetta nessun altro account a tale scopo, ed è per questo che l'account TP-Link viene chiesto per primo: con esso, Home Assistant identifica il dispositivo, scopre cosa offre e poi ne gestisce le impostazioni, i comandi, le immagini e le registrazioni. Serve solo la password. Viene inviata soltanto al dispositivo, mai al cloud TP-Link.\n\nLa compatibilità con terze parti deve essere attivata nell'app Tapo, in Io > Servizi di terze parti > Compatibilità con terze parti (Io > Tapo Lab nelle versioni meno recenti dell'app).\n\nPer una telecamera o un campanello alimentati dalla rete elettrica ti verrà poi chiesto un secondo account, distinto: l'**account della telecamera**.",
+        "description": "Inserisci la password del tuo **account TP-Link**, quello con cui accedi all'app Tapo. Questo account viene chiesto per primo perché è l'unico che permette di controllare il dispositivo. La password viene inviata solo al dispositivo ({host}), mai al cloud.\n\n**Prima di continuare**, autorizza le app di terze parti, come Home Assistant, nell'app Tapo:\n1. Apri **Io > Servizi di terze parti** (**Io > Tapo Lab** nelle versioni meno recenti).\n2. Attiva l'opzione **Compatibilità con terze parti**, se non l'hai già fatto.\n\nPer una telecamera o un campanello alimentati dalla rete elettrica, ti verrà poi chiesto l'**account della telecamera**.",
         "data": {
           "password": "Password"
         },
         "data_description": {
-          "password": "Password del tuo account TP-Link, quella con cui accedi all'app Tapo, non quella dell'account della telecamera."
+          "password": "La password del tuo account TP-Link, non quella dell'account della telecamera."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Account della telecamera",
-        "description": "L'**account della telecamera** non è il tuo account TP-Link: è un account della telecamera stessa, che serve solo per i suoi flussi video in diretta e i suoi eventi di rilevamento. L'account TP-Link inserito prima non consente di accedervi. Crea l'account della telecamera nell'app Tapo, nelle impostazioni del dispositivo all'indirizzo {host}, in Impostazioni avanzate > Account della telecamera, con un nome utente e una password a tua scelta, poi inseriscili qui.\n\nLascia vuoti entrambi i campi per configurare il dispositivo senza video in diretta né rilevamenti: tutto il resto funziona con il solo account TP-Link, e l'account della telecamera può essere aggiunto in seguito riconfigurando il dispositivo.",
+        "description": "L'**account della telecamera** dà accesso al video in diretta e ai rilevamenti. È diverso dal tuo account TP-Link.\n\nSe non esiste ancora, crealo nell'app Tapo:\n1. Apri le impostazioni del dispositivo ({host}).\n2. Vai in **Impostazioni avanzate > Account della telecamera**.\n3. Scegli un nome utente e una password, poi inseriscili qui.\n\nPuoi anche lasciare vuoti entrambi i campi: in tal caso il dispositivo funzionerà senza video in diretta né rilevamenti. Potrai aggiungere questo account in seguito riconfigurando il dispositivo.",
         "data": {
           "stream_username": "Nome utente",
           "stream_password": "Password"
         },
         "data_description": {
-          "stream_username": "Nome utente scelto per l'account della telecamera nell'app Tapo, non l'indirizzo e-mail del tuo account TP-Link.",
-          "stream_password": "Password dell'account della telecamera, non quella del tuo account TP-Link."
+          "stream_username": "Il nome utente scelto nell'app Tapo, non il tuo indirizzo e-mail.",
+          "stream_password": "La password dell'account della telecamera, non quella del tuo account TP-Link."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "Dispositivo TP-Link rilevato",
-        "description": "{name} è elencato da {hub} e risponde anche sulla tua rete all'indirizzo {host}. Configuralo separatamente per avere tutto ciò che offre, compresi i flussi video e gli eventi se è alimentato dalla rete elettrica: resta un unico dispositivo in Home Assistant, collegato a {hub}, che continua ad aggiungergli ciò che solo {hub} fornisce. Prima di continuare, attiva la compatibilità con terze parti nell'app Tapo, in Io > Servizi di terze parti > Compatibilità con terze parti (Io > Tapo Lab nelle versioni meno recenti dell'app) e, se è alimentato dalla rete elettrica (una telecamera o un campanello a batteria non ha un account della telecamera), crea l'account della telecamera usato dai suoi flussi e dai suoi rilevamenti, nelle sue impostazioni, in Impostazioni avanzate > Account della telecamera. Inserirai poi il tuo account TP-Link e, se è alimentato dalla rete elettrica, quell'account della telecamera."
+        "description": "Il dispositivo {name}, associato all'hub {hub}, è stato trovato nella tua rete all'indirizzo {host}.\n\nAggiungilo per usare tutte le sue funzioni in Home Assistant. Non comparirà due volte: resterà collegato all'hub {hub}.\n\nTi verranno chiesti:\n- la password del tuo **account TP-Link**, quello che usi per l'app Tapo\n- l'**account della telecamera**, se il dispositivo è alimentato dalla rete elettrica: potrai crearlo durante la configurazione"
       },
       "older_login": {
         "title": "Verifica prima il dispositivo",
-        "description": "{name} ({host}) accetta gli accessi come fanno i dispositivi e i firmware meno recenti: riceve la tua password TP-Link, in una forma riutilizzabile, prima di aver dimostrato di essere il tuo dispositivo, e un altro dispositivo della tua rete potrebbe rispondere al suo posto. Prima di continuare, verifica nell'app Tapo che {host} sia l'indirizzo IP del tuo dispositivo e aggiorna lì il suo firmware, se viene proposto un aggiornamento. Se non è l'indirizzo del tuo dispositivo, chiudi questa finestra."
+        "description": "Il dispositivo {name} usa un metodo di accesso meno recente: riceve la tua password TP-Link prima che Home Assistant possa verificare che sia davvero il tuo dispositivo. Un altro dispositivo della tua rete potrebbe spacciarsi per il tuo e ottenere questa password.\n\nPrima controlla il dispositivo nell'app Tapo:\n1. Apri il dispositivo, poi le sue impostazioni (icona dell'ingranaggio), e cerca il suo indirizzo IP.\n2. Assicurati che sia **{host}**.\n3. Se viene proposto un aggiornamento del dispositivo, installalo.\n\nSe l'indirizzo è diverso, chiudi questa finestra: potrebbe non essere il tuo dispositivo. Poi aggiungi il tuo con l'indirizzo indicato nell'app Tapo."
       },
       "hub_confirm": {
         "title": "Dispositivo TP-Link rilevato",
-        "description": "{name} ({host}) è elencato anche da {hub}. Configurato separatamente, viene raggiunto direttamente, con tutto ciò che offre, e resta un unico dispositivo in Home Assistant, collegato a {hub}, che continua ad aggiungergli ciò che solo {hub} fornisce. Vuoi continuare e configurarlo separatamente?"
+        "description": "Il dispositivo {name} ({host}) ha accettato la tua password. È associato all'hub {hub}.\n\nVuoi aggiungerlo per usare tutte le sue funzioni in Home Assistant? Non comparirà due volte: resterà collegato all'hub {hub}."
       },
       "reauth_confirm": {
         "title": "Autenticati di nuovo",

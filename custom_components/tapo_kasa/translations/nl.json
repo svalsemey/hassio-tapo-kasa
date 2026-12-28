@@ -944,12 +944,12 @@
       },
       "cloud_password": {
         "title": "Je TP-Link-account",
-        "description": "Home Assistant bedient het apparaat op {host} rechtstreeks via je lokale netwerk met het **TP-Link-account** waarop het apparaat is geregistreerd: het account waarmee je inlogt in de Tapo-app. Het apparaat accepteert hiervoor geen ander account, en daarom wordt eerst om dit account gevraagd: daarmee kan Home Assistant het apparaat identificeren, nagaan wat het biedt, vervolgens de instellingen en bedieningselementen ervan beheren en de beelden en opnamen ervan ophalen. Alleen het wachtwoord is nodig. Het wordt uitsluitend naar het apparaat verzonden, nooit naar de TP-Link-cloud.\n\nCompatibiliteit met derden moet zijn ingeschakeld in de Tapo-app, onder Ik > Diensten van derden > Compatibiliteit met derden (Ik > Tapo Lab in oudere versies van de app).\n\nVoor een camera of deurbel op netstroom wordt daarna om een tweede, afzonderlijk account gevraagd: het **camera-account** ervan.",
+        "description": "Voer het wachtwoord in van je **TP-Link-account**, het account waarmee je inlogt in de Tapo-app. Dit account is als eerste nodig, omdat je het apparaat alleen daarmee kunt bedienen. Het wachtwoord wordt alleen naar het apparaat ({host}) verzonden, nooit naar de cloud.\n\n**Voordat je verdergaat**, moet je apps van derden, zoals Home Assistant, toestaan in de Tapo-app:\n1. Open **Ik > Diensten van derden** (**Ik > Tapo Lab** in oudere versies).\n2. Schakel **Compatibiliteit met derden** in, als dat nog niet is gebeurd.\n\nVoor een camera of deurbel op netstroom wordt daarna om het **camera-account** gevraagd.",
         "data": {
           "password": "Wachtwoord"
         },
         "data_description": {
-          "password": "Wachtwoord van je TP-Link-account, waarmee je inlogt in de Tapo-app, niet dat van een camera-account."
+          "password": "Het wachtwoord van je TP-Link-account, niet dat van een camera-account."
         }
       },
       "account": {
@@ -966,14 +966,14 @@
       },
       "stream": {
         "title": "Camera-account",
-        "description": "Het **camera-account** is niet je TP-Link-account: het is een account van de camera zelf, dat alleen dient voor de livevideostreams en de detectiegebeurtenissen ervan. Het eerder ingevoerde TP-Link-account geeft daar geen toegang toe. Maak het camera-account aan in de Tapo-app, in de instellingen van het apparaat op {host}, onder Geavanceerde instellingen > Camera-account, met een zelfgekozen gebruikersnaam en wachtwoord, en voer die daarna hier in.\n\nLaat beide velden leeg om het apparaat zonder livevideo en detecties in te stellen: al het andere werkt met alleen het TP-Link-account, en het camera-account kan later worden toegevoegd door het apparaat opnieuw te configureren.",
+        "description": "Het **camera-account** geeft toegang tot de livevideo en de detecties. Het staat los van je TP-Link-account.\n\nBestaat het nog niet, maak het dan aan in de Tapo-app:\n1. Open de instellingen van het apparaat ({host}).\n2. Ga naar **Geavanceerde instellingen > Camera-account**.\n3. Kies een gebruikersnaam en een wachtwoord en voer ze daarna hier in.\n\nJe kunt beide velden ook leeg laten: het apparaat werkt dan zonder livevideo en detecties. Je kunt dit account later toevoegen door het apparaat opnieuw te configureren.",
         "data": {
           "stream_username": "Gebruikersnaam",
           "stream_password": "Wachtwoord"
         },
         "data_description": {
-          "stream_username": "Gebruikersnaam die je in de Tapo-app voor het camera-account hebt gekozen, niet het e-mailadres van je TP-Link-account.",
-          "stream_password": "Wachtwoord van het camera-account, niet dat van je TP-Link-account."
+          "stream_username": "De gebruikersnaam die je in de Tapo-app hebt gekozen, niet je e-mailadres.",
+          "stream_password": "Het wachtwoord van het camera-account, niet dat van je TP-Link-account."
         }
       },
       "discovery_confirm": {
@@ -982,15 +982,15 @@
       },
       "discovery_confirm_hub": {
         "title": "TP-Link-apparaat gevonden",
-        "description": "{name} staat in de lijst van {hub} en is op je netwerk ook rechtstreeks bereikbaar op {host}. Stel het afzonderlijk in om alles te krijgen wat het biedt, inclusief de videostreams en gebeurtenissen als het op netstroom werkt: het blijft één apparaat in Home Assistant, gekoppeld aan {hub}, en {hub} blijft eraan toevoegen wat alleen {hub} levert. Schakel voordat je verdergaat compatibiliteit met derden in de Tapo-app in, onder Ik > Diensten van derden > Compatibiliteit met derden (Ik > Tapo Lab in oudere versies van de app), en maak, als het op netstroom werkt (een camera of deurbel op batterijen heeft geen camera-account), het camera-account aan dat de streams en detecties ervan gebruiken, in de instellingen ervan, onder Geavanceerde instellingen > Camera-account. Daarna voer je je TP-Link-account in en, als het op netstroom werkt, dat camera-account."
+        "description": "Het apparaat {name}, dat aan {hub} is gekoppeld, is op je netwerk gevonden op het adres {host}.\n\nVoeg het toe om alle functies ervan in Home Assistant te gebruiken. Het verschijnt niet dubbel: het blijft gekoppeld aan {hub}.\n\nEr wordt je gevraagd om:\n- het wachtwoord van je **TP-Link-account**, dat je ook voor de Tapo-app gebruikt\n- het **camera-account**, als het apparaat op netstroom werkt: dat account kun je tussendoor aanmaken"
       },
       "older_login": {
         "title": "Controleer eerst het apparaat",
-        "description": "{name} ({host}) accepteert het inloggen zoals oudere apparaten en firmware dat doen: het ontvangt je TP-Link-wachtwoord, in een vorm die opnieuw kan worden gebruikt, voordat het heeft bewezen dat het jouw apparaat is, en een ander apparaat op je netwerk kan in zijn plaats antwoorden. Controleer voordat je verdergaat in de Tapo-app of {host} het IP-adres van je apparaat is, en werk daar de firmware bij als er een update wordt aangeboden. Is het niet het adres van je apparaat, sluit dan dit venster."
+        "description": "Het apparaat {name} gebruikt een oudere manier van inloggen: het ontvangt je TP-Link-wachtwoord voordat Home Assistant kan controleren of het jouw apparaat is. Een ander apparaat op je netwerk zou zich kunnen voordoen als jouw apparaat en zo dit wachtwoord in handen krijgen.\n\nControleer het apparaat eerst in de Tapo-app:\n1. Open het apparaat en daarna de instellingen (tandwielpictogram), en zoek het IP-adres op.\n2. Controleer of het adres **{host}** is.\n3. Is er een update voor het apparaat, installeer die dan.\n\nIs het adres anders, sluit dan dit venster: het is misschien niet jouw apparaat. Voeg daarna je eigen apparaat toe met het adres dat in de Tapo-app staat."
       },
       "hub_confirm": {
         "title": "TP-Link-apparaat gevonden",
-        "description": "{name} ({host}) staat ook in de lijst van {hub}. Afzonderlijk ingesteld wordt het rechtstreeks benaderd, met alles wat het biedt, en blijft het één apparaat in Home Assistant, gekoppeld aan {hub}, en {hub} blijft eraan toevoegen wat alleen {hub} levert. Wil je doorgaan en het afzonderlijk instellen?"
+        "description": "Het apparaat {name} ({host}) heeft je wachtwoord geaccepteerd. Het is gekoppeld aan {hub}.\n\nWil je het toevoegen om alle functies ervan in Home Assistant te gebruiken? Het verschijnt niet dubbel: het blijft gekoppeld aan {hub}."
       },
       "reauth_confirm": {
         "title": "Opnieuw authenticeren",

@@ -38,6 +38,16 @@ test that builds another one lists it there too. The diagnostics tests
 search their output for the same sensitive values of a fixture, which
 sensitive_values collects for both.
 
+A camera or doorbell a hub lists can also have an entry of its own:
+own_device builds the device it answers as when reached directly, and
+async_add_own_entry adds its entry, served at an address of its own, which
+the test makes reachable or not and can hold. identifier_of gives the key
+and the link a device of a fixture is registered under, and registry_events
+the updates of the device registry. Every Home Assistant test runs against
+the discovery fake, whose search of the network stays silent until a test
+places devices around, and the secret hunt searches the log for the hosts
+of those devices but the ones config entries hold.
+
 The concurrency scenarios hold requests at a gate of the simulated device,
 wait for them there through until_held, and end by checking through
 unlocked that no query still holds the gate of a device or the lock of a
@@ -66,30 +76,46 @@ from collections.abc import (
     Sequence,
 )
 from concurrent.futures import Executor, Future, ThreadPoolExecutor, wait
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import AbstractContextManager, ExitStack, contextmanager, suppress
+from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
+from hashlib import sha256
+from ipaddress import IPv4Address
 from itertools import count
 import logging
 import os
 import re
 from time import sleep
-from typing import Any, Final
+from typing import Any, Final, Literal, Self, override
 from unittest.mock import AsyncMock, Mock, patch
 
-from aiohttp import ClientSession
-from custom_components.tapo_kasa import _PLATFORMS as _INTEGRATION_PLATFORMS, events
+from aiohttp import ClientConnectionError, ClientSession
+from custom_components.tapo_kasa import (
+    _PLATFORMS as _INTEGRATION_PLATFORMS,
+    events,
+    handover,
+    hub,
+    issues,
+    listing,
+    placement,
+    record,
+    roots,
+)
 from custom_components.tapo_kasa.client import (
+    CAMERA_CATEGORIES,
     CAMERA_PORT,
     KLAP_PORT,
     JsonObject,
     TapoKasaConnection,
     TapoKasaCredentials,
     TapoKasaDevice,
+    TapoKasaDeviceKind,
     TapoKasaDialect,
     TapoKasaEncryption,
     TapoKasaQuery,
     TapoKasaRingListener,
+    TapoKasaTimeoutError,
     TapoKasaTransport,
     as_object,
     device_kind,
@@ -110,14 +136,29 @@ from custom_components.tapo_kasa.const import (
     CONF_STREAM_PASSWORD,
     CONF_STREAM_USERNAME,
     DOMAIN,
+    UNPAIR,
     UPDATE_INTERVAL,
 )
+from custom_components.tapo_kasa.coordinator import TapoKasaCoordinator
 from custom_components.tapo_kasa.events import TapoKasaEventManager
+from custom_components.tapo_kasa.identity import (
+    link_identifier,
+    mac_identifier,
+    product_key,
+)
 from freezegun.api import FrozenDateTimeFactory
 from hypothesis import settings
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
+from pytest_homeassistant.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
+from yarl import URL
 
 from homeassistant.components.camera import CameraEntityStateAttribute
 from homeassistant.config_entries import ConfigEntryState
@@ -129,13 +170,22 @@ from homeassistant.const import (
     CONF_USERNAME,
     Platform,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.helpers.device_registry import format_mac
+from homeassistant.util.async_ import get_scheduled_timer_handles
+from homeassistant.util.hass_dict import HassKey
 
-from .fake_device import ALL_FIXTURES, UNKNOWN_METHOD, FakeDevice, FakeSelection
+from .fake_device import (
+    ALL_FIXTURES,
+    UNKNOWN_METHOD,
+    FakeDevice,
+    FakeSelection,
+    fixture_content,
+    general_entries,
+    listed_entries,
+)
 from .wire_aes import LOGIN as AES_LOGIN, AesWire
-from .wire_discovery import DiscoveryWire
+from .wire_discovery import DiscoveryWire, document_of
 from .wire_klap import KlapWire
 from .wire_media import MediaWire
 from .wire_onvif import (
@@ -147,13 +197,23 @@ from .wire_passthrough import HOST, PASSWORD, PassthroughWire
 from .wire_ring import PAYLOAD as RING_PAYLOAD, RingWire
 from .wire_tpap import TpapWire
 
+# Wire fake of any of the login schemes.
+type Wire = PassthroughWire | KlapWire | TpapWire | AesWire
+
 # Names of the test modules of the platforms of the integration, every test
 # of which is hunted for secrets in the log.
 PLATFORM_MODULES: Final = frozenset(
     f"test_{platform}" for platform in _INTEGRATION_PLATFORMS
 )
 
-# Fixed entry id, so the unique ids in the snapshots stay stable.
+# Seconds a long test may take, beyond the time limit of a single test: one
+# that sets every fixture up in turn, that plays a scenario again once per fault
+# or that writes to every device of a hub that pairs many. It takes up to three
+# quarters of a minute on a recent processor, two to three times that on a
+# shared runner, and more next to the other workers.
+LONG_TEST_TIMEOUT: Final = 600
+
+# Fixed entry id, so that the snapshots that show it stay stable.
 ENTRY_ID: Final = "01KTAPOKASATESTENTRY000001"
 
 # Account of the simulated devices that log in with a TP-Link account, never
@@ -183,6 +243,36 @@ SHED_APART: Final = "7A" * 20
 # of its own that holds a camera by its MAC address alone keep, as when a hub
 # lists the camera under another identifier than the one the camera reports.
 UNLISTED_ID: Final = "0D" * 20
+
+# Fixtures of the devices reached directly that the cameras and doorbells a
+# hub lists answer as when they have an entry of their own, by kind: no
+# fixture file holds such a device.
+OWN_TEMPLATES: Final = {
+    TapoKasaDeviceKind.CAMERA: "camera_c225",
+    TapoKasaDeviceKind.DOORBELL: "doorbell_d225",
+}
+
+# Address of the first entry of its own a test adds next to a hub, each
+# further one at the next address.
+OWN_HOST: Final = IPv4Address("192.0.2.50")
+
+# Start of the fixed entry ids of the entries of their own, which their rank
+# in the test ends.
+_OWN_ENTRY_ID: Final = "01KTAPOKASAOWNENTRY"
+
+# First five octets of the MAC address a device of its own answers with when
+# it is matched by its identifier, in the block RFC 7042 sets aside for
+# documentation: no hub of the fixtures lists an address of it.
+_OWN_MAC_BLOCK: Final = "00-00-5E-00-53"
+
+# Members of the identity of a device of its own derived from its identifier,
+# its MAC address and its identifier aside.
+_DERIVED_MEMBERS: Final = ("oem_id", "hw_id", "hw_desc")
+
+# Wire fakes of the entries of their own of a test, in the order they were
+# added, kept in the data of Home Assistant, where the log hunt finds them.
+_OWN_WIRES: Final = HassKey[list[Wire]](f"{DOMAIN}_own_wires")
+
 
 # Error code of a request a device refuses and that no other attempt clears,
 # and the one a camera answers for a method it does not have.
@@ -262,9 +352,6 @@ settings.register_profile(
     "nightly", max_examples=5000, database=None, deadline=None, print_blob=True
 )
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
-
-# Wire fake of any of the login schemes.
-type Wire = PassthroughWire | KlapWire | TpapWire | AesWire
 
 # Records at warning level or above that Home Assistant and its dependencies
 # write for any custom integration under test, by logger and start of the
@@ -494,7 +581,8 @@ def connection_of(
 ) -> TapoKasaConnection:
     """Return the connection parameters of the simulated device of a scheme.
 
-    A device of the SMART dialect is reached on plain HTTP.
+    A device of the SMART dialect is reached on plain HTTP. A camera on its
+    own channel is known for the secure login, which its simulation takes.
     """
     smart = _smart(encryption, dialect)
     return TapoKasaConnection(
@@ -503,7 +591,11 @@ def connection_of(
         encryption=encryption,
         dialect=TapoKasaDialect.SMART if smart else TapoKasaDialect.CAMERA,
         https=not smart,
-        login_version=2 if smart else None,
+        login_version=2
+        if smart
+        else 3
+        if encryption is TapoKasaEncryption.PASSTHROUGH
+        else None,
     )
 
 
@@ -648,20 +740,33 @@ def discovery_fixture(wires: list[object]) -> Generator[DiscoveryWire]:
     """Return the device side of the UDP discovery, silent unless a test fills it.
 
     The datagram endpoints of the event loop are replaced, so no socket is
-    opened. A device that answers is waited for as long as a real one would
-    be, so that a slow event loop cannot make the probe miss its answer, and
-    only the wait for a silent device is cut short.
+    opened, and the waits of a search of the network are recorded and give
+    the control back once, so that no search waits for real. A host the fake
+    answers is waited for as long as a real one is, so that a slow event loop
+    cannot make the probe miss its answer, and only the wait for a silent
+    host is cut short, around the call: the flows of several devices
+    identify them at once, and no module global changes for one of them. That
+    wait ends once the host was asked on every port, without a delay, which
+    would never pass for a test that freezes the time.
     """
     discover = probe._async_discover
 
     async def discover_quickly_when_silent(host: str) -> JsonObject | None:
         """Ask a host to describe itself, waiting long only when it answers."""
-        with patch.object(
-            probe,
-            "_DISCOVERY_WINDOW",
-            30.0 if wire.result is not None and host == wire.host else 0.05,
-        ):
+        if wire.answers(host):
             return await discover(host)
+        asked = len(wire.probes)
+        probing = asyncio.ensure_future(discover(host))
+        try:
+            while not probing.done() and not {
+                *probe._DISCOVERY_PORTS,
+                probe._LEGACY_PORT,
+            } <= {sent.port for sent in wire.probes[asked:] if sent.host == host}:
+                await asyncio.sleep(0)
+            return probing.result() if probing.done() else None
+        finally:
+            probing.cancel()
+            await asyncio.wait({probing})
 
     with (
         DiscoveryWire(host=HOST) as wire,
@@ -669,6 +774,7 @@ def discovery_fixture(wires: list[object]) -> Generator[DiscoveryWire]:
             probe,
             _DISCOVERY_INTERVAL=0.01,
             _async_discover=discover_quickly_when_silent,
+            _async_pause=wire.pause,
         ),
     ):
         wires.append(wire)
@@ -704,6 +810,7 @@ def stream_fixture() -> Generator[Mock]:
     stream = Mock(
         available=True,
         start=AsyncMock(),
+        stop=AsyncMock(),
         endpoint_url=Mock(return_value="http://home.assistant/playlist.m3u8"),
         async_get_image=AsyncMock(return_value=STREAM_JPEG),
     )
@@ -711,6 +818,36 @@ def stream_fixture() -> Generator[Mock]:
         "homeassistant.components.camera.entity.create_stream", return_value=stream
     ):
         yield stream
+
+
+class RankedTimer(asyncio.TimerHandle):
+    """Timer of an event loop that comes after those set before it for the same time.
+
+    The timers of the event loop compare by their time alone, so that those
+    due at the same time run in an order that depends on what else the heap
+    of the loop holds.
+    """
+
+    __slots__ = ("rank",)
+
+    ranks = count()
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Set the timer and take the next rank."""
+        super().__init__(*args, **kwargs)
+        self.rank = next(self.ranks)
+
+    @override
+    def __lt__(self, other: Self) -> bool:
+        """Tell whether the timer runs before another one."""
+        return (self.when(), self.rank) < (other.when(), other.rank)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def ranked_timers() -> Generator[None]:
+    """Run the timers due at the same time in the order they were set."""
+    with patch("asyncio.events.TimerHandle", RankedTimer):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -900,7 +1037,7 @@ def config_entry_of(
     return MockConfigEntry(
         domain=DOMAIN,
         entry_id=ENTRY_ID,
-        unique_id=format_mac((info := identity(device))["mac"]),
+        unique_id=mac_identifier((info := identity(device))["mac"]),
         title=info.get("device_alias") or b64decode(info["nickname"]).decode(),
         data=entry_data(
             device, encryption, **(STREAM_ACCOUNT if stream_account else {})
@@ -1044,6 +1181,12 @@ async def async_set_up_entities(
     paired with a hub is linked to the hub, and reading the unchanged
     devices again changes no state.
 
+    The root device of the entry is the one known by the entry id or by the
+    unique id of the entry, and the device of an entity is looked for among
+    the devices of every entry, by the longest identifier its unique id
+    starts with, followed by an underscore: the identifier of a device a hub
+    pairs starts with the one of the hub.
+
     The devices are read again at the usual interval, then in rounds of
     the longest interval of the coordinators of the entry: a device paired
     with a hub, or on battery, sends its own reads only from its first
@@ -1068,15 +1211,20 @@ async def async_set_up_entities(
             break
         shown = now
 
-    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    registry = dr.async_get(hass)
+    devices = dr.async_entries_for_config_entry(registry, entry.entry_id)
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     owners = {
         identifier: device
-        for device in devices
+        for device in registry.devices
         for domain, identifier in device.identifiers
         if domain == DOMAIN
     }
-    root = owners[entry.entry_id]
+    (root,) = {
+        owners[identifier].id: owners[identifier]
+        for identifier in (entry.entry_id, entry.unique_id)
+        if identifier in owners
+    }.values()
     assert not unexpected_warnings(caplog)
     assert [device.name for device in devices if device is not root] == [
         device.name for device in devices if device.via_device_id == root.id
@@ -1095,6 +1243,279 @@ async def async_set_up_entities(
         for entity in entities
     }
     return entities
+
+
+def listed_children(device: FakeDevice) -> list[JsonObject]:
+    """Return the entries a hub lists its devices with, in the order the client reads them.
+
+    The entries of the child list come first, then those of the cameras the
+    hub lists apart from it.
+    """
+    return [
+        *listed_entries(device.responses, device.dialect),
+        *general_entries(device.responses),
+    ]
+
+
+def lensed_entries(device: FakeDevice) -> list[JsonObject]:
+    """Return the entries a hub lists its cameras and doorbells with, in list order."""
+    return [
+        entry
+        for entry in listed_children(device)
+        if entry.get("category") in CAMERA_CATEGORIES
+    ]
+
+
+def product_keys(hub: FakeDevice) -> dict[str, str]:
+    """Return the key of each device a hub lists, by device id.
+
+    A device is keyed as the hub keys it at its first relay: the cameras
+    and doorbells by the address the hub lists them with, when it is a
+    usable one that neither the hub nor a device listed before holds, every
+    other device by its link.
+    """
+    taken = {key := mac_identifier(identity(hub)["mac"])}
+    keys: dict[str, str] = {}
+    for entry in listed_children(hub):
+        link = link_identifier(key, entry["device_id"])
+        found = (
+            product_key(
+                link=link,
+                mac=entry.get("mac", ""),
+                recorded=None,
+                found=(),
+                taken=taken,
+                superseded=(),
+            )
+            if entry.get("category") in CAMERA_CATEGORIES
+            else link
+        )
+        assert found is not None
+        keys[entry["device_id"]] = found
+        taken.add(found)
+    return keys
+
+
+def identifier_of(fixture: str, child: str | None = None) -> tuple[str, str | None]:
+    """Return the key of the device of a fixture, or of a device its hub lists, and its link.
+
+    The key of a root device is the unique id of its entry, the MAC address
+    it reports, and it has no link. A device a hub lists is linked to it by
+    the key of the hub and its own identifier, and keyed as its first relay
+    keys it.
+    """
+    hub = FakeDevice.load(fixture)
+    key = mac_identifier(identity(hub)["mac"])
+    if child is None:
+        return key, None
+    if (found := product_keys(hub).get(child)) is None:
+        pytest.fail(f"{fixture} lists no device {child}")
+    return found, link_identifier(key, child)
+
+
+def give_unpair_button(hass: HomeAssistant, device: dr.DeviceEntry) -> None:
+    """Give a registry device the button that unpairs a sub-GHz device from its hub.
+
+    The registry tells such a device by that button, which a test that holds
+    the device without the platform of the buttons registers itself. The
+    device has the identifier that links it to its hub alone.
+    """
+    [(_, link)] = device.identifiers
+    er.async_get(hass).async_get_or_create(
+        Platform.BUTTON,
+        DOMAIN,
+        f"{link}_{UNPAIR}",
+        config_entry=hass.config_entries.async_get_known_entry(device.config_entry_id),
+        device_id=device.id,
+    )
+
+
+def own_mac(device_id: str) -> str:
+    """Return the MAC address a device of its own matched by its identifier answers with.
+
+    It is derived from the identifier, as a camera form writes it, so that
+    the devices a hub lists answer with distinct addresses.
+    """
+    return f"{_OWN_MAC_BLOCK}-{sha256(device_id.encode()).digest()[0]:02X}"
+
+
+def own_id(device_id: str) -> str:
+    """Return the identifier a device of its own matched by its address answers with.
+
+    It is derived from the identifier the hub lists, which it never is, so
+    that the devices a hub lists answer with distinct identifiers.
+    """
+    return sha256(f"dev_id/{device_id}".encode()).hexdigest()[:40].upper()
+
+
+def _derived(device_id: str, member: str) -> str:
+    """Return the synthetic value of an identifier of a device of its own."""
+    return sha256(f"{member}/{device_id}".encode()).hexdigest()[:32]
+
+
+def own_camera(listed: JsonObject, *, device_id: str, mac: str) -> FakeDevice:
+    """Return the device a hub lists with an entry, as it answers when reached directly.
+
+    It is built from the template of its kind, with the model and the name
+    of the entry the hub lists it with, and with the identifier and the MAC
+    address given. Every other identifier is derived from the identifier the
+    hub lists it under, so that none is the one of a fixture file.
+    """
+    content = fixture_content(
+        OWN_TEMPLATES[device_kind(listed["device_type"], TapoKasaDialect.CAMERA)]
+    )
+    content["responses"]["getDeviceInfo"]["device_info"]["basic_info"] |= {
+        "device_model": listed["device_model"],
+        "device_name": listed["alias"],
+        "device_alias": listed["alias"],
+        "mac": mac,
+        "dev_id": device_id,
+        **{
+            member: _derived(listed["device_id"], member) for member in _DERIVED_MEMBERS
+        },
+    }
+    return FakeDevice.from_content(content)
+
+
+def own_device(fake: FakeDevice, device_id: str, *, by_id: bool) -> FakeDevice:
+    """Return the device a camera or doorbell a hub lists answers as when reached directly.
+
+    Matched by its identifier, it answers with the identifier the hub lists
+    and with a MAC address the hub lists for no device, as a hub that lists
+    the camera under another address; otherwise with the address the hub
+    lists, written as a camera writes it, and an identifier of its own that
+    no hub lists.
+    """
+    (listed,) = (
+        entry for entry in lensed_entries(fake) if entry["device_id"] == device_id
+    )
+    return own_camera(
+        listed,
+        device_id=device_id if by_id else own_id(device_id),
+        mac=own_mac(device_id)
+        if by_id
+        else mac_identifier(listed["mac"]).replace(":", "-").upper(),
+    )
+
+
+@dataclass(slots=True)
+class TapoKasaReach:
+    """Whether a simulated device can be reached, which a test switches.
+
+    While a test holds the device, every answer waits for the event.
+    """
+
+    on: bool
+    held: asyncio.Event | None = None
+
+    def __call__(self, on: bool) -> None:
+        """Make the device reachable, or drop every connection to it from now on."""
+        self.on = on
+
+
+def serve_device(
+    aioclient_mock: AiohttpClientMocker,
+    device: FakeDevice,
+    encryption: TapoKasaEncryption,
+    host: str,
+    *,
+    reachable: bool = True,
+    held: asyncio.Event | None = None,
+) -> tuple[Wire, TapoKasaReach]:
+    """Serve a simulated device at a host of the HTTP mock, with a switch of its reach.
+
+    The device is served as wire_of serves it while the switch leaves it
+    reachable; otherwise every connection to it is dropped.
+    """
+    wire = wire_of(served := AiohttpClientMocker(), device, encryption, host)
+    reach = TapoKasaReach(on=reachable, held=held)
+
+    async def answer(method: str, url: URL, data: object) -> AiohttpClientMockResponse:
+        """Hand a request to the device once the hold ends, unless it is out of reach."""
+        headers = aioclient_mock.mock_calls[-1][3]
+        if reach.held is not None:
+            await reach.held.wait()
+        if not reach.on:
+            raise ClientConnectionError
+        response: AiohttpClientMockResponse = await served.match_request(
+            method, url, data=data, headers=headers
+        )
+        return response
+
+    aioclient_mock.post(
+        re.compile(rf"^https?://{re.escape(host)}(?:[:/]|$)"), side_effect=answer
+    )
+    return wire, reach
+
+
+def own_entry_of(device: FakeDevice, *, host: str, entry_id: str) -> MockConfigEntry:
+    """Return the entry the config flow creates of a camera or doorbell of its own."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=entry_id,
+        unique_id=mac_identifier((info := identity(device))["mac"]),
+        title=info["device_alias"],
+        data=entry_data(device, TapoKasaEncryption.PASSTHROUGH, **{CONF_HOST: host}),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TapoKasaOwnEntry:
+    """Entry of its own of a camera or doorbell a hub lists, with the device behind it."""
+
+    entry: MockConfigEntry
+    device: FakeDevice
+    reach: Callable[[bool], None]
+
+
+async def async_add_own_entry(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    fake: FakeDevice,
+    device_id: str,
+    *,
+    reachable: bool,
+    by_id: bool = True,
+    held: asyncio.Event | None = None,
+    add: bool = True,
+    device: FakeDevice | None = None,
+) -> TapoKasaOwnEntry:
+    """Add the entry of its own of a camera or doorbell a hub lists, without setting it up.
+
+    The entry keeps the data the config flow stores for the device
+    own_device gives, which answers at an address of its own, the n-th
+    entry of the test at the n-th address after OWN_HOST: its kind, its
+    identifier and its MAC address as unique id. The device is reached as
+    serve_device serves it. With an event, every answer waits for it, so
+    that the connection of the entry runs across what the test does
+    meanwhile. A test that adds the entry as a config flow does, which sets
+    it up at once, has it returned without adding it. A device given answers
+    in place of the one of own_device.
+    """
+    wires = hass.data.setdefault(_OWN_WIRES, [])
+    host, rank = str(OWN_HOST + len(wires)), len(wires) + 1
+    device = device or own_device(fake, device_id, by_id=by_id)
+    wire, reach = serve_device(
+        aioclient_mock,
+        device,
+        TapoKasaEncryption.PASSTHROUGH,
+        host,
+        reachable=reachable,
+        held=held,
+    )
+    wires.append(wire)
+    entry = own_entry_of(device, host=host, entry_id=f"{_OWN_ENTRY_ID}{rank:07d}")
+    if add:
+        entry.add_to_hass(hass)
+    return TapoKasaOwnEntry(entry=entry, device=device, reach=reach)
+
+
+@pytest.fixture(name="registry_events")
+async def registry_events_fixture(
+    hass: HomeAssistant,
+) -> list[Event[dr.EventDeviceRegistryUpdatedData]]:
+    """Return the updates of the device registry from now on, in order."""
+    return async_capture_events(hass, dr.EVENT_DEVICE_REGISTRY_UPDATED)
 
 
 def _password_forms(password: str) -> Iterator[str]:
@@ -1245,16 +1666,24 @@ def _device_content(device: FakeDevice) -> JsonObject:
     }
 
 
-def _identifiers(content: object) -> set[str]:
+def _identifiers(content: object, hosts: Iterable[str]) -> set[str]:
     """Return every form of what simulated devices hold that no record may show.
 
     Those are the sensitive values the diagnostics must not show either,
-    but for the names of the devices and of their parts and the address of
-    the test entry, by which the log names a device.
+    but for the names of the devices and of their parts, and the hosts of
+    the devices a search finds.
     """
-    return sensitive_values(
-        content, SENSITIVE_MEMBERS - DISPLAY_MEMBERS
-    ) - sensitive_forms(HOST)
+    return sensitive_values(content, SENSITIVE_MEMBERS - DISPLAY_MEMBERS) | {
+        form for host in hosts for form in sensitive_forms(host)
+    }
+
+
+def _neighbour_hosts(wire: object) -> Iterator[str]:
+    """Yield the hosts of the devices around a discovery fake, and those they send from."""
+    if isinstance(wire, DiscoveryWire):
+        for neighbour in wire.neighbours:
+            yield neighbour.host
+            yield from (source for source, _ in neighbour.extra)
 
 
 def _byte_forms(data: bytes) -> Iterator[str]:
@@ -1401,15 +1830,27 @@ def _wire_content(wire: object) -> Iterator[JsonObject]:
 
     A device answers the discovery with its description, the document it
     encrypts next to it and the system information of the first Kasa
-    generation. A device behind a login scheme holds the data of itself and
-    of its children, which covers a device a test adds next to the one of
-    its fixtures.
+    generation, and the devices around answer a search with their
+    descriptions and the other datagrams they send, those that carry JSON.
+    A device behind a login scheme holds the data of itself and of its
+    children, which covers a device a test adds next to the one of its
+    fixtures.
     """
     match wire:
         case DiscoveryWire():
             yield from (
                 document
-                for document in (wire.result, wire.secret, wire.legacy)
+                for document in (
+                    wire.result,
+                    wire.secret,
+                    wire.legacy,
+                    *(neighbour.description for neighbour in wire.neighbours),
+                    *(
+                        document_of(datagram)
+                        for neighbour in wire.neighbours
+                        for _, datagram in neighbour.extra
+                    ),
+                )
                 if document is not None
             )
         case PassthroughWire() | KlapWire() | AesWire() | TpapWire():
@@ -1445,6 +1886,8 @@ def log_leaks(
     records: Sequence[logging.LogRecord],
     device: FakeDevice | None = None,
     wire: object = None,
+    *,
+    hosts: Iterable[str] = (),
 ) -> list[str]:
     """Return the records that hold a secret, and the messages that end with a period.
 
@@ -1452,10 +1895,13 @@ def log_leaks(
     is a password of the tests in any form a login carries it, an account,
     a session token, cookie or key, a secret, account or position of the
     fixture of the device or of its children or of what a wire fake holds
-    of its device, or a secret a wire fake exchanged. An identifier
-    of those devices as _identifiers lists them counts in what the
-    integration wrote, in any letter case, standing whole. Only the
-    messages of the integration are held to the house style.
+    of its device, or a secret a wire fake exchanged. An identifier of
+    those devices as _identifiers lists them counts in what the integration
+    wrote, in any letter case, standing whole, and so does the host of a
+    device a discovery fake has around. The address of the test entry and
+    the hosts given, those config entries hold, are allowed, as the log
+    names a device by the address of its entry. Only the messages of the
+    integration are held to the house style.
     """
     wires = wire if isinstance(wire, list | tuple) else (wire,)
     content = [
@@ -1481,7 +1927,12 @@ def log_leaks(
         )
         if len(secret) >= MIN_SECRET_LENGTH
     }
-    identifiers = pattern_of(_identifiers(content))
+    identifiers = pattern_of(
+        _identifiers(
+            content, (host for each in wires for host in _neighbour_hosts(each))
+        )
+        - {form for host in (HOST, *hosts) for form in sensitive_forms(host)}
+    )
     return [
         *(
             text
@@ -1509,12 +1960,21 @@ def hunted_leaks(
 
     The records of the setup of the test and of the test itself are hunted
     against the simulated device among the fixtures the test was given, and
-    against the wire fakes listed for it.
+    against the wire fakes listed for it and those of the entries of their
+    own it added. The hosts the config entries of the domain hold are
+    allowed, read from the Home Assistant of the test when it has one.
     """
+    hass: HomeAssistant | None = request.node.funcargs.get("hass")
     return log_leaks(
         (*caplog.get_records("setup"), *caplog.get_records("call")),
         request.node.funcargs.get("fake_device"),
-        tuple(wires),
+        (*wires, *(() if hass is None else hass.data.get(_OWN_WIRES, ()))),
+        hosts=()
+        if hass is None
+        else [
+            entry.data.get(CONF_HOST, "")
+            for entry in hass.config_entries.async_entries(DOMAIN)
+        ],
     )
 
 
@@ -1564,6 +2024,36 @@ def platform_hunt(request: pytest.FixtureRequest) -> None:
     """
     if request.path.stem in PLATFORM_MODULES:
         request.getfixturevalue("secret_hunt")
+
+
+class Gate(asyncio.Event):
+    """Gate of a simulated device that also tells when a request waits at it.
+
+    A setup logs in before its first request, which may draw a key in an
+    executor thread: a test waits for the request on this event rather than
+    for a number of turns of the event loop.
+    """
+
+    def __init__(self) -> None:
+        """Start closed, without any request waiting."""
+        super().__init__()
+        self.reached = asyncio.Event()
+
+    @override
+    async def wait(self) -> Literal[True]:
+        """Tell that a request waits at the gate, then wait until it opens."""
+        self.reached.set()
+        return await super().wait()
+
+
+async def until_reached(task: asyncio.Future[Any], gate: Gate) -> None:
+    """Let a task run until a request waits at a gate of a simulated device.
+
+    A task that ends first fails the test, since the request never came.
+    """
+    reached = asyncio.ensure_future(gate.reached.wait())
+    await asyncio.wait((task, reached), return_when=asyncio.FIRST_COMPLETED)
+    assert reached.done()
 
 
 async def until_held(device: FakeDevice, count: int = 1) -> None:
@@ -1685,11 +2175,34 @@ async def advance(
     """Move the time forward and let what was scheduled until then run.
 
     The refreshes of the coordinators run as background tasks, which are
-    waited for as well.
+    waited for as well. The timers due run the earliest first, and those due
+    at the same time in the order they were set: async_fire_time_changed runs
+    them in the order of the heap of the event loop, which the timers of
+    whatever ran before shape. A sorted list is a valid heap.
     """
     freezer.tick(interval)
+    get_scheduled_timer_handles(hass.loop).sort()
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def forget_memory(hass: HomeAssistant) -> None:
+    """Drop what the coordinators keep in the data of Home Assistant.
+
+    A new run starts without it, from the registries and the records alone,
+    while the entries of a test are set up again in the same one.
+    """
+    for module in (handover, hub, issues, listing, placement, record, roots):
+        for key in vars(module).values():
+            if isinstance(key, HassKey):
+                hass.data.pop(key, None)
+
+
+def missed_refresh(coordinator: TapoKasaCoordinator) -> AbstractContextManager[object]:
+    """Leave the refreshes of a device without an answer within the context."""
+    return patch.object(
+        coordinator.device, "async_refresh", side_effect=TapoKasaTimeoutError
+    )
 
 
 async def give_up(

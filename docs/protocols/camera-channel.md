@@ -8,7 +8,7 @@ schemes of this channel (the challenge-and-digest login, also called the
 "secure" or "encrypt_type 3" login, and the older plain-hash login), the
 `securePassthrough` encrypted request channel with its `Seq` and `Tapo_tag`
 headers, session tokens, expiry, lockout and error codes. For every step it
-states how the integration (`custom_components/tapo_kasa`, version 0.0.1)
+states how the integration (`custom_components/tapo_kasa`, version 0.0.3)
 implements it.
 
 The SPAKE2+ login that recent camera firmware uses on the same port is a
@@ -81,7 +81,9 @@ answer the UDP datagram):
   (this channel) otherwise.
 - The login generation (`TapoKasaConnection.login_version`) is
   `mgt_encrypt_schm.lv` when it is a positive integer, else the highest
-  decimal element of the top-level `encrypt_type` list.
+  decimal element of the top-level `encrypt_type` list. A login raises it to
+  3 once it opened an encrypted session, which only the challenge of the
+  secure login does (see [Downgrade protection](#downgrade-protection)).
 - The port is, in this order: the port the user typed, `tpap.port` for TPAP,
   `mgt_encrypt_schm.http_port`, then 443 (`CAMERA_PORT` in `client/const.py`).
   Ports chosen automatically (443, 80, 4433) are listed in
@@ -560,10 +562,21 @@ hold:
   than 3, or unknown;
 - `"3"` is not an element of `result.data.encrypt_type` of that reply.
 
-Otherwise the reply is a failure (`TapoKasaAuthError` for `-40401`). The known
-generation never goes down on its own: when a device is identified again
+Otherwise the reply is a failure (`TapoKasaAuthError` for `-40401`).
+
+The known generation goes up with what the device proves: an encrypted session
+stands for generation 3 at least, whatever generation the identification told
+or left out (`proven` of `TapoKasaPassthroughTransport`). It is taken once an
+identity read on that session told that the device is the expected one
+(`TapoKasaProtocol.vouch`), so that what another device proves in its place
+changes nothing: later logins of the connection then refuse the plain-hash
+invitation, and the config flow and every setup of the entry store the
+parameters at that generation (`TapoKasaDevice.connection`), unless a flow
+changed the data of the entry while the device was being opened.
+
+It never goes down on its own: when a device is identified again
 (after a `TapoKasaUnsupportedError` with a scheme or a
-`TapoKasaCompatibilityError`), `renewed_connection` in `coordinator.py`
+`TapoKasaCompatibilityError`), `renewed_connection` in `client/probe.py`
 keeps the higher of the stored generation and the generation found, and
 refuses parameters that would move a device known on TPAP back to this
 channel, a weaker scheme. Implemented.
@@ -808,7 +821,7 @@ Integration (`_async_login_step`, `_seconds_left` in `client/transport.py`):
   without any request while the suspension is known, instead of being
   identified. Implemented.
 - `TapoKasaLockoutError` derives from `TapoKasaAuthError` but does not call
-  for new credentials (`credentials_refused` in `coordinator.py`): the
+  for new credentials (`credentials_refused` in `failures.py`): the
   coordinator raises `UpdateFailed` and the setup raises
   `ConfigEntryNotReady`, both with translation key `login_suspended`
   (placeholder `minutes`) and `retry_after` set to the announced seconds, or
@@ -860,7 +873,7 @@ How the reactions reach the user: in the config flow (`_error` in
 that the second attempt with that scheme does not clear `login_scheme`,
 another `TapoKasaUnsupportedError` `unsupported_device`, anything else
 `cannot_connect`. On a loaded entry the coordinator and the entity actions
-use the translation keys of `error_translation` in `coordinator.py`:
+use the translation keys of `error_translation` in `failures.py`:
 `login_suspended`, `invalid_auth` (and a reauthentication flow),
 `method_refused` with the method `login` and the code, `cannot_connect`,
 `invalid_response`, `third_party_compatibility`, `unsupported_device`; the
@@ -1109,13 +1122,13 @@ The plain-hash login of password `secret pw` therefore sends
 | Secure login with local check of `device_confirm`, both hash forms | Implemented | `_async_secure_login`, `_HASH_FORMS` |
 | Refusal of sessions whose `user_group` is not `root` | Implemented | `_granted`, `_ADMIN_GROUP` |
 | Plain-hash login | Implemented | `_async_login` |
-| Downgrade protection | Implemented | `_async_login`, `renewed_connection` in `coordinator.py` |
+| Downgrade protection | Implemented | `_async_login`, `proven`, `TapoKasaProtocol.vouch`, `renewed_connection` in `client/probe.py` |
 | Key and IV derivation, AES-128-CBC envelope | Implemented | `_Cipher`, `client/crypto.py` |
 | `Seq` and `Tapo_tag` | Implemented | `_Cipher.sign` |
 | Clear answers inside and outside the envelope | Implemented | `async_send`, `_Cipher.open` |
 | Unencrypted session | Implemented | `async_send` |
 | Lost session detection (401, 500, session codes, unreadable answer) and new login | Implemented | `async_send`, `_lost`, `TapoKasaProtocol._async_attempts` |
-| Lockout reading, memory and back-off | Implemented | `client/transport.py` (`lockout_of`, `_seconds_left`, `suspend`, `suspension`), `lockout_delay` in `coordinator.py` |
+| Lockout reading, memory and back-off | Implemented | `client/transport.py` (`lockout_of`, `_seconds_left`, `suspend`, `suspension`), `lockout_delay` in `failures.py` |
 | No login after refused credentials | Implemented | `TapoKasaTransport._async_logged_in`, `note_refusal` |
 | `-40211` switch to TPAP, with the offered settings or the usual ones when `discover` offers none or is refused | Implemented | `_async_exchange`, `client/probe.py`, `config_flow.py` (`_announced_scheme`), `__init__.py` (`_async_connect`) |
 | Third-party compatibility told by a camera that refuses the SPAKE2+ register: remedy named, logins spaced | Implemented | `TapoKasaCompatibilityError`, `third_party_compatibility` form error and repair issue, `_COMPATIBILITY_RETRY` in `__init__.py` |

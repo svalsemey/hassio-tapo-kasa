@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "SD kart durumu",
+        "name": "Depolama durumu",
         "state": {
           "normal": "Normal",
           "no_card": "Kart yok"
         }
       },
       "sd_card_total_space": {
-        "name": "SD kart toplam alanı"
+        "name": "Toplam depolama alanı"
       },
       "sd_card_free_space": {
-        "name": "SD kart boş alanı"
+        "name": "Boş depolama alanı"
       },
       "sd_card_usage": {
-        "name": "SD kart doluluğu"
+        "name": "Depolama doluluğu"
       },
       "oldest_recording": {
         "name": "En eski kayıt"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "{device} cihazı kendi yapılandırma girişini temsil eder ve tek başına silinemez: bunun yerine yapılandırma girişini silin"
     },
+    "remove_listed_root_device": {
+      "message": "{device} cihazı {hub} hub'ının listesinde yer alıyor: Tapo uygulamasında cihazı hub'dan ayırın, ardından yapılandırma girişini silin"
+    },
     "remove_paired_device": {
       "message": "{device} cihazı hâlâ {hub} hub'ı ile eşleştirilmiş: eşleştirmeyi Cihazın eşleştirmesini kaldır düğmesiyle veya Tapo uygulamasında kaldırın, ardından cihaz Home Assistant'tan kendiliğinden ayrılır veya silinebilir"
     },
     "remove_paired_camera": {
-      "message": "{device} cihazı hâlâ {hub} hub'ı ile eşleştirilmiş: Tapo uygulamasında hub ile eşleştirmesini kaldırın, ardından cihaz Home Assistant'tan kendiliğinden ayrılır veya silinebilir"
+      "message": "{device} cihazı hâlâ {hub} hub'ı ile eşleştirilmiş: Tapo uygulamasında hub ile eşleştirmesini kaldırın, ardından cihaz Home Assistant'ta kalır ve silinebilir veya ayrı olarak kurulabilir"
     },
     "remove_listed_camera": {
-      "message": "{hub} hub'ı hâlâ {device} cihazını listeliyor: Tapo uygulamasında cihazı hub'dan kaldırın, ardından cihaz Home Assistant'tan kendiliğinden ayrılır veya silinebilir"
+      "message": "{device} cihazı hâlâ {hub} hub'ının listesinde yer alıyor: Tapo uygulamasında cihazı hub'dan kaldırın, ardından cihaz Home Assistant'ta kalır ve silinebilir veya ayrı olarak kurulabilir"
+    },
+    "missing_unique_id": {
+      "message": "Bu yapılandırma girişinin cihazını adlandıracak benzersiz bir kimliği yok: girişi silin ve cihazı yeniden ekleyin"
+    },
+    "relayed_by_hub": {
+      "message": "{hub} hub'ı bu cihazla kendi radyo bağlantısı üzerinden haberleşiyor, bu nedenle cihaza ağ üzerinden ulaşılamıyor: cihaz yeniden ağa katılana kadar {hub} üzerinden gösterilir"
+    },
+    "unexpected_device": {
+      "message": "Bu adresteki cihaz, bu girişin cihazı değil: girişi, cihazının yeni adresiyle yeniden yapılandırın"
+    },
+    "record_unreadable": {
+      "message": "Hub'ın kameralarının ve kapı zillerinin kayıtlı listesi okunamadı: diski ve yapılandırma klasörünün izinlerini kontrol edin, ardından tekrar deneyin"
     },
     "quick_response_unknown": {
       "message": "Hızlı yanıt artık kapı zilinde mevcut değil"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "TP-Link hesabınız",
-        "description": "Home Assistant, {host} adresindeki cihazı doğrudan yerel ağınız üzerinden, cihazın kayıtlı olduğu **TP-Link hesabı** ile kontrol eder: Tapo uygulamasında oturum açarken kullandığınız hesap. Cihaz bunun için başka hiçbir hesabı kabul etmez, bu yüzden ilk olarak bu hesap istenir: Home Assistant bu hesapla cihazı tanımlar, neler sunduğunu öğrenir, ardından ayarlarını, kontrollerini, görüntülerini ve kayıtlarını yönetir. Yalnızca şifre gerekir. Şifre sadece cihaza gönderilir, asla TP-Link bulutuna gönderilmez.\n\nTapo uygulamasında Ben > Üçüncü taraf hizmetleri > Üçüncü taraf uyumluluğu (uygulamanın eski sürümlerinde Ben > Tapo Lab) altında üçüncü taraf uyumluluğu etkinleştirilmiş olmalıdır.\n\nCanlı video sunan bir kamera için bir sonraki adımda ikinci ve ayrı bir hesap istenir: **kamera hesabı**.",
+        "description": "Home Assistant, {host} adresindeki cihazı doğrudan yerel ağınız üzerinden, cihazın kayıtlı olduğu **TP-Link hesabı** ile kontrol eder: Tapo uygulamasında oturum açarken kullandığınız hesap. Cihaz bunun için başka hiçbir hesabı kabul etmez, bu yüzden ilk olarak bu hesap istenir: Home Assistant bu hesapla cihazı tanımlar, neler sunduğunu öğrenir, ardından ayarlarını, kontrollerini, görüntülerini ve kayıtlarını yönetir. Yalnızca şifre gerekir. Şifre sadece cihaza gönderilir, asla TP-Link bulutuna gönderilmez.\n\nTapo uygulamasında Ben > Üçüncü taraf hizmetleri > Üçüncü taraf uyumluluğu (uygulamanın eski sürümlerinde Ben > Tapo Lab) altında üçüncü taraf uyumluluğu etkinleştirilmiş olmalıdır.\n\nŞebeke elektriğiyle çalışan bir kamera veya kapı zili için ardından ikinci ve ayrı bir hesap istenir: **kamera hesabı**.",
         "data": {
           "password": "Şifre"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "TP-Link hesabınız",
-        "description": "{host} adresindeki cihaz, kayıtlı olduğu TP-Link hesabıyla oturum açar. Kimlik bilgileri yalnızca cihaza gönderilir, asla buluta gönderilmez.",
+        "description": "Home Assistant, {host} adresindeki cihazda, cihazın kayıtlı olduğu **TP-Link hesabı** ile oturum açar: Tapo uygulamasında oturum açarken kullandığınız hesap. Kimlik bilgileri yalnızca cihaza gönderilir, asla buluta gönderilmez.",
         "data": {
           "username": "E-posta",
           "password": "Şifre"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "TP-Link cihazı bulundu",
-        "description": "{name} ({host}) kurulsun mu? Ardından TP-Link hesabınızı, canlı video sunan bir kamera içinse ayrıca kamera hesabını gireceksiniz."
+        "description": "{name} ({host}) kurulsun mu? Ardından TP-Link hesabınızı, şebeke elektriğiyle çalışan bir kamera veya kapı zili içinse ayrıca kamera hesabını gireceksiniz."
       },
       "discovery_confirm_hub": {
         "title": "TP-Link cihazı bulundu",
-        "description": "{name} ({host}) ayrı olarak kurulsun mu? Cihaza {hub} üzerinden de erişilebiliyor: buraya eklendiğinde cihaza sunduğu her şeyle doğrudan erişilir ve {hub} artık onu göstermez. Ardından TP-Link hesabınızı, canlı video sunan bir kamera içinse ayrıca kamera hesabını gireceksiniz."
+        "description": "{name}, {hub} listesinde yer alıyor ve ağınızda {host} adresinde de yanıt veriyor. Şebeke elektriğiyle çalışıyorsa video akışları ve olayları dahil, sunduğu her şeyden yararlanmak için ayrı olarak kurun: Home Assistant'ta {hub} ile bağlantılı tek bir cihaz olarak kalır ve {hub} yalnızca kendisinin sağladığı bilgileri ona eklemeye devam eder. Devam etmeden önce Tapo uygulamasında Ben > Üçüncü taraf hizmetleri > Üçüncü taraf uyumluluğu (uygulamanın eski sürümlerinde Ben > Tapo Lab) altında üçüncü taraf uyumluluğunu etkinleştirin ve cihaz şebeke elektriğiyle çalışıyorsa (pille çalışan bir kameranın veya kapı zilinin kamera hesabı yoktur), akışlarının ve algılamalarının kullandığı kamera hesabını cihazın ayarlarında Gelişmiş ayarlar > Kamera hesabı altında oluşturun. Ardından TP-Link hesabınızı ve cihaz şebeke elektriğiyle çalışıyorsa bu kamera hesabını gireceksiniz."
+      },
+      "older_login": {
+        "title": "Önce cihazı kontrol edin",
+        "description": "{name} ({host}), oturum açma isteklerini eski cihazlar ve donanım yazılımları gibi kabul eder: sizin cihazınız olduğunu kanıtlamadan önce TP-Link şifrenizi yeniden kullanılabilecek bir biçimde alır ve ağınızdaki başka bir cihaz onun yerine yanıt verebilir. Devam etmeden önce Tapo uygulamasında {host} adresinin cihazınızın IP adresi olduğunu kontrol edin ve bir güncelleme sunuluyorsa donanım yazılımını oradan güncelleyin. Bu, cihazınızın adresi değilse bu pencereyi kapatın."
       },
       "hub_confirm": {
         "title": "TP-Link cihazı bulundu",
-        "description": "{name} ({host}) ayrı olarak kurulsun mu? Cihaza {hub} üzerinden de erişilebiliyor: buraya eklendiğinde cihaza sunduğu her şeyle doğrudan erişilir ve {hub} artık onu göstermez."
+        "description": "{name} ({host}) aynı zamanda {hub} listesinde yer alıyor. Ayrı olarak kurulduğunda cihaza, sunduğu her şeyle birlikte doğrudan erişilir ve cihaz Home Assistant'ta {hub} ile bağlantılı tek bir cihaz olarak kalır; {hub} yalnızca kendisinin sağladığı bilgileri ona eklemeye devam eder. Devam edip cihazı ayrı olarak kurmak istiyor musunuz?"
       },
       "reauth_confirm": {
         "title": "Yeniden kimlik doğrula",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "TP-Link hesabınızın e-posta adresi, Tapo uygulamasındakiyle tam olarak aynı şekilde yazılmış.",
-          "password": "TP-Link hesabınızın güncel şifresi."
+          "password": "TP-Link hesabınızın güncel şifresi, bir kamera hesabının şifresi değil."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Kullanıcı adını ve şifreyi birlikte doldurun ya da ikisini de boş bırakın",
       "invalid_auth": "Cihaz kimlik bilgilerini reddetti. Bilgilerin bir kamera hesabına değil, TP-Link hesabınıza ait olduğunu ve kamera, kapı zili veya hub için Tapo uygulamasında üçüncü taraf uyumluluğunun etkin olduğunu kontrol edin",
       "invalid_host": "Geçerli bir IP adresi veya ana bilgisayar adı girin",
-      "invalid_stream_auth": "Cihaz kamera hesabını reddetti, kullanıcı adını ve şifresini kontrol edin",
+      "invalid_stream_auth": "Cihaz kamera hesabını reddetti, kullanıcı adını ve şifresini kontrol edin: bunlar TP-Link hesabınıza ait olanlar değil, Gelişmiş ayarlar > Kamera hesabı altında oluşturulanlardır",
       "login_scheme": "Cihaz, örneğin bir donanım yazılımı güncellemesinden sonra başka bir oturum açma yöntemine geçti ve bu yöntemle de oturum açmayı reddetti. Entegrasyonun güncel olduğundan emin olun, ardından cihazın yeniden tanımlanması için adresini tekrar girin",
       "third_party_compatibility": "Cihaz yerel uygulamaları geri çeviriyor. Tapo uygulamasında, cihaz çevrimiçiyken Ben > Üçüncü taraf hizmetleri altında Üçüncü taraf uyumluluğunu etkinleştirin veya zaten etkinse kapatıp yeniden açın, ardından tekrar deneyin. Cihaz hâlâ reddediyorsa yeniden başlatın",
       "unsupported_device": "Cihaz veya oturum açma yöntemi desteklenmiyor"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} oturum açma yöntemini değiştirdi",
-      "description": "{name}, örneğin bir donanım yazılımı güncellemesinden sonra oturum açma isteklerini kabul etme biçimini değiştirdi ve Home Assistant yeni yöntemle oturum açamadı. Entegrasyonu güncelleyin, cihazın adresinin hâlâ doğru olduğundan emin olmak için yeniden yapılandırın ve Tapo uygulamasındaki hesabı kontrol edin. Bu sorun bir sonraki başarılı oturum açmada ortadan kalkar."
+      "description": "{name}, örneğin bir donanım yazılımı güncellemesinden sonra oturum açma isteklerini kabul etme biçimini değiştirdi ve Home Assistant yeni yöntemle oturum açamadı. Entegrasyonu güncelleyin, cihazın adresinin hâlâ doğru olduğundan emin olmak için yeniden yapılandırın ve Tapo uygulamasında TP-Link hesabınızı kontrol edin. Bu sorun bir sonraki başarılı oturum açmada ortadan kalkar."
     },
     "third_party_compatibility": {
       "title": "{name}, Home Assistant'ın oturum açmasını reddediyor",
       "description": "{name}, yerel uygulamaların oturum açmasını reddediyor. Tapo uygulamasında Üçüncü taraf hizmetleri sayfasını açın ve Üçüncü taraf uyumluluğunu etkinleştirin; zaten etkinse kapatıp yeniden açın. Bu sorun bir sonraki başarılı oturum açmada ortadan kalkar."
     },
     "sd_card": {
-      "title": "{name} cihazının SD kartı ilgi gerektiriyor",
-      "description": "{name}, SD kartıyla ilgili bir sorun bildiriyor, bu nedenle kayıtları kaydedilmeyebilir. Kartı Tapo uygulamasında kontrol edin, ardından biçimlendirin veya değiştirin. Bu sorun, kart yeniden düzgün çalışmaya başladığında ortadan kalkar."
+      "title": "{name} cihazının depolama alanı ilgi gerektiriyor",
+      "description": "{name}, SD kartı veya yerleşik depolama alanıyla ilgili bir sorun bildiriyor, bu nedenle kayıtları kaydedilmeyebilir. Depolama alanını Tapo uygulamasında kontrol edin. Bu bir SD kartsa biçimlendirin veya değiştirin. Bu sorun, depolama alanı yeniden düzgün çalışmaya başladığında ortadan kalkar."
     },
     "device_locked": {
       "title": "{name} oturum açmayı askıya aldı",

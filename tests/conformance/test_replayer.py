@@ -57,6 +57,7 @@ from .replay import (
     safe_path,
 )
 
+from tests.conftest import LONG_TEST_TIMEOUT
 from tests.fake_device import ALL_FIXTURES, READS, FakeDevice, fixture_content
 from tests.wire_discovery import DiscoveryWire
 
@@ -140,7 +141,11 @@ def test_ours() -> None:
         """Return a task fake that runs a coroutine of some code."""
         return Mock(get_coro=Mock(return_value=SimpleNamespace(cr_code=code)))
 
-    assert replay._ours(task(replay.async_probe.__code__))
+    # A module outside the client, whose functions mutation testing wraps in
+    # code of its own.
+    assert replay._ours(
+        task(replay.diagnostics.async_get_config_entry_diagnostics.__code__)
+    )
     assert not replay._ours(task(test_ours.__code__))
     assert not replay._ours(Mock(get_coro=Mock(return_value=None)))
 
@@ -170,6 +175,7 @@ def test_replay_properties() -> None:
     )
 
 
+@pytest.mark.timeout(LONG_TEST_TIMEOUT)
 async def test_every_dump_of_ours_passes(harness: Harness, tmp_path: Path) -> None:
     """Test that every fixture of ours, and every child behind each hub, passes."""
     corpus = _corpus(tmp_path, *ALL_FIXTURES)
@@ -685,7 +691,9 @@ async def test_canary_never_leaves_a_replay(
     junit = _junit(hub_corpus.root / "report.xml", str(unit), recorded, True)
     runner = Mock(return_value="")
     issued = report.issue(
-        report.Result.FAILURE, "\n".join(report.failures(report.rows(junit))), runner
+        {"replay": report.Result.FAILURE},
+        "\n".join(report.failures(report.rows(junit))),
+        runner,
     )
     captured = capsys.readouterr()
     produced = {

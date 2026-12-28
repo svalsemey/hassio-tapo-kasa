@@ -15,39 +15,43 @@ An entry registers the device reached directly while the entry holds a
 doorbell: that device itself, or a doorbell paired with the hub. A doorbell
 a hub lists apart from its child list does not count, since the hub relays
 nothing to it: it has no ring to fire and no alarm to read. Nor does a
-doorbell that another entry sets up on its own, which the entry of the hub
-leaves to that entry, whose refreshes and announcements fire its rings. A
-hub pairs and unpairs devices while the entry runs, and leaves devices to
-their own entries or takes them back, so the registration follows the
-devices of the entry: it is made when the first doorbell comes, and
-withdrawn when the last one leaves or the entry unloads. A port that cannot
-be opened, or an address that cannot be resolved, does not fail the setup:
-the rings are then only learned from the last alarm the doorbells report at
-each refresh, the next change of the devices of the entry tries again, and
-the warning is logged once, however many entries meet the same failure.
+doorbell another entry owns: it keeps a coordinator in the entry of the hub,
+which reads nothing and fires nothing, and the refreshes and announcements
+of the entry that owns it fire its rings. A hub pairs and unpairs devices
+while the entry runs, and leaves devices to their own entries or takes them
+back, so the registration follows the devices of the entry: it is made when
+the first doorbell comes, and withdrawn when the last one leaves or the
+entry unloads. A port that cannot be opened, or an address that cannot be
+resolved, does not fail the setup: a ring is then only learned from the last
+alarm its doorbell reports at a refresh, and is missed when another alarm
+followed it before that refresh. The next change of the devices of the entry
+tries again, and the warning is logged once, however many entries meet the
+same failure.
 
 An announcement reaches the event entity of the doorbell that rang by a
-signal named after the device. The announcement of a hub tells that one of
-its doorbells rang, not which one. The ring goes at once to the doorbell the
-entry holds only when the device is or pairs no other doorbell, not even one
-another entry holds. Otherwise the doorbells the entry holds are read at
-once, and each fires the ring its last alarm reports, which its entity tells
-back by another signal named after the device. The ring of a doorbell
-another entry holds fires none of them, and that entry learns it from the
-last alarm of its doorbell at its next refresh, unless the doorbell
-announces it itself. Only the ring entity of a doorbell fires the ring its
-last alarm reports, so each ring entity is known to receive the rings of
-its doorbell while it exists. When every doorbell the device is or pairs
-was read by a refresh that succeeded, each with its ring entity, and none
-fired, the ring is lost, since the last alarm of the doorbell that rang
-does not report it: that is warned about once per entry, with the names and
-models of the device and of its doorbells. When a read failed or a doorbell
-has no ring entity, as when the user disabled it, nothing tells that the
-ring is lost, which is only logged at debug level. One read runs at a time
-per entry, and the announcements that come during it have the doorbells
-read once more when it ends. An announcement is a hint, not a proof:
-anything on the local network can send a datagram from the address of a
-device.
+signal named after what identifies the device within its entry, never after
+the product, which an entry of its own and the entry of a hub share: the
+signal meant for one never reaches the entity of the other. The announcement
+of a hub tells that one of its doorbells rang, not which one. The ring goes
+at once to the doorbell the entry holds only when the device is or pairs no
+other doorbell, not even one another entry holds. Otherwise the doorbells
+the entry holds are read at once, and each fires the ring its last alarm
+reports, which its entity tells back by another signal named the same way.
+The ring of a doorbell another entry holds fires none of them, and that
+entry learns it from the last alarm of its doorbell at its next refresh,
+unless the doorbell announces it itself. Only the ring entity of a doorbell
+fires the ring its last alarm reports, so each ring entity is known to
+receive the rings of its doorbell while it exists. When every doorbell the
+device is or pairs was read by a refresh that succeeded, each with its ring
+entity, and none fired, the ring is lost, since the last alarm of the
+doorbell that rang does not report it: that is warned about once per entry,
+with the names and models of the device and of its doorbells. When a read
+failed or a doorbell has no ring entity, as when the user disabled it,
+nothing tells that the ring is lost, which is only logged at debug level.
+One read runs at a time per entry, and the announcements that come during it
+have the doorbells read once more when it ends. An announcement is a hint,
+not a proof: anything on the local network can send a datagram from the
+address of a device.
 """
 
 import asyncio
@@ -80,7 +84,7 @@ from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
 _LOGGER = logging.getLogger(__name__)
 
 # Signal by which a ring announced for a device reaches its entity, formatted
-# with the identifier of the device within its config entry.
+# with what identifies the device within its config entry.
 _RING_SIGNAL: Final = SignalTypeFormat[()](f"{DOMAIN}_ring_{{}}")
 
 # Signal by which the entity of a doorbell tells that it fired a ring its last
@@ -94,7 +98,8 @@ class _TapoKasaRings:
 
     # Single socket on the ring port, open while a device is registered.
     listener: TapoKasaRingListener
-    # Identifiers of the doorbells whose ring entity receives their rings.
+    # What identifies within its entry each doorbell whose ring entity
+    # receives its rings.
     receivers: set[str] = field(default_factory=set)
     # Whether the warning about a ring port that cannot be opened was logged.
     warned: bool = False
@@ -126,12 +131,12 @@ _RINGS: Final = HassKey[_TapoKasaRings](f"{DOMAIN}_rings")
 
 def ring_signal(coordinator: TapoKasaCoordinator) -> SignalType[()]:
     """Return the signal of the rings announced for the device of a coordinator."""
-    return _RING_SIGNAL.format(coordinator.identifier)
+    return _RING_SIGNAL.format(coordinator.scope)
 
 
 def ring_fired_signal(coordinator: TapoKasaCoordinator) -> SignalType[()]:
     """Return the signal of the rings the last alarm of a device fired."""
-    return _RING_FIRED_SIGNAL.format(coordinator.identifier)
+    return _RING_FIRED_SIGNAL.format(coordinator.scope)
 
 
 @callback
@@ -146,21 +151,21 @@ def async_receive_rings(
     alarm reports.
     """
     receivers = _rings(hass).receivers
-    receivers.add(identifier := coordinator.identifier)
+    receivers.add(scope := coordinator.scope)
     return partial(
         _async_stop_receiving,
         receivers,
-        identifier,
+        scope,
         async_dispatcher_connect(hass, ring_signal(coordinator), target),
     )
 
 
 @callback
 def _async_stop_receiving(
-    receivers: set[str], identifier: str, disconnect: Callable[[], None]
+    receivers: set[str], scope: str, disconnect: Callable[[], None]
 ) -> None:
     """Stop handing the rings of a device to the target that received them."""
-    receivers.discard(identifier)
+    receivers.discard(scope)
     disconnect()
 
 
@@ -176,13 +181,14 @@ def _announced(device: TapoKasaDevice) -> bool:
 def _doorbells(entry: TapoKasaConfigEntry) -> list[TapoKasaCoordinator]:
     """Return the coordinators of the doorbells a config entry holds now.
 
-    A doorbell another entry sets up on its own has no coordinator in the
-    entry of the hub.
+    A doorbell another entry owns only has a held coordinator in the entry
+    of the hub, which reads nothing, fires nothing and gives it no ring
+    entity.
     """
     return [
         coordinator
         for coordinator in entry.runtime_data.coordinators.values()
-        if _announced(coordinator.device)
+        if _announced(coordinator.device) and not coordinator.held
     ]
 
 
@@ -204,7 +210,7 @@ def _label(device: TapoKasaDevice) -> str:
 @callback
 def _async_fired(fired: set[str], coordinator: TapoKasaCoordinator) -> None:
     """Note that the entity of a doorbell fired the ring its last alarm reported."""
-    fired.add(coordinator.identifier)
+    fired.add(coordinator.scope)
 
 
 async def _async_attribute(
@@ -228,7 +234,7 @@ async def _async_attribute(
     if not (doorbells := _doorbells(entry)):
         return
     receiving = _rings(hass).receivers.intersection(
-        coordinator.identifier for coordinator in doorbells
+        coordinator.scope for coordinator in doorbells
     )
     fired: set[str] = set()
     disconnects = [
@@ -255,7 +261,7 @@ async def _async_attribute(
     if unread := [
         coordinator.device
         for coordinator in doorbells
-        if coordinator.failures or coordinator.identifier not in receiving
+        if coordinator.failures or coordinator.scope not in receiving
     ]:
         _LOGGER.debug(
             "Ring announced by %s not found: %s could not report it",
@@ -358,8 +364,8 @@ async def _async_register(
         if not rings.warned:
             rings.warned = True
             _LOGGER.warning(
-                "Doorbell rings cannot be received on UDP port %s, they are only"
-                " learned when the doorbells are read",
+                "Doorbell rings cannot be received on UDP port %s, they may come"
+                " late or be missed",
                 RING_PORT,
             )
         return None

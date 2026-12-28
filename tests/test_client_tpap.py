@@ -819,7 +819,7 @@ async def test_new_login_never_falls_back_to_the_other_form(
         ),
         ({"error_code": -40404, "error_info": {"sec_left": 30}}, 30),
         ({"error_code": -1, "result": {"sec_left": 12}}, 12),
-        ({"error_code": -40404, "data": {"sec_left": 10**400}}, 86400),
+        ({"error_code": -40404, "data": {"sec_left": 2**64 - 1}}, 86400),
     ],
     ids=[
         "root_data",

@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "SD card status",
+        "name": "Storage status",
         "state": {
           "normal": "Normal",
           "no_card": "No card"
         }
       },
       "sd_card_total_space": {
-        "name": "SD card total space"
+        "name": "Storage total space"
       },
       "sd_card_free_space": {
-        "name": "SD card free space"
+        "name": "Storage free space"
       },
       "sd_card_usage": {
-        "name": "SD card usage"
+        "name": "Storage usage"
       },
       "oldest_recording": {
         "name": "Oldest recording"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "{device} stands for its config entry and cannot be deleted on its own: delete the config entry instead"
     },
+    "remove_listed_root_device": {
+      "message": "{device} is listed by {hub}: detach it from the hub in the Tapo app, then delete its config entry"
+    },
     "remove_paired_device": {
       "message": "{device} is still paired with {hub}: unpair it with its Unpair device button or in the Tapo app, after which it leaves Home Assistant by itself or can be deleted"
     },
     "remove_paired_camera": {
-      "message": "{device} is still paired with {hub}: unpair it from the hub in the Tapo app, after which it leaves Home Assistant by itself or can be deleted"
+      "message": "{device} is still paired with {hub}: unpair it from the hub in the Tapo app, after which its device stays in Home Assistant, to be deleted or set up on its own"
     },
     "remove_listed_camera": {
-      "message": "{hub} still lists {device}: remove it from the hub in the Tapo app, after which it leaves Home Assistant by itself or can be deleted"
+      "message": "{hub} still lists {device}: remove it from the hub in the Tapo app, after which its device stays in Home Assistant, to be deleted or set up on its own"
+    },
+    "missing_unique_id": {
+      "message": "This config entry has no unique ID to name its device by: delete it and add the device again"
+    },
+    "relayed_by_hub": {
+      "message": "{hub} relays this device through its own radio link, so it cannot be reached on the network: it is shown through {hub} until it joins the network again"
+    },
+    "unexpected_device": {
+      "message": "The device at this address is not the one of this entry: reconfigure the entry with the new address of its device"
+    },
+    "record_unreadable": {
+      "message": "The stored list of the cameras and doorbells of the hub could not be read: check the disk and the permissions of the configuration folder, then try again"
     },
     "quick_response_unknown": {
       "message": "The quick response no longer exists on the doorbell"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "Your TP-Link account",
-        "description": "Home Assistant controls the device at {host} directly on your local network, with the **TP-Link account** the device is registered to: the one you sign in to the Tapo app with. The device accepts no other account for this, which is why this one comes first: with it, Home Assistant identifies the device, finds out what it offers, then drives its settings, controls, pictures and recordings. Only the password is needed. It is sent to the device alone, never to the TP-Link cloud.\n\nThird-party compatibility must be turned on in the Tapo app, under Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab on older app versions).\n\nFor a camera with live video, the next step asks for a second, separate account: its **camera account**.",
+        "description": "Home Assistant controls the device at {host} directly on your local network, with the **TP-Link account** the device is registered to: the one you sign in to the Tapo app with. The device accepts no other account for this, which is why this one comes first: with it, Home Assistant identifies the device, finds out what it offers, then manages its settings and controls, and gets its pictures and recordings. Only the password is needed. It is sent to the device alone, never to the TP-Link cloud.\n\nThird-party compatibility must be turned on in the Tapo app, under Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab on older app versions).\n\nFor a camera or doorbell on mains power, you will then be asked for a second, separate account: its **camera account**.",
         "data": {
           "password": "Password"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "Your TP-Link account",
-        "description": "The device at {host} logs in with the TP-Link account it is registered to. The credentials are only sent to the device, never to the cloud.",
+        "description": "Home Assistant logs in to the device at {host} with the **TP-Link account** the device is registered to: the one you sign in to the Tapo app with. The credentials are only sent to the device, never to the cloud.",
         "data": {
           "username": "Email",
           "password": "Password"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "TP-Link device discovered",
-        "description": "Do you want to set up {name} ({host})? You will then enter your TP-Link account and, for a camera with live video, its camera account."
+        "description": "Do you want to set up {name} ({host})? You will then enter your TP-Link account and, for a camera or doorbell on mains power, its camera account."
       },
       "discovery_confirm_hub": {
         "title": "TP-Link device discovered",
-        "description": "Do you want to set up {name} ({host}) on its own? It is also reached through {hub}: once added here, it is reached directly, with everything it offers, and {hub} no longer shows it. You will then enter your TP-Link account and, for a camera with live video, its camera account."
+        "description": "{hub} lists {name}, which also answers on your network at {host}. Set it up on its own to get everything it offers, its video streams and events included when it runs on mains power: it stays one device in Home Assistant, linked to {hub}, which keeps adding what only {hub} provides for it. Before you go on, turn Third-Party Compatibility on in the Tapo app, under Me > Third-Party Services > Third-Party Compatibility (Me > Tapo Lab on older app versions), and, if it runs on mains power (a battery powered camera or doorbell has no camera account), create the camera account its streams and detections use, under Advanced settings > Camera account in its settings. You will then enter your TP-Link account, and that camera account if it runs on mains power."
+      },
+      "older_login": {
+        "title": "Check the device first",
+        "description": "{name} ({host}) accepts logins the way older devices and firmware do: it receives your TP-Link password, in a form that can be reused, before it has proved that it is your device, and another device on your network could answer in its place. Before you go on, check in the Tapo app that {host} is the IP address of your device, and update its firmware there if an update is offered. If the address is not the one of your device, close this window."
       },
       "hub_confirm": {
         "title": "TP-Link device discovered",
-        "description": "Do you want to set up {name} ({host}) on its own? It is also reached through {hub}: once added here, it is reached directly, with everything it offers, and {hub} no longer shows it."
+        "description": "{name} ({host}) is also listed by {hub}. Set up on its own, it is reached directly, with everything it offers, and stays one device in Home Assistant, linked to {hub}, which keeps adding what only {hub} provides for it. Do you want to go on and set it up on its own?"
       },
       "reauth_confirm": {
         "title": "Reauthenticate",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "Email address of your TP-Link account, written exactly as in the Tapo app.",
-          "password": "Current password of your TP-Link account."
+          "password": "Current password of your TP-Link account, not the one of a camera account."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Fill in both the username and the password, or leave both empty",
       "invalid_auth": "The device refused the credentials. Check that they are those of your TP-Link account, not of a camera account, and, for a camera, a doorbell or a hub, that third-party compatibility is enabled in the Tapo app",
       "invalid_host": "Enter a valid IP address or hostname",
-      "invalid_stream_auth": "The device refused the camera account, check its username and password",
+      "invalid_stream_auth": "The device refused the camera account, check its username and password: they are the ones created under Advanced settings > Camera account, not those of your TP-Link account",
       "login_scheme": "The device moved to another login scheme, for example after a firmware update, and refused the login with it as well. Make sure the integration is up to date, then enter the address of the device again so that it is identified anew",
       "third_party_compatibility": "The device turns local applications away. In the Tapo app, with the device online, turn Third-Party Compatibility on under Me > Third-Party Services, or off and on again if it is already on, then try again. Restart the device if it still refuses",
       "unsupported_device": "The device or its login scheme is not supported"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} changed its login scheme",
-      "description": "{name} changed the way it accepts logins, for example after a firmware update, and Home Assistant could not log in with the new scheme. Update the integration, reconfigure it to make sure the address of the device is still right, and check the account in the Tapo app. This issue disappears at the next successful login."
+      "description": "{name} changed the way it accepts logins, for example after a firmware update, and Home Assistant could not log in with the new scheme. Update the integration, reconfigure it to make sure the address of the device is still right, and check your TP-Link account in the Tapo app. This issue disappears at the next successful login."
     },
     "third_party_compatibility": {
       "title": "{name} refuses the login of Home Assistant",
       "description": "{name} refuses the login of local applications. In the Tapo app, open the Third-Party Services page and turn Third-Party Compatibility on; if it is already on, turn it off and on again. This issue disappears at the next successful login."
     },
     "sd_card": {
-      "title": "The SD card of {name} needs attention",
-      "description": "{name} reports a problem with its SD card, so its recordings may not be saved. Check the card in the Tapo app, then format or replace it. This issue disappears once the card is healthy again."
+      "title": "The storage of {name} needs attention",
+      "description": "{name} reports a problem with its SD card or built-in storage, so its recordings may not be saved. Check the storage in the Tapo app. If it is an SD card, format or replace it. This issue disappears once the storage is healthy again."
     },
     "device_locked": {
       "title": "{name} suspended logins",

@@ -17,9 +17,16 @@ what the logs, the recordings and the diagnostics may reveal.
   read of the offer of a smart hub, a chime or a paired device when the
   entry starts or the device is paired, sent until the device answers it
   once.
-- The identification of a device is sent to its address only, never
-  broadcast. A pairing search started from Home Assistant runs on the radio
-  of the hub only.
+- The identification of a device is sent to its address only. The one thing
+  broadcast is the search the entry of a camera hub makes for the cameras it
+  lists, which holds no credential, name or identifier of yours (see
+  [Discovered devices](#discovered-devices)). When the hub is on another
+  network, the same request is also sent one by one to the 253 other addresses
+  next to the hub: when the entry of the hub is set up, then every 6 hours,
+  and sooner, but never within 15 minutes of the previous time, when another
+  camera starts to need it. Nothing is sent once each camera was offered or
+  has an entry that works. A pairing search started from Home Assistant runs
+  on the radio of the hub only.
 
 Details: [checking with the vendor cloud](../devices/cameras/system.md#checking-with-the-vendor-cloud),
 [firmware of a hub and of its devices](../devices/hubs.md#firmware-of-the-hub-and-of-its-children),
@@ -40,6 +47,44 @@ in its backups:
 
 Details: [account a camera expects](../protocols/camera-channel.md#account-the-device-expects)
 and [account of the owner](../protocols/transports.md#the-account-of-the-owner).
+
+## Discovered devices
+
+Nothing on a local network proves that the device that answers at an address
+is the one it says: another device could announce the MAC address of your
+camera. The integration limits what such a device could gain:
+
+- Before you confirm a discovered device, it is only sent requests without
+  credentials. No login is made for a device you did not confirm, and your
+  password is asked for each device you add, never taken from another entry.
+- Most devices prove that they know the password of your TP-Link account
+  before they receive anything made from it that could be used again. Those
+  on older firmware do not: some cameras receive a digest (MD5) of the
+  password first, and some devices a digest (SHA-1) of it or the password
+  itself. For these, the step **Check the device first** asks you to compare
+  the address shown with the one the Tapo app gives for the device: do it,
+  and update the firmware of the device when an update is offered. If they
+  differ, close the window, leave that offer aside, and add the device by the
+  address the Tapo app shows (see
+  [Adding a device](configuration.md#adding-a-device)).
+- Only answers from private addresses, or from the networks Home Assistant is
+  on, are read. A camera a hub lists must answer with the MAC address, the
+  kind and the model the hub gives for it, and two devices that answer with
+  the same MAC address are both ignored.
+- An entry that already exists follows its device to the address the device
+  announces, without a question, and logs in to it there with the login the
+  device used before, never with a weaker one.
+- When you reconfigure the address of an entry, a device that announces the
+  MAC address of another one is refused before your password is sent to it.
+
+An address you type yourself has no such step: check it before you enter your
+password. Keep the devices you do not trust on a guest network, away from
+Home Assistant.
+
+Details: [sensitive members of an answer](../protocols/discovery.md#sensitive-members),
+[how a discovered device is handled](../protocols/discovery.md#entry-points),
+[downgrade protection](../protocols/camera-channel.md#downgrade-protection)
+and [the search of the cameras a hub lists](../integration/architecture.md#camera-search).
 
 ## Encryption and the local network
 
@@ -80,8 +125,10 @@ Details: [how the integration receives rings](../protocols/events.md#how-the-int
 Recordings are served by Home Assistant to authenticated users only, through
 signed addresses. The converted files are kept in the cache folder of Home
 Assistant (`.cache/tapo_kasa` in the configuration folder), which is left out
-of backups, deleted with the entry, and deleted when the memory card is
-formatted from Home Assistant.
+of backups. Those of an entry are deleted with it, and those of a device when
+its memory card is formatted from Home Assistant, whichever entry they were
+played from; formatting the card of a hub deletes those of every device paired
+with it.
 
 Details: [recording view](../protocols/media.md#recording-view).
 

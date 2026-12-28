@@ -40,7 +40,9 @@ An answer is read completely, within the time limit and up to a size no
 device comes near, so that a host posing as a device cannot exhaust the
 memory. Its JSON text is refused beyond a nesting no device comes near
 either, so that such a host cannot exhaust the stack of the code that walks
-answers.
+answers. The texts it holds can all be written as UTF-8: the half of a
+surrogate pair a device may leave in one, which nothing could store or send
+any more, is replaced as it is read.
 """
 
 import asyncio
@@ -113,6 +115,14 @@ _MAX_BODY: Final = 4 * 1024 * 1024
 # the interpreter there instead of being refused here.
 _MAX_DEPTH: Final = 64
 
+# Integers of a JSON text read as such, those of 64 bits, signed or not, far
+# beyond any count or time a device tells, and the most characters one is
+# written with. Home Assistant writes its config entries and its registries
+# with no other integer: a single one beyond them keeps the whole file from
+# being saved, whatever integration changes something in it.
+_INTEGERS: Final = range(-(2**63), 2**64)
+_INTEGER_LENGTH: Final = 20
+
 # Attributes of a Set-Cookie header that take a value, in lower case. Any
 # other name=value part of such a header is a cookie: some devices send
 # several cookies in one header, separated like attributes.
@@ -128,6 +138,20 @@ def encode_json(value: JsonObject) -> bytes:
     signature is computed over the bytes of a request.
     """
     return dumps(value, separators=(",", ":")).encode()
+
+
+def _integer(text: str) -> int | float:
+    """Return an integer of a JSON text, as a float beyond 64 bits.
+
+    JSON does not tell integers from the other numbers, so that a corrupt
+    one reads as any large number, an infinity beyond the largest float,
+    and leaves the rest of the answer as it is.
+    """
+    return (
+        value
+        if len(text) <= _INTEGER_LENGTH and (value := int(text)) in _INTEGERS
+        else float(text)
+    )
 
 
 def _shallow(value: JsonObject) -> bool:
@@ -150,19 +174,41 @@ def _shallow(value: JsonObject) -> bool:
     return False
 
 
-def decode_json(data: bytes | str) -> JsonObject:
-    """Decode JSON text that must hold an object.
+def _writable(value: JsonObject) -> JsonObject:
+    """Return an object whose texts can all be written as UTF-8.
 
-    A text that is not valid JSON, nests arrays and objects deeper than any
+    A name cut in the middle of an emoji keeps half of a surrogate pair,
+    which JSON carries as an escape or as raw bytes and the decoder keeps,
+    while no text file and no message can hold it: Home Assistant could not
+    save its registries any more once one of them held such a name. Each
+    half is replaced by the replacement character, and the complete pairs
+    are left as they are.
+    """
+    text = dumps(value, ensure_ascii=False)
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        repaired: JsonObject = loads(
+            text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+        )
+        return repaired
+    return value
+
+
+def decode_json(data: bytes | str) -> JsonObject:
+    """Decode JSON text that must hold an object which Home Assistant can store.
+
+    Its texts can be written as UTF-8 and its integers hold on 64 bits. A
+    text that is not valid JSON, nests arrays and objects deeper than any
     device answer does or holds anything else than an object raises
     TapoKasaResponseError.
     """
     try:
-        value = loads(data)
+        value = loads(data, parse_int=_integer)
     except (ValueError, RecursionError) as err:
         raise TapoKasaResponseError from err
     if isinstance(value, dict) and _shallow(value):
-        return value
+        return _writable(value)
     raise TapoKasaResponseError
 
 

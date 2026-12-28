@@ -13,7 +13,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -36,7 +36,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'floodlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_floodlight',
+    'unique_id': '02:00:00:00:c2:25_floodlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -73,7 +73,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -96,7 +96,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'forced_spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_forced_spotlight',
+    'unique_id': '02:00:00:00:c2:25_forced_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -132,7 +132,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -155,7 +155,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'night_light',
-    'unique_id': '01KTAPOKASATESTENTRY000001_night_light',
+    'unique_id': '02:00:00:00:c2:25_night_light',
     'unit_of_measurement': None,
   })
 # ---
@@ -192,7 +192,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -215,7 +215,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_spotlight',
+    'unique_id': '02:00:00:00:c2:25_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -251,7 +251,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -274,7 +274,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'forced_spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_forced_spotlight',
+    'unique_id': '02:00:00:00:c2:46_forced_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -310,7 +310,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -333,7 +333,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_spotlight',
+    'unique_id': '02:00:00:00:c2:46_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -369,7 +369,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d2:25')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -392,7 +392,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'forced_spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_forced_spotlight',
+    'unique_id': '02:00:00:00:d2:25_forced_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -428,7 +428,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d2:25')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -451,7 +451,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_spotlight',
+    'unique_id': '02:00:00:00:d2:25_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -487,7 +487,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_802D2F3325F8A1F69C83DD4972D9FF8BCE079977')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00_802D2F3325F8A1F69C83DD4972D9FF8BCE079977'), ('tapo_kasa', '02:00:00:00:c4:20')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -510,7 +510,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_802D2F3325F8A1F69C83DD4972D9FF8BCE079977_spotlight',
+    'unique_id': '02:00:00:00:c4:20_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -546,7 +546,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843'), ('tapo_kasa', '02:00:00:00:d2:32')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -569,7 +569,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843_spotlight',
+    'unique_id': '02:00:00:00:d2:32_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -605,7 +605,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5'), ('tapo_kasa', '02:00:00:00:d2:31')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -628,7 +628,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5_spotlight',
+    'unique_id': '02:00:00:00:d2:31_spotlight',
     'unit_of_measurement': None,
   })
 # ---
@@ -664,7 +664,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_24647CBFEECC1DF8F4EF783035DEA244DBE195BA')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01_24647CBFEECC1DF8F4EF783035DEA244DBE195BA'), ('tapo_kasa', '02:00:00:00:c1:20')]>,
     'disabled_by': None,
     'domain': 'light',
     'entity_category': None,
@@ -687,7 +687,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'spotlight',
-    'unique_id': '01KTAPOKASATESTENTRY000001_24647CBFEECC1DF8F4EF783035DEA244DBE195BA_spotlight',
+    'unique_id': '02:00:00:00:c1:20_spotlight',
     'unit_of_measurement': None,
   })
 # ---

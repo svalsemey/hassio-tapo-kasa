@@ -604,7 +604,6 @@ async def test_wrong_credentials(
         (bytes(49), TapoKasaUnsupportedError),
         (HTML_PAGE, TapoKasaUnsupportedError),
     ],
-    ids=str,
 )
 async def test_handshake1_unexpected_answer(
     wire: KlapWire,

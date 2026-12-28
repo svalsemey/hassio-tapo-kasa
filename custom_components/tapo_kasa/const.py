@@ -29,7 +29,8 @@ MANUFACTURER: Final = "TP-Link"
 CONF_CONNECTION: Final = "connection"
 
 # Key of the entry data that holds the kind of the device, stored at login,
-# which tells the options the entry takes before the device is reached.
+# which tells the options the entry takes, and whether a hub may list the
+# device, before the device is reached.
 CONF_KIND: Final = "kind"
 
 # Keys of the entry data that hold the optional camera account, used for the
@@ -108,8 +109,10 @@ BATTERY_UPDATE_INTERVAL: Final = timedelta(seconds=600)
 # report to it every 8 to 60 seconds.
 HUB_UPDATE_INTERVAL: Final = timedelta(seconds=5)
 
-# Complete child lists in a row a device must be missing from before it is
-# removed, so that a list the hub cut short never removes a device.
+# Complete child lists in a row a device must be missing from before the hub
+# lets it go, so that a list the hub cut short never does: a camera or a
+# doorbell keeps its registry device then, any other device leaves the
+# registry.
 CHILD_REMOVAL_LISTS: Final = 3
 
 # Most devices paired with a hub that get a registry entry they did not have
@@ -120,6 +123,19 @@ CHILD_REMOVAL_LISTS: Final = 3
 # leave the window.
 CHILD_ADOPTIONS: Final = 64
 CHILD_ADOPTION_WINDOW: Final = timedelta(days=1)
+
+# Key of each entity only a hub gives a camera, whichever entry reaches that
+# camera -> the member it shows of the entry the hub lists the camera with
+# apart from its child list.
+APART_MEMBERS: Final = {
+    "hub_recording": "hub_storage_enabled",
+    "continuous_recording": "plan_24h_record",
+    "backup_wifi": "wifi_backup_enabled",
+}
+
+# Key of the button that unpairs a device from its hub, which a hub gives every
+# sub-GHz device and no camera nor doorbell.
+UNPAIR: Final = "unpair"
 
 # Entries asked for in one page of the trigger log of a paired device; a hub
 # answers 5 when the page size is left out.
@@ -153,7 +169,14 @@ ATTR_DEGREES: Final = "degrees"
 # automations to tell a ring read late from one that is happening.
 ATTR_ALARM_TIME: Final = "alarm_time"
 
-# Dispatcher signal sent once devices paired with a hub at run time have
-# their coordinators, formatted with the entry identifier: the platforms then
-# add the entities of these devices.
+# Dispatcher signal sent as the coordinators of the devices paired with a hub
+# come and go at run time, formatted with the entry identifier: the platforms
+# then add the entities of the new ones and stop watching the others, and the
+# search of the network follows the cameras the hub lists.
 SIGNAL_NEW_DEVICE: Final = f"{DOMAIN}_{{}}_new_device"
+
+# Dispatcher signal sent as an entry gives a hub the registry entities of a
+# product, formatted with the entry identifier of the hub, which then records
+# that they are left to sort out, and removes those that nothing provides once
+# the product was read.
+SIGNAL_INHERITED: Final = f"{DOMAIN}_{{}}_inherited"

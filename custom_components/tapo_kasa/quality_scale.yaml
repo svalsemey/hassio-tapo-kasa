@@ -20,7 +20,9 @@ rules:
     status: exempt
     comment: The integration provides no automation triggers; presses, turns and alerts are event entities, which the state trigger of Home Assistant follows.
   entity-event-setup: done
-  entity-unique-id: done
+  entity-unique-id:
+    status: done
+    comment: "Built on the product: the MAC address of the device, as Home Assistant writes it; for a camera or doorbell a hub lists, the MAC address the hub lists it with when it tells it apart; for any other device a hub lists, and a camera whose address cannot tell it apart, the MAC address of the hub followed by the identifier the hub lists it under, which the hub records so it never changes."
   has-entity-name: done
   runtime-data: done
   test-before-configure: done
@@ -42,12 +44,18 @@ rules:
   test-coverage: done
 
   # Gold
-  devices: done
-  diagnostics: done
-  discovery-update-info: done
+  devices:
+    status: done
+    comment: "One device per product, whichever entry reaches it: owned by the entry of the device once it has connected and while it is enabled, except a camera or doorbell that a hub relays, which the hub holds while that entry is in setup retry or setup error; else by the hub that lists it. Moved between them with what the user set on it; linked to the hub while the hub lists it."
+  diagnostics:
+    status: done
+    comment: "Whether each device is held by another entry, linked to a hub, and keyed by its address or by its hub, never the key; for a hub, the search of the cameras it lists: how many it waits for, how many cameras and other devices it offered, when it last ran, whether it swept the network of the hub and which listed cameras it offered; registry identifiers, connections and addresses redacted."
+  discovery-update-info:
+    status: done
+    comment: DHCP discovery and the search of the cameras a hub lists bring the address of an entry up to date and reload it.
   discovery:
     status: done
-    comment: DHCP host names of the cameras, doorbells, chimes and camera hubs, the host names of the smart hubs paired with the TP-Link MAC address range of their line, and the devices already registered, followed by their MAC address.
+    comment: DHCP host names of the cameras, doorbells, chimes and camera hubs, the host names of the smart hubs paired with the TP-Link MAC address range of their line, and the devices already registered, followed by their MAC address. A hub entry also searches the networks Home Assistant reaches for the cameras and doorbells the hub lists apart that have no entry, at setup and when the hub lists a new one, then every 15 minutes until each one has been offered, with one datagram per address, and sweeps the network of the hub, when Home Assistant is not on it, at setup, when the hub lists a new one, 15 minutes after the latest sweep at the soonest, and every 6 hours; it offers each one found for setup on its own, and any other camera, doorbell, chime or hub that answers without an entry, as DHCP discovery does.
   docs-data-update: done
   docs-examples: done
   docs-known-limitations: done
@@ -57,7 +65,7 @@ rules:
   docs-use-cases: done
   dynamic-devices:
     status: done
-    comment: A device paired with a hub after setup, a camera or a sub-GHz device, gets its device and entities at the next read of the hub without a reload, and a doorbell paired with a chime gets its entities at the next refresh. A camera paired with a hub moves between the hub entry and an entry of its own as that entry is added, disabled, enabled or removed, without a reload.
+    comment: A device paired with a hub after setup, a camera or a sub-GHz device, gets its device and entities at the next read of the hub without a reload, and a doorbell paired with a chime gets its entities at the next refresh. A camera or doorbell a hub lists keeps its single device as an entry of its own is added, disabled, enabled or removed, without a reload, and the hub keeps adding to it the entities only its lists provide.
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default: done
@@ -67,10 +75,10 @@ rules:
   reconfiguration-flow: done
   repair-issues:
     status: done
-    comment: Issues for undelivered detections, a device that turns local applications away, a changed login scheme, suspended logins, a device unreachable for hours and a memory card that needs attention, each deleted once the problem is gone, and with the device it concerns, however that device leaves the entry.
+    comment: Issues for undelivered detections, a device that turns local applications away, a changed login scheme, suspended logins, a device unreachable for hours and a memory card or built-in disk that needs attention, each deleted once the problem is gone, and with the device it concerns, however that device leaves the entry.
   stale-devices:
     status: done
-    comment: A device missing from three complete child lists of its hub in a row, or unpaired from Home Assistant, is removed at once with its entities, and so is a camera a hub lists apart from its child list once three complete lists of these cameras missed it, even after a restart, since the entry keeps a record of them; a list cut short removes nothing, and a device the latest complete list left out, or whose list the latest read of the hub did not get in full, can be removed from its page, with its repair issues, and comes back only once a complete list holds it again. Any other removal is refused with a translated error that tells why and what to do instead: the device of the entry itself, a device the latest list of the hub, read in full, holds, to unpair from its Unpair device button or in the Tapo app, and a camera the hub lists apart, to remove from the hub in the Tapo app. A camera another entry of the integration sets up on its own loses its device in the hub entry at once.
+    comment: "A sub-GHz device missing from three complete child lists of its hub in a row, or unpaired from Home Assistant, is removed with its entities; a camera or doorbell the hub stops listing keeps its device, without entities, since it may live on the network: it can be deleted from its page, or is taken up again by an entry of its own or by a hub that lists it again. A list cut short removes nothing. Deleting a device a hub still lists, read in full, is refused with a translated error naming the hub and what to do in the Tapo app, and so is deleting the device of an entry, with the hub's name while a hub lists it."
 
   # Platinum
   async-dependency: done

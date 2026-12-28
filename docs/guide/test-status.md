@@ -28,11 +28,16 @@ answer as the real ones do.
 - Random histories are played through Home Assistant: a hub that lists
   devices out of reach and back, pairs new ones, cuts its lists short, loses
   sessions and connections, starts its log identifiers over and has its
-  devices pressed, while the user unpairs and deletes devices, enables and
-  disables event entities, reloads the entry, restarts Home Assistant,
-  installs firmware and adds a camera of the hub on its own; and, for each
+  devices pressed, while a second hub lists the same cameras and the user
+  unpairs and deletes devices, enables and disables event entities, reloads,
+  disables, deletes and adds again the entry of the hub or of one of its
+  cameras, restarts Home Assistant and installs firmware: each device must
+  keep its ID, its name and its area throughout; and, for each
   login scheme, a device that forgets its sessions, garbles answers,
   restarts or is bound to another account.
+- A power cut right after the deletion of an entry is played at the next
+  start, before what Home Assistant had left to store reached its files: each
+  camera goes to the entry or the hub that stands for it, with its entities.
 - Every night, and before each release, answers captured from real devices
   of the supported families are replayed through the integration: each
   device is identified from its discovery answer, set up with every
@@ -41,8 +46,9 @@ answer as the real ones do.
 - Every week, mutation testing changes the code of the client one detail at
   a time and checks that the tests notice each change.
 - Every night, the whole suite runs in random orders, and the tests of the
-  events, the coordinators, the protocols and concurrency run fifty times
-  each, to find tests that depend on their order or fail at times.
+  events, the coordinators, the protocols, concurrency, discovery and the
+  owner of each device run fifty times each, to find tests that depend on
+  their order or fail at times.
 - Every rule of the Home Assistant quality scale up to Platinum is met: 52
   rules are done and 2 are exempt with their reason, since the integration
   offers no automation conditions and no automation triggers of its own
@@ -77,14 +83,27 @@ details.
   Details: [limits of a camera hub](../devices/camera-hubs.md#limits) and
   [media of a child](../devices/camera-hubs.md#media-of-a-child).
 - Unconfirmed: whether the cameras paired with a hub offer their detections
-  over ONVIF. A camera of the child list has no address of its own on the
-  local network, and a camera the hub lists apart is reached at its own
-  address only as a camera added on its own. Through the hub, they are given
-  no detection sensor: their detections are only known from their last
-  alarm and the detection list of their recordings. An ONVIF client pointed
+  over ONVIF. A battery camera the hub relays, in its child list, has no
+  address of its own on the local network, and a camera on your Wi-Fi, which
+  the hub lists apart, is reached at its own address only as a camera added on
+  its own (see [Cameras a hub lists](configuration.md#cameras-a-hub-lists)).
+  Through the hub, they are given no detection sensor: their detections are
+  only known from their last alarm and the detection list of their
+  recordings. An ONVIF client pointed
   at port 2020 of a camera hub with cameras paired with it, asked for the
   event service, would tell.
   Details: [events of a camera hub](../devices/camera-hubs.md#events).
+- Unconfirmed: whether some cameras attached to a camera hub refuse to be
+  added on their own; two C260 attached to an H500 accept it. The message
+  shown when such a camera is added by its address, with debug logging on,
+  would tell.
+  Details: [H500](../devices/camera-hubs.md#h500).
+- Unconfirmed: whether the recordings of a battery camera an H200 relays are
+  on the card of the hub or on a card of the camera, and whether such a
+  camera accepts a firmware installation through the hub. The recordings
+  Home Assistant still shows of the camera once the card is taken out of the
+  hub, and an update of the camera installed from Home Assistant, would tell.
+  Details: [unconfirmed points of the camera hubs](../devices/camera-hubs.md#unconfirmed-points).
 - Unconfirmed: how many announcements one press of a doorbell makes and how
   far apart they are (the integration merges those less than 2 seconds
   apart), whether an H500 announces the rings of its doorbells from its own
@@ -126,10 +145,10 @@ details.
   its comfort alerts other than *too dry*: an entry of an unknown name fires
   nothing. The log of a T310 or T315 after each alert would confirm them.
   Details: [event entities](../protocols/events.md#event-entities).
-- Unconfirmed: that the humidity deviation of a temperature and humidity
-  sensor is negative below its comfort range, as its temperature deviation
-  is; the comfort sensors are disabled by default. A reading of the sensor
-  while the air is drier than its comfort range would confirm it.
+- Unconfirmed: that the *Humidity comfort* sensor of a temperature and
+  humidity sensor, disabled by default, shows *Too dry*, not *Too humid*,
+  when the air is drier than its comfort range. A reading of the sensor in
+  such air would confirm it.
   Details: [temperature and humidity sensors](../devices/hub-children.md#t310-and-t315-temperature-and-humidity-sensors).
 - Unconfirmed: whether a camera hub lists a camera, in either of its lists,
   under the identifier the camera reports in its own identity. A camera
@@ -138,15 +157,25 @@ details.
   MAC address of the hub. The diagnostics of the hub and of the camera added
   on its own, side by side, would confirm it.
   Details: [one device per product](../devices/camera-hubs.md#one-device-per-product).
-- Unconfirmed: the writes of the status LED of an S210 or S220 (the request
-  of a chime, then the request of its other settings once the switch refuses
-  it), of the temperature unit of a sensor paired with a camera hub, of the
-  clock of a smart hub and of the minimum and maximum temperatures of a
-  radiator valve at the outer bounds of their range (5 to 30 °C, or 41 to
-  86 °F), and the restart of a paired device. The LED of a switch, the
-  minimum and maximum temperatures of a valve and the restart are disabled
-  by default. Each write made once on a real device,
-  with the diagnostics before and after, would confirm it.
+- Unconfirmed: that every camera and doorbell on your Wi-Fi that a hub lists
+  (apart from its child list) answers the search its hub entry makes on the
+  network, one that sleeps on its battery included. The diagnostics of the
+  hub, whose `camera_search` counts the cameras found and those still searched
+  for, would confirm it.
+  Details: [battery devices asleep](../protocols/discovery.md#battery-devices-asleep).
+- Unconfirmed: whether a camera hub can refuse one of its two lists alone and
+  for good, and whether it gives a camera paired again another identifier.
+  The diagnostics of the hub before and after a camera is paired again would
+  tell.
+  Details: [device registry of a camera hub](../devices/camera-hubs.md#device-registry).
+- Unconfirmed: that an S210 or S220 accepts the change of its status LED, a
+  sensor paired with a camera hub the change of its temperature unit, a
+  smart hub the setting of its clock and a radiator valve minimum and
+  maximum temperatures at the ends of their range (5 to 30 °C, or 41 to
+  86 °F), and that a paired device restarts on request. The LED of a switch,
+  the minimum and maximum temperatures of a valve and the restart are
+  disabled by default. Each change made once on a real device, with the
+  diagnostics before and after, would confirm it.
   Details: [battery light switches](../devices/hub-children.md#s210-and-s220-battery-light-switches),
   [writes of a valve](../devices/hub-children.md#writes) and
   [unconfirmed points of the smart hubs](../devices/hubs.md#unconfirmed-points).
@@ -158,17 +187,25 @@ details.
   Details: [KE110 radiator valve](../devices/hub-children.md#ke110-thermostatic-radiator-valve)
   and [summer mode](../devices/hub-children.md#summer-mode).
 - Unconfirmed: the devices paired with an H110 on firmware other than
-  1.4.4, on which a T100 answers its reads and its trigger log; the child
+  1.4.4, on which a T100 answers its reads and its trigger log, and the child
   lists of an H500 beyond the sensors seen in them (whether it lists
-  cameras, buttons, switches or valves there); and the SPAKE2+ login of the
-  H100 on firmware 1.7.10, which announces that login, but whose password
-  form and channel cipher are not known. The diagnostics of each of these hubs with devices paired would
-  confirm them.
-  Details: [unconfirmed points of the smart hubs](../devices/hubs.md#unconfirmed-points),
-  [H500](../devices/camera-hubs.md#h500) and
+  cameras, buttons, switches or valves there). The diagnostics of each of
+  these hubs with devices paired would confirm them.
+  Details: [unconfirmed points of the smart hubs](../devices/hubs.md#unconfirmed-points)
+  and [H500](../devices/camera-hubs.md#h500).
+- Unconfirmed: the password form and the channel cipher of the SPAKE2+ login
+  of an H100 on firmware 1.7.10 and of a KH100 on 1.8.0, and the port of
+  that login on the H100 and on an H110 on 1.5.4 (80 expected, as on the
+  KH100). The login itself is known on each of these hubs, and the H110 asks
+  for the password unchanged. Also unconfirmed: the whole login of a D100C
+  chime on firmware 1.3.1, which announces it. A capture of the login of each
+  of these devices, from the search of its login scheme on, would confirm
+  them.
+  Details: [login of the smart hubs](../protocols/tpap.md#where-tpap-applies)
+  and
   [identification again after a firmware update](../protocols/discovery.md#identification-again-after-a-firmware-update).
-- Unconfirmed: whether a camera hub that refuses the read of the cameras it
-  lists apart as a request it does not know answers it later on the same
+- Unconfirmed: whether a camera hub that refuses the read of the cameras on
+  your Wi-Fi as a request it does not know answers it later on the same
   firmware: such a hub is only asked again once the entry connects to it
   anew or the firmware of the hub changes. The diagnostics of such a hub
   after a reload, some days later, would tell.
@@ -204,6 +241,11 @@ log, and attach both to your report (see
   humidity sensor, and wait for an alert, in particular below the comfort
   range;
 - pair a new device with *Pair new device* on a camera hub;
+- unpair a camera from its hub in the Tapo app and pair it again, and
+  download the diagnostics of the hub before and after;
+- on a hub that lists cameras not added on their own, download the
+  diagnostics of the hub half an hour after its setup, and tell which of its
+  cameras were offered under *Discovered*;
 - put a radiator valve in summer mode in the Tapo app; start a boost or a
   hold on a KE110;
 - change the temperature unit of a sensor paired with a camera hub, enable

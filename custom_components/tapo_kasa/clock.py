@@ -20,8 +20,9 @@ time, so its clock is left alone.
 The synchronisation runs as a background task of the config entry, started
 by the entry setup, so that it ends when the entry is unloaded. A failure is
 logged as a warning when the previous attempt succeeded, then at debug level
-while it lasts. The clock button of the device sets the clock once, through
-the same helpers, whatever the option says.
+while it lasts, and so is a turn skipped because another device answers at the
+address of the entry, whose clock is left alone. The clock button of the
+device sets the clock once, through the same helpers, whatever the option says.
 """
 
 import asyncio
@@ -39,6 +40,7 @@ from .client import (
     TapoKasaDialect,
     TapoKasaError,
     TapoKasaOnvifClient,
+    TapoKasaOtherDeviceError,
     TapoKasaRequest,
     TapoKasaSnapshot,
     as_object,
@@ -71,7 +73,7 @@ def sets_own_clock(info: TapoKasaDeviceInfo) -> bool:
     )
 
 
-def clock_request(snapshot: TapoKasaSnapshot) -> TapoKasaRequest:
+def _clock_request(snapshot: TapoKasaSnapshot) -> TapoKasaRequest:
     """Return the request that sets the clock of a SMART hub from Home Assistant.
 
     The offset from UTC and the time zone go back as the latest read of the
@@ -84,17 +86,21 @@ def clock_request(snapshot: TapoKasaSnapshot) -> TapoKasaRequest:
 
 async def async_set_hub_clock(coordinator: TapoKasaCoordinator) -> None:
     """Set the clock of the SMART hub of a coordinator to the time of Home Assistant."""
-    request = clock_request(coordinator.data)
+    request = _clock_request(coordinator.data)
     await coordinator.device.async_call(request.method, request.params)
 
 
 async def _async_keep_clock(
-    entry: TapoKasaConfigEntry, set_clock: Callable[[], Awaitable[None]]
+    entry: TapoKasaConfigEntry,
+    root: TapoKasaCoordinator,
+    set_clock: Callable[[], Awaitable[None]],
 ) -> None:
     """Set the clock of the device now, then every hour, until cancelled."""
     failing = False
     while True:
         try:
+            if root.displaced:
+                raise TapoKasaOtherDeviceError
             await set_clock()
         except TapoKasaError as err:
             _LOGGER.log(
@@ -117,8 +123,9 @@ def async_start_clock(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
     if not entry.options.get(CONF_TIME_SYNC, DEFAULT_TIME_SYNC):
         return
     runtime = entry.runtime_data
-    if sets_own_clock(info := runtime.device.info):
-        set_clock = partial(async_set_hub_clock, runtime.coordinators[info.device_id])
+    root = runtime.coordinators[(info := runtime.device.info).device_id]
+    if sets_own_clock(info):
+        set_clock = partial(async_set_hub_clock, root)
     elif (factory := runtime.onvif) is not None:
         set_clock = partial(async_set_clock, factory())
     else:
@@ -129,5 +136,7 @@ def async_start_clock(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
         )
         return
     entry.async_create_background_task(
-        hass, _async_keep_clock(entry, set_clock), f"{DOMAIN} clock of {entry.title}"
+        hass,
+        _async_keep_clock(entry, root, set_clock),
+        f"{DOMAIN} clock of {entry.title}",
     )

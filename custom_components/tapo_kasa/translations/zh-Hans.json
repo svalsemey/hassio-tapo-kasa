@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "SD 卡状态",
+        "name": "存储状态",
         "state": {
           "normal": "正常",
           "no_card": "无卡"
         }
       },
       "sd_card_total_space": {
-        "name": "SD 卡总容量"
+        "name": "存储总容量"
       },
       "sd_card_free_space": {
-        "name": "SD 卡可用空间"
+        "name": "存储可用空间"
       },
       "sd_card_usage": {
-        "name": "SD 卡使用率"
+        "name": "存储使用率"
       },
       "oldest_recording": {
         "name": "最早的录像"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "设备 {device} 代表其配置条目，无法单独删除，请改为删除该配置条目"
     },
+    "remove_listed_root_device": {
+      "message": "设备 {device} 在集线器 {hub} 的列表中，请在 Tapo 应用中将其从集线器分离，然后删除其配置条目"
+    },
     "remove_paired_device": {
       "message": "设备 {device} 仍与集线器 {hub} 配对，请使用其“取消设备配对”按钮或在 Tapo 应用中取消配对，之后它会自动从 Home Assistant 中移除，或者可以将其删除"
     },
     "remove_paired_camera": {
-      "message": "设备 {device} 仍与集线器 {hub} 配对，请在 Tapo 应用中取消其与集线器的配对，之后它会自动从 Home Assistant 中移除，或者可以将其删除"
+      "message": "设备 {device} 仍与集线器 {hub} 配对，请在 Tapo 应用中取消其与集线器的配对，之后该设备会保留在 Home Assistant 中，可以删除或单独设置"
     },
     "remove_listed_camera": {
-      "message": "集线器 {hub} 仍列出设备 {device}，请在 Tapo 应用中将其从集线器中移除，之后它会自动从 Home Assistant 中移除，或者可以将其删除"
+      "message": "集线器 {hub} 仍列出设备 {device}，请在 Tapo 应用中将其从集线器中移除，之后该设备会保留在 Home Assistant 中，可以删除或单独设置"
+    },
+    "missing_unique_id": {
+      "message": "此配置条目没有可用于命名其设备的唯一 ID，请删除该条目并重新添加设备"
+    },
+    "relayed_by_hub": {
+      "message": "集线器 {hub} 通过其自身的无线链路与此设备通信，因此无法在网络上访问此设备；在此设备重新加入网络之前，将通过集线器 {hub} 显示"
+    },
+    "unexpected_device": {
+      "message": "此地址上的设备不是此条目对应的设备：请使用该条目设备的新地址重新配置此条目"
+    },
+    "record_unreadable": {
+      "message": "无法读取已存储的集线器摄像头和门铃列表，请检查磁盘和配置文件夹的权限，然后重试"
     },
     "quick_response_unknown": {
       "message": "该快捷回复已不存在于门铃中"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "您的 TP-Link 账户",
-        "description": "Home Assistant 在您的本地网络中直接控制 {host} 上的设备，使用的是设备所注册的 **TP-Link 账户**，即您登录 Tapo 应用时使用的账户。设备不接受其他任何账户来进行这种控制，因此首先需要输入该账户：Home Assistant 借助它识别设备、了解设备提供的功能，然后管理设备的设置、控制项、图像和录像。只需要输入密码。密码只会发送到设备，绝不会发送到 TP-Link 云端。\n\n必须在 Tapo 应用的“我 > 第三方服务 > 第三方兼容性”（旧版应用中为“我 > Tapo Lab”）中开启第三方兼容性。\n\n随后，支持实时视频的摄像头会在下一步要求输入第二个独立的账户：它自身的**摄像头账户**。",
+        "description": "Home Assistant 在您的本地网络中直接控制 {host} 上的设备，使用的是设备所注册的 **TP-Link 账户**，即您登录 Tapo 应用时使用的账户。设备不接受其他任何账户来进行这种控制，因此首先需要输入该账户：Home Assistant 借助它识别设备、了解设备提供的功能，然后管理设备的设置、控制项、图像和录像。只需要输入密码。密码只会发送到设备，绝不会发送到 TP-Link 云端。\n\n必须在 Tapo 应用的“我 > 第三方服务 > 第三方兼容性”（旧版应用中为“我 > Tapo Lab”）中开启第三方兼容性。\n\n对于使用市电供电的摄像头或门铃，随后会要求输入第二个独立的账户：其**摄像头账户**。",
         "data": {
           "password": "密码"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "您的 TP-Link 账户",
-        "description": "{host} 上的设备使用其所注册的 TP-Link 账户登录。凭据只会发送到设备，绝不会发送到云端。",
+        "description": "Home Assistant 使用设备所注册的 **TP-Link 账户**（即您登录 Tapo 应用时使用的账户）登录 {host} 上的设备。凭据只会发送到设备，绝不会发送到云端。",
         "data": {
           "username": "电子邮箱",
           "password": "密码"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "发现 TP-Link 设备",
-        "description": "是否要设置 {name}（{host}）？接下来需要输入您的 TP-Link 账户；对于支持实时视频的摄像头，还需输入其摄像头账户。"
+        "description": "是否要设置 {name}（{host}）？接下来需要输入您的 TP-Link 账户；对于使用市电供电的摄像头或门铃，还需输入其摄像头账户。"
       },
       "discovery_confirm_hub": {
         "title": "发现 TP-Link 设备",
-        "description": "是否要单独设置 {name}（{host}）？该设备也可通过 {hub} 访问：在此添加后，将直接连接该设备并提供其全部功能，{hub} 将不再显示它。接下来需要输入您的 TP-Link 账户；对于支持实时视频的摄像头，还需输入其摄像头账户。"
+        "description": "{hub} 列出了 {name}，该设备也在您的网络中通过 {host} 响应。请单独设置该设备，以使用其全部功能（使用市电供电时还包括视频流和事件）：它在 Home Assistant 中仍是同一个设备，与 {hub} 关联，{hub} 会继续为其添加仅由 {hub} 提供的内容。继续之前，请在 Tapo 应用的“我 > 第三方服务 > 第三方兼容性”（旧版应用中为“我 > Tapo Lab”）中开启第三方兼容性；如果该设备使用市电供电（电池供电的摄像头和门铃没有摄像头账户），请在其设置的“高级设置 > 摄像头账户”中创建其视频流和检测所使用的摄像头账户。接下来需要输入您的 TP-Link 账户；如果该设备使用市电供电，还需输入该摄像头账户。"
+      },
+      "older_login": {
+        "title": "请先核对设备",
+        "description": "{name}（{host}）采用旧款设备和旧版固件的登录方式：在证明自己是您的设备之前，它就会以可被重复使用的形式收到您的 TP-Link 密码，而您网络中的其他设备也可能代替它作出响应。继续之前，请在 Tapo 应用中确认 {host} 是您设备的 IP 地址，如有可用更新，请在该应用中更新其固件。如果这不是您设备的地址，请关闭此窗口。"
       },
       "hub_confirm": {
         "title": "发现 TP-Link 设备",
-        "description": "是否要单独设置 {name}（{host}）？该设备也可通过 {hub} 访问：在此添加后，将直接连接该设备并提供其全部功能，{hub} 将不再显示它。"
+        "description": "{name}（{host}）也在 {hub} 的列表中。单独设置后，将直接连接该设备并提供其全部功能，它在 Home Assistant 中仍是同一个设备，与 {hub} 关联，{hub} 会继续为其添加仅由 {hub} 提供的内容。是否要继续并单独设置该设备？"
       },
       "reauth_confirm": {
         "title": "重新认证",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "TP-Link 账户的电子邮箱地址，须与 Tapo 应用中显示的完全一致。",
-          "password": "TP-Link 账户的当前密码。"
+          "password": "TP-Link 账户的当前密码，而不是摄像头账户的密码。"
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "请同时填写用户名和密码，或将两者都留空",
       "invalid_auth": "设备拒绝了凭据。请检查它们是否为您的 TP-Link 账户的凭据，而非摄像头账户的凭据；对于摄像头、门铃或集线器，还请检查是否已在 Tapo 应用中启用第三方兼容性",
       "invalid_host": "请输入有效的 IP 地址或主机名",
-      "invalid_stream_auth": "设备拒绝了摄像头账户，请检查其用户名和密码",
+      "invalid_stream_auth": "设备拒绝了摄像头账户，请检查其用户名和密码：它们是在“高级设置 > 摄像头账户”中创建的，而不是您的 TP-Link 账户的用户名和密码",
       "login_scheme": "设备已切换到另一种登录方式（例如在固件更新之后），并且使用该方式时也拒绝了登录。请确保集成已是最新版本，然后重新输入设备地址，以便重新识别设备",
       "third_party_compatibility": "设备拒绝本地应用程序。请在设备在线时，在 Tapo 应用的“我 > 第三方服务”中启用第三方兼容性；如果已启用，请将其关闭后再重新启用，然后重试。如果设备仍然拒绝，请重启设备",
       "unsupported_device": "不支持该设备或其登录方式"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} 更改了登录方式",
-      "description": "{name} 更改了接受登录的方式（例如在固件更新之后），Home Assistant 无法使用新方式登录。请更新集成，重新配置以确保设备地址仍然正确，并在 Tapo 应用中检查账户。此问题会在下次成功登录时消失。"
+      "description": "{name} 更改了接受登录的方式（例如在固件更新之后），Home Assistant 无法使用新方式登录。请更新集成，重新配置以确保设备地址仍然正确，并在 Tapo 应用中检查您的 TP-Link 账户。此问题会在下次成功登录时消失。"
     },
     "third_party_compatibility": {
       "title": "{name} 拒绝 Home Assistant 登录",
       "description": "{name} 拒绝本地应用程序登录。请在 Tapo 应用中打开“第三方服务”页面并启用第三方兼容性；如果已启用，请将其关闭后再重新启用。此问题会在下次成功登录时消失。"
     },
     "sd_card": {
-      "title": "{name} 的 SD 卡需要注意",
-      "description": "{name} 报告其 SD 卡有问题，因此其录像可能无法保存。请在 Tapo 应用中检查该卡，然后将其格式化或更换。此问题会在 SD 卡恢复正常后立即消失。"
+      "title": "{name} 的存储需要注意",
+      "description": "{name} 报告其 SD 卡或内置存储有问题，因此其录像可能无法保存。请在 Tapo 应用中检查存储。如果是 SD 卡，请将其格式化或更换。此问题会在存储恢复正常后立即消失。"
     },
     "device_locked": {
       "title": "{name} 已暂停登录",

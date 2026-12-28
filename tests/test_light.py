@@ -12,10 +12,11 @@ from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
     ATTR_SUPPORTED_COLOR_MODES,
     DOMAIN as LIGHT_DOMAIN,
     ColorMode,
+    LightEntityStateAttribute,
+    LightServiceArgument,
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -377,7 +378,9 @@ async def test_floodlight_turn_on_at_brightness(
     assert state.state == STATE_OFF
     reads = len(fake_device.requests("getFloodlightStatus"))
 
-    await _turn(hass, SERVICE_TURN_ON, FLOODLIGHT, **{ATTR_BRIGHTNESS: 204})
+    await _turn(
+        hass, SERVICE_TURN_ON, FLOODLIGHT, **{LightServiceArgument.BRIGHTNESS: 204}
+    )
 
     assert fake_device.writes() == [
         FakeCall(
@@ -391,7 +394,7 @@ async def test_floodlight_turn_on_at_brightness(
     assert len(fake_device.requests("getFloodlightStatus")) == reads + 1
     state = hass.states.get(FLOODLIGHT)
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 204
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 204
 
 
 @pytest.mark.parametrize(
@@ -399,7 +402,7 @@ async def test_floodlight_turn_on_at_brightness(
     [
         pytest.param(
             0,
-            {ATTR_BRIGHTNESS: 153},
+            {LightServiceArgument.BRIGHTNESS: 153},
             [
                 FakeCall(
                     "manualFloodlightOp",
@@ -408,11 +411,13 @@ async def test_floodlight_turn_on_at_brightness(
             ],
             id="same_level_out",
         ),
-        pytest.param(1, {ATTR_BRIGHTNESS: 153}, [], id="same_level_lit"),
+        pytest.param(
+            1, {LightServiceArgument.BRIGHTNESS: 153}, [], id="same_level_lit"
+        ),
         pytest.param(1, {}, [], id="lit"),
         pytest.param(
             1,
-            {ATTR_BRIGHTNESS: 51},
+            {LightServiceArgument.BRIGHTNESS: 51},
             [
                 FakeCall(
                     "setFloodlightConfig",
@@ -474,7 +479,9 @@ async def test_floodlight_without_level(
         fake_device, "manualFloodlightOp", "getFloodlightStatus", {"status": 1}
     )
 
-    await _turn(hass, SERVICE_TURN_ON, FLOODLIGHT, **{ATTR_BRIGHTNESS: 255})
+    await _turn(
+        hass, SERVICE_TURN_ON, FLOODLIGHT, **{LightServiceArgument.BRIGHTNESS: 255}
+    )
 
     assert fake_device.writes() == [
         FakeCall(
@@ -484,7 +491,7 @@ async def test_floodlight_without_level(
     ]
     state = hass.states.get(FLOODLIGHT)
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] is None
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] is None
 
 
 @pytest.mark.parametrize("level", [1, 2, 3, 4, 5])
@@ -504,11 +511,18 @@ async def test_floodlight_brightness_round_trip(
         ),
     )
     await setup_integration(hass, mock_config_entry)
-    assert (brightness := hass.states.get(FLOODLIGHT).attributes[ATTR_BRIGHTNESS]) == (
-        51 * level
-    )
+    assert (
+        brightness := hass.states.get(FLOODLIGHT).attributes[
+            LightEntityStateAttribute.BRIGHTNESS
+        ]
+    ) == (51 * level)
 
-    await _turn(hass, SERVICE_TURN_ON, FLOODLIGHT, **{ATTR_BRIGHTNESS: brightness})
+    await _turn(
+        hass,
+        SERVICE_TURN_ON,
+        FLOODLIGHT,
+        **{LightServiceArgument.BRIGHTNESS: brightness},
+    )
 
     assert not fake_device.writes()
 
@@ -534,7 +548,7 @@ async def test_night_light_brightness(
 
     state = hass.states.get(NIGHT_LIGHT)
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == brightness
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == brightness
 
 
 @pytest.mark.usefixtures("init_integration")
@@ -545,7 +559,9 @@ async def test_floodlight_level_refused(
     fake_device.set("setFloodlightConfig", REFUSED)
 
     with pytest.raises(HomeAssistantError) as raised:
-        await _turn(hass, SERVICE_TURN_ON, FLOODLIGHT, **{ATTR_BRIGHTNESS: 255})
+        await _turn(
+            hass, SERVICE_TURN_ON, FLOODLIGHT, **{LightServiceArgument.BRIGHTNESS: 255}
+        )
 
     assert raised.value.translation_key == "invalid_params"
     assert fake_device.writes() == [
@@ -568,7 +584,9 @@ async def test_night_light(
     )
     assert hass.states.get(NIGHT_LIGHT).state == STATE_OFF
 
-    await _turn(hass, SERVICE_TURN_ON, NIGHT_LIGHT, **{ATTR_BRIGHTNESS: 102})
+    await _turn(
+        hass, SERVICE_TURN_ON, NIGHT_LIGHT, **{LightServiceArgument.BRIGHTNESS: 102}
+    )
 
     assert fake_device.writes() == [
         FakeCall("setNightlightConfig", {"nightlight": {"config": {"intensity": 40}}}),
@@ -579,7 +597,7 @@ async def test_night_light(
     ]
     state = hass.states.get(NIGHT_LIGHT)
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 102
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 102
 
     fake_device.calls.clear()
     _answer_after(
@@ -757,7 +775,7 @@ def _toggle(state: State) -> tuple[str, dict[str, Any]]:
     if state.state == STATE_ON:
         return SERVICE_TURN_OFF, {}
     return SERVICE_TURN_ON, (
-        {ATTR_BRIGHTNESS: 1}
+        {LightServiceArgument.BRIGHTNESS: 1}
         if ColorMode.BRIGHTNESS in state.attributes[ATTR_SUPPORTED_COLOR_MODES]
         else {}
     )

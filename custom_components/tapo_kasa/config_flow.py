@@ -9,6 +9,12 @@ Flows provided by this module:
    device that has an entry up to date, or offer an unknown device and go on
    as the user flow from the login, with the name of the hub that lists the
    device, if any, before it is added.
+ - integration discovery: the same steps for a device the search of a hub
+   entry found on the network, a camera or doorbell the hub lists, offered
+   under the name it has in Home Assistant, or another camera, doorbell,
+   chime or hub, offered under the model it announced. The host of a device
+   that has an entry is brought up to date only while that entry fails to be
+   set up under another IP address.
  - reauth: ask for the account again once the device refused the stored one.
  - reconfigure: move an entry to another address of its device, or change,
    add or remove its camera account.
@@ -21,19 +27,39 @@ Flows provided by this module:
 A device is identified without any credential, which tells how it logs in and,
 on the local network, its MAC address. The MAC address is the unique id of an
 entry: a device that has an entry is recognised by it, or by its address when
-the identification could not reveal it, before anything is logged in to. A hub
-is set up like any other device, by its own address, and the devices paired
-with it are reached through it. A camera or a doorbell paired with a hub may
-have an entry of its own as well, which then reaches it directly, with
-everything it offers, while the hub no longer shows it: the discovery of a
-device a hub of the integration lists says so before it is set up. The entry
-keeps the identifier the device reports at login, which every login of a flow
-stores, when the entry is added, reauthenticated or moved to another address,
-so that a hub that lists the device with another MAC address, as some camera
-hub firmware may list a camera with its own, leaves it to that entry all the
-same. The discovery names a hub that lists the device under the MAC address of
-the device before the login, and one that lists it under another address once
-the login revealed the identifier, which alone tells the device apart there.
+the identification could not reveal it, before anything is logged in to. The
+MAC address it reports once logged in to outweighs any other told before. An
+address that tells no device apart, all zeros or the broadcast one, counts as
+none, and a device without any other is not supported.
+
+The login also recognises the device of an entry by the identifier the entry
+keeps, as the setup of the entry does, whatever MAC address the device reports
+there: a device being added is left to that entry, which follows it to its
+host. A reconfiguration only gets that far when the identification announced
+the address of the entry, or none that tells a device apart: it stops at any
+other before the login, so that the stored password is not sent to a device
+that tells it is another one.
+
+A hub is set up like any other device, by its own address, and the devices
+paired with it are reached through it. A camera or a doorbell paired with a hub
+may have an entry of its own as well, which then reaches it directly, with
+everything it offers, as one device, which the hub keeps adding what only it
+lists to: the discovery of a device a hub of the integration lists says so
+before it is set up. The entry keeps the identifier the device reports at
+login, which every login of a flow stores, when the entry is added,
+reauthenticated or moved to another address, so that a hub that lists the
+device with another MAC address, as some camera hub firmware may list a camera
+with its own, leaves it to that entry all the same. The discovery names a hub
+that lists the device under the MAC address of the device before the login, and
+one that lists it under another address once the login revealed the identifier,
+which alone tells the device apart there. The hub and the name the device has
+in Home Assistant are looked up each time the confirmation is shown, since the
+hub may be set up after the discovery.
+
+Nothing vouches for a device discovered on the network: any host can answer in
+its name. Its confirmation shows the host, and a login that hands a reusable
+form of the password over before the device has proved anything is only offered
+after one more step, which tells so and how to check the host.
 
 The dialect of a device decides the account it logs in with: a device of the
 camera dialect, camera hubs included, takes the password of the TP-Link
@@ -83,6 +109,7 @@ from homeassistant.components.stream import (
 )
 from homeassistant.config_entries import (
     SOURCE_DHCP,
+    SOURCE_INTEGRATION_DISCOVERY,
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
     ConfigEntryState,
@@ -93,12 +120,15 @@ from homeassistant.config_entries import (
 from homeassistant.const import (
     CONF_DEVICE_ID,
     CONF_HOST,
+    CONF_MAC,
+    CONF_NAME,
     CONF_PASSWORD,
     CONF_PORT,
     CONF_USERNAME,
 )
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -113,7 +143,8 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
-from homeassistant.util.network import is_host_valid
+from homeassistant.helpers.typing import DiscoveryInfoType
+from homeassistant.util.network import is_host_valid, is_ip_address
 
 from .client import (
     AUTOMATIC_PORTS,
@@ -134,6 +165,8 @@ from .client import (
     async_connect,
     async_probe,
     device_kind,
+    read_model,
+    renewed_connection,
     rtsp_url,
 )
 from .const import (
@@ -146,15 +179,15 @@ from .const import (
     DEFAULT_RTSP_TRANSPORT,
     DEFAULT_TIME_SYNC,
     DOMAIN,
+    MANUFACTURER,
     TapoKasaRtspTransport,
 )
-from .coordinator import (
-    TapoKasaConfigEntry,
-    TapoKasaHeldProducts,
-    error_translation,
-    mac_identifier,
-    renewed_connection,
-)
+from .coordinator import TapoKasaConfigEntry, entry_key
+from .failures import error_translation
+from .identity import accepted_mac, link_identifier, mac_identifier
+from .listing import async_listing_hub
+from .products import shown_name
+from .roots import hub_name
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -164,6 +197,10 @@ _ADMIN: Final = "admin"
 
 # Sources of the flows that update an entry instead of creating one.
 _UPDATE_SOURCES: Final = (SOURCE_REAUTH, SOURCE_RECONFIGURE)
+
+# Sources that discover a device on the network, whose flows stop when another
+# one sets the same device up.
+_DISCOVERY_SOURCES: Final = frozenset({SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY})
 
 # Failures to open a stream that mean the camera account was refused. Any
 # other one means the stream could not be reached.
@@ -305,10 +342,14 @@ def _announced_scheme(
     )
 
 
+def _other_device() -> AbortFlow:
+    """Return the abort of a discovered host that is not the device it was found as."""
+    _LOGGER.debug("Dropping a device that is not the one its discovery tells")
+    return AbortFlow("unsupported_device")
+
+
 class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the config flow for Tapo / Kasa."""
-
-    VERSION = 1
 
     # Connection parameters of the device, set by its identification or read
     # from the entry the flow updates; every login step comes afterwards.
@@ -333,7 +374,9 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         self._error_placeholders: dict[str, str] = {}
         # Data of the entry being built, or of the entry being updated.
         self._data: dict[str, Any] = {}
-        # Title of the entry of a hub that lists the discovered device.
+        # Name the discovery gives the device, shown while the device has none in
+        # Home Assistant, and name of a hub of the integration that lists it.
+        self._name = ""
         self._hub: str | None = None
 
     @staticmethod
@@ -378,9 +421,17 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
             else self._get_reconfigure_entry()
         )
 
-    def _load_entry(self) -> TapoKasaConfigEntry:
-        """Take over the data of the entry the flow updates; return the entry."""
-        self._data = dict((entry := self._entry).data)
+    def _load_entry(self) -> None:
+        """Take over the data of the entry the flow updates, as they are now.
+
+        Every form that updates an entry does so each time it is shown and
+        submitted, since the entry may change while the form waits: DHCP
+        discovery follows the device to another address, and a reload, which
+        would replace the form of a reauthentication, only comes with it when
+        the entry is loaded or retries its setup. Nor does what an earlier
+        submission learnt of another host outlast it.
+        """
+        self._data = dict(self._entry.data)
         self._host = self._data[CONF_HOST]
         self._connection = TapoKasaConnection.from_dict(
             {**self._data[CONF_CONNECTION], CONF_HOST: self._host}
@@ -388,7 +439,6 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         self._port = (
             None if (port := self._connection.port) in AUTOMATIC_PORTS else port
         )
-        return entry
 
     async def _async_bind(self, mac: str) -> None:
         """Take a MAC address as the unique id of the flow; abort on a wrong device.
@@ -397,14 +447,28 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         entry. A flow that adds a device stops at one that has an entry, whose
         host is brought up to date, and a discovery also stops when another
         flow is setting the device up.
+
+        The search of a hub entry only gives a host to an entry in setup retry
+        under an IP address: any host may answer it in the name of a device,
+        while an entry that is set up has a device that answers, and one under
+        a host name follows its device by itself. The entry is looked at here,
+        once the attempt to set it up that is under way ended, since the flow
+        may have waited for Home Assistant to start, or for the host to be
+        identified, while the entry was set up.
         """
-        await self.async_set_unique_id(
-            mac_identifier(mac), raise_on_progress=self.source == SOURCE_DHCP
+        entry = await self.async_set_unique_id(
+            mac_identifier(mac), raise_on_progress=self.source in _DISCOVERY_SOURCES
         )
         if self.source in _UPDATE_SOURCES:
             self._abort_if_unique_id_mismatch()
-        else:
-            self._abort_if_unique_id_configured(updates={CONF_HOST: self._host})
+            return
+        if entry is not None and self.source == SOURCE_INTEGRATION_DISCOVERY:
+            async with entry.setup_lock:
+                if entry.state is not ConfigEntryState.SETUP_RETRY or not is_ip_address(
+                    entry.data[CONF_HOST]
+                ):
+                    raise AbortFlow("already_configured")
+        self._abort_if_unique_id_configured(updates={CONF_HOST: self._host})
 
     async def _async_identify(self) -> str | None:
         """Identify the device at the address; return an error key on failure.
@@ -422,14 +486,15 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
                 port=self._port,
             )
             # A family the identification revealed is turned down before any
-            # account is asked for when the client does not drive it.
+            # account is asked for when the client does not drive it. A MAC
+            # address that tells no device apart counts as none.
             if probe.device_type is not None:
                 device_kind(probe.device_type, probe.connection.dialect)
             self._connection, self._mac, self._model = (
                 renewed_connection(self._connection, probe.connection)
                 if self.source == SOURCE_RECONFIGURE
                 else probe.connection,
-                probe.mac,
+                accepted_mac(probe.mac or "", taken=()) or None,
                 probe.model,
             )
         except TapoKasaError as err:
@@ -456,26 +521,76 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         ):
             raise AbortFlow("already_configured")
 
-    @callback
-    def _async_listing_hub(self, device: TapoKasaHeldProducts) -> str | None:
-        """Return the title of a loaded entry whose hub lists a device, None if none.
+    async def _async_recognise(self, info: TapoKasaDeviceInfo) -> bool:
+        """Recognise a device by the identity it reports at login.
 
-        The device is given by what is known of it, its MAC address or its
-        identifier, and a hub lists it when the entry about to be created
-        would hold it: by the MAC address or the identifier of one of the
-        devices the hub lists, cameras listed apart included.
+        The device of an entry is told by the identifier the entry keeps, as it
+        is when the entry is set up, whatever MAC address it reports here: the
+        flow that updates the entry goes on, and one that adds a device stops
+        at the entry, whose host is brought up to date.
+
+        For any other device, the address told before, by the network or by the
+        device without any credential, may be the one of another device: the
+        address read at login outweighs it, since the entry of one device would
+        otherwise drive another one. A device the search of a hub entry found
+        under another address is dropped, as one that identifies under another
+        address is. The flow of any other device goes on under the address
+        reported, unless another entry has it, and looks for the hub that
+        lists the device again.
+
+        A device that reports no address, or one that tells no device apart,
+        keeps the one told before. Without any, it cannot be told apart and the
+        result is False.
         """
-        return next(
-            (
-                entry.title
-                for entry in self.hass.config_entries.async_loaded_entries(DOMAIN)
-                if any(
-                    device.holds(child.info)
-                    for child in entry.runtime_data.device.children
+        if info.device_id == self._data.get(CONF_DEVICE_ID):
+            return True
+        if (
+            self.source not in _UPDATE_SOURCES
+            and (
+                unique_id := next(
+                    (
+                        entry.unique_id
+                        for entry in self._async_current_entries(include_ignore=False)
+                        if entry.data[CONF_DEVICE_ID] == info.device_id
+                    ),
+                    None,
                 )
-            ),
-            None,
+            )
+            is not None
+        ):
+            await self._async_bind(unique_id)
+        if not (mac := accepted_mac(info.mac, taken=())):
+            return self.source in _DISCOVERY_SOURCES or self._mac is not None
+        if mac != self.unique_id:
+            if self.source == SOURCE_INTEGRATION_DISCOVERY:
+                raise _other_device()
+            self._hub = None
+            await self._async_bind(mac)
+        return True
+
+    @callback
+    def _async_describe(self, device_id: str = "") -> None:
+        """Name the discovered device, and a hub that lists it, as they are now.
+
+        A hub lists the device, in its child list or apart from it, with its MAC
+        address, the unique id of the flow, or under the identifier it reports,
+        known once it is logged in to. The device takes the name it has in Home
+        Assistant, which a hub may have given it, else the one its discovery
+        gave.
+        """
+        hub = async_listing_hub(self.hass, device_id=device_id, mac=self.unique_id)
+        self._hub, link = (
+            (None, None)
+            if hub is None
+            else (hub_name(self.hass, hub), link_identifier(entry_key(hub), device_id))
         )
+        devices = dr.async_get(self.hass).async_get_devices(
+            identifiers={(DOMAIN, key) for key in (self.unique_id, link) if key}
+        )
+        self.context["title_placeholders"] = {
+            "name": shown_name(next(iter(devices), None), self._name),
+            "host": self._host,
+        }
 
     def _error(self, err: TapoKasaError, *, login: bool) -> str:
         """Return the error key of a failed identification or login.
@@ -510,9 +625,10 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         the one it was identified with is tried once more with that scheme,
         which carries no further attempt on the account, at the login
         generation known of the device; a scheme weaker than that one is not
-        tried. The unique id is taken from the identity read at login when the
-        identification could not reveal the MAC address. The kind of the device
-        and the identifier it reported are stored with the account.
+        tried. The parameters are stored with the account at the login
+        generation the device proved, and so are its kind and the identifier it
+        reported, once the identity it reported told that it is the device of
+        the flow.
         """
         self._error_placeholders = {}
         session = async_get_clientsession(self.hass, verify_ssl=False)
@@ -536,19 +652,16 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
             _LOGGER.debug("Login to the device failed: %s", err)
             return self._error(err, login=True)
         await device.async_close()
-        if self._mac is None:
-            # A device without a usable MAC address cannot be told apart.
-            if not device.info.mac:
-                return "unsupported_device"
-            await self._async_bind(device.info.mac)
-        self._connection, self._info = connection, device.info
+        if not await self._async_recognise(device.info):
+            return "unsupported_device"
+        self._connection, self._info = device.connection, device.info
         self._data |= {
             CONF_HOST: self._host,
             CONF_USERNAME: username,
             CONF_PASSWORD: password,
             CONF_CONNECTION: {
                 key: value
-                for key, value in connection.as_dict().items()
+                for key, value in self._connection.as_dict().items()
                 if key != CONF_HOST
             },
             CONF_KIND: device.info.kind.value,
@@ -674,10 +787,8 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         if self.source in _UPDATE_SOURCES:
             return self._async_finish()
-        if self.source == SOURCE_DHCP and self._hub is None:
-            self._hub = self._async_listing_hub(
-                TapoKasaHeldProducts(device_ids=frozenset({self._info.device_id}))
-            )
+        if self.source in _DISCOVERY_SOURCES and self._hub is None:
+            self._async_describe(self._info.device_id)
             return await self.async_step_hub_confirm()
         return await self._async_step_add()
 
@@ -811,56 +922,118 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         """Ask for the optional camera account of a new device."""
         return await self._async_step_stream("stream", user_input)
 
-    @override
-    async def async_step_dhcp(
-        self, discovery_info: DhcpServiceInfo
+    async def _async_step_discovered(
+        self, host: str, mac: str, *, name: str | None = None, hostname: str = ""
     ) -> ConfigFlowResult:
-        """Handle a device announced on the network.
+        """Handle a device discovered on the network at a host, with a MAC address.
 
         A device that has an entry is recognised by the MAC address it
         announced, before anything is sent to it, and its entry follows it to
-        the address it announced. Any other device is identified and offered
-        for setup, under the MAC address the identification revealed or,
-        when it revealed none, the one announced. A device that cannot be
-        identified is dropped with the reason, the minutes left of suspended
-        logins included. A device that the hub of a set up entry lists under
-        the MAC address of the device is offered with the name of that entry.
+        the address it announced, which the search of a hub entry only gives to
+        an entry that fails to be set up. Any other device is identified and
+        offered for setup, under the MAC address the identification revealed.
+        When it revealed none, a device at the host and port of an entry is
+        taken for the one of that entry, and any other is offered under the
+        MAC address announced, which the one read at login replaces. A device
+        that cannot be identified is dropped with the reason, the minutes left
+        of suspended logins included. A device without a name in Home Assistant
+        is shown under the one the discovery gives, else its identified model,
+        else the start of its host name when it reads as a model, else its
+        manufacturer.
+
+        Nothing vouches for an answer to the search of a hub entry, which
+        any host of the network may send in the name of any device. A host
+        that answered under one MAC address and identifies under another is
+        dropped, since the entry of a device would otherwise be moved to a
+        host that only identifies as it.
         """
-        self._host = discovery_info.ip
-        await self._async_bind(discovery_info.macaddress)
+        self._host = host
+        await self._async_bind(mac)
         if (error := await self._async_identify()) is not None:
             return self.async_abort(
                 reason=error, description_placeholders=self._error_placeholders
             )
-        self._mac = self._mac or discovery_info.macaddress
+        if (
+            self.source == SOURCE_INTEGRATION_DISCOVERY
+            and mac_identifier(self._mac or mac) != self.unique_id
+        ):
+            raise _other_device()
         await self._async_claim()
         # The host name of a device starts with its model, which is all of it
         # that is shown: what follows a first underscore is the end of its MAC
-        # address.
-        self.context["title_placeholders"] = {
-            "name": self._model or discovery_info.hostname.partition("_")[0].upper(),
-            "host": self._host,
-        }
-        self._hub = self._async_listing_hub(
-            TapoKasaHeldProducts(macs=frozenset({mac_identifier(self._mac)}))
+        # address. Any host chooses its own name, and the forms render a name
+        # as Markdown, so that one which does not read as a model is not shown.
+        self._name = (
+            name
+            or self._model
+            or read_model(hostname.partition("_")[0].upper())
+            or MANUFACTURER
         )
         return await self.async_step_discovery_confirm()
+
+    @override
+    async def async_step_dhcp(
+        self, discovery_info: DhcpServiceInfo
+    ) -> ConfigFlowResult:
+        """Handle a device announced on the network by DHCP.
+
+        It is named after the start of its host name when its identification
+        gives no model.
+        """
+        return await self._async_step_discovered(
+            discovery_info.ip,
+            discovery_info.macaddress,
+            hostname=discovery_info.hostname,
+        )
+
+    @override
+    async def async_step_integration_discovery(
+        self, discovery_info: DiscoveryInfoType
+    ) -> ConfigFlowResult:
+        """Handle a device the search of a hub entry found on the network.
+
+        The search names a camera or doorbell the hub lists as the hub does,
+        and another camera, doorbell, chime or hub after the model it
+        announced. The steps are those of DHCP discovery.
+        """
+        return await self._async_step_discovered(
+            discovery_info[CONF_HOST],
+            discovery_info[CONF_MAC],
+            name=discovery_info.get(CONF_NAME),
+        )
 
     async def async_step_discovery_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask whether the discovered device is to be set up.
 
-        A device a hub lists is asked about with the name of the hub, which
-        no longer shows the device once the device has an entry of its own.
+        A device a hub lists is asked about with the name of the hub: set up
+        on its own, it stays one device, which the hub keeps adding what only
+        it lists to. The question is worded each time it is shown, since the hub
+        may have been set up, and the device named, after the discovery. A
+        device whose login may hand the password to any host is asked about
+        once more before the account is.
+
+        A device a hub lists that does not speak the camera dialect is dropped:
+        every camera and doorbell does, the only devices a hub lists that are on
+        the network themselves, and the login of the other dialect would hand
+        the e-mail address of the account to a host in the name of a camera of
+        the hub.
         """
         if user_input is not None:
-            return await self._async_step_credentials()
+            return await (
+                self.async_step_older_login()
+                if self._connection.exposes_password
+                else self._async_step_credentials()
+            )
+        self._async_describe()
         if self._hub is None:
             return self.async_show_form(
                 step_id="discovery_confirm",
                 description_placeholders=self.context["title_placeholders"],
             )
+        if self._connection.dialect is not TapoKasaDialect.CAMERA:
+            raise _other_device()
         return self._async_show_hub("discovery_confirm_hub", self._hub)
 
     async def async_step_discovery_confirm_hub(
@@ -868,6 +1041,23 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask whether a discovered device a hub lists is to be set up on its own."""
         return await self.async_step_discovery_confirm(user_input)
+
+    async def async_step_older_login(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask to check the host of a device whose login exposes the password.
+
+        Nothing but the user can tell that the host is the device: the login
+        hands a reusable form of the password over before the device has
+        proved that it knows it. An address typed by the user, or the one of
+        an entry, needs no such step.
+        """
+        if user_input is not None:
+            return await self._async_step_credentials()
+        return self.async_show_form(
+            step_id="older_login",
+            description_placeholders=self.context["title_placeholders"],
+        )
 
     async def async_step_hub_confirm(
         self, user_input: dict[str, Any] | None = None
@@ -888,8 +1078,8 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Start the reauthentication of an entry whose device refused its account."""
         self.context["title_placeholders"] = {
-            "name": self._load_entry().title,
-            "host": self._host,
+            "name": self._entry.title,
+            "host": entry_data[CONF_HOST],
         }
         return await self.async_step_reauth_confirm()
 
@@ -897,6 +1087,7 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the account again and reload the entry once it is accepted."""
+        self._load_entry()
         return await self._async_step_login("reauth_confirm", user_input)
 
     async def async_step_reconfigure(
@@ -906,7 +1097,7 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
 
         A device that takes no camera account only has its address to change.
         """
-        if _takes_camera_account(self._load_entry()):
+        if _takes_camera_account(self._entry):
             return self.async_show_menu(
                 step_id="reconfigure",
                 menu_options=["reconfigure_host", "reconfigure_stream"],
@@ -916,13 +1107,19 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure_host(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the new address of the device of the entry."""
+        """Ask for the new address of the device of the entry.
+
+        A form that comes back with an error keeps the address that was typed.
+        """
+        if not self._errors:
+            self._load_entry()
         return await self._async_step_address(user_input)
 
     async def async_step_reconfigure_stream(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the camera account of the entry, to change, add or remove it."""
+        self._load_entry()
         return await self._async_step_stream("reconfigure_stream", user_input)
 
 

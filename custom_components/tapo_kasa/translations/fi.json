@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "SD-kortin tila",
+        "name": "Tallennustilan tila",
         "state": {
           "normal": "Normaali",
           "no_card": "Ei korttia"
         }
       },
       "sd_card_total_space": {
-        "name": "SD-kortin kokonaistila"
+        "name": "Tallennustila yhteensä"
       },
       "sd_card_free_space": {
-        "name": "SD-kortin vapaa tila"
+        "name": "Vapaa tallennustila"
       },
       "sd_card_usage": {
-        "name": "SD-kortin käyttöaste"
+        "name": "Tallennustilan käyttöaste"
       },
       "oldest_recording": {
         "name": "Vanhin tallenne"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "Laite {device} edustaa omaa määritysmerkintäänsä, eikä sitä voi poistaa erikseen: poista sen sijaan määritysmerkintä"
     },
+    "remove_listed_root_device": {
+      "message": "Laite {device} on keskittimen {hub} luettelossa: irrota se keskittimestä Tapo-sovelluksessa ja poista sitten sen määritysmerkintä"
+    },
     "remove_paired_device": {
       "message": "Laite {device} on yhä pariliitetty keskittimeen {hub}: pura pariliitos sen Pura laitteen pariliitos -painikkeella tai Tapo-sovelluksessa, minkä jälkeen se poistuu Home Assistantista itsestään tai sen voi poistaa"
     },
     "remove_paired_camera": {
-      "message": "Laite {device} on yhä pariliitetty keskittimeen {hub}: pura sen pariliitos keskittimeen Tapo-sovelluksessa, minkä jälkeen se poistuu Home Assistantista itsestään tai sen voi poistaa"
+      "message": "Laite {device} on yhä pariliitetty keskittimeen {hub}: pura sen pariliitos keskittimeen Tapo-sovelluksessa, minkä jälkeen laite jää Home Assistantiin, jossa sen voi poistaa tai määrittää erikseen"
     },
     "remove_listed_camera": {
-      "message": "Keskitin {hub} luettelee yhä laitteen {device}: poista se keskittimestä Tapo-sovelluksessa, minkä jälkeen se poistuu Home Assistantista itsestään tai sen voi poistaa"
+      "message": "Laite {device} on yhä keskittimen {hub} luettelossa: poista se keskittimestä Tapo-sovelluksessa, minkä jälkeen laite jää Home Assistantiin, jossa sen voi poistaa tai määrittää erikseen"
+    },
+    "missing_unique_id": {
+      "message": "Tällä määritysmerkinnällä ei ole yksilöllistä tunnusta, jolla sen laite nimetään: poista merkintä ja lisää laite uudelleen"
+    },
+    "relayed_by_hub": {
+      "message": "Tämä laite on yhteydessä keskittimeen {hub} keskittimen omalla radioyhteydellä, joten laitetta ei tavoiteta verkosta: se näytetään keskittimen {hub} kautta, kunnes se liittyy taas verkkoon"
+    },
+    "unexpected_device": {
+      "message": "Tässä osoitteessa oleva laite ei ole tämän merkinnän laite: määritä merkintä uudelleen antamalla siihen kuuluvan laitteen uusi osoite"
+    },
+    "record_unreadable": {
+      "message": "Keskittimen kameroiden ja ovikellojen tallennettua luetteloa ei voitu lukea: tarkista levy ja määrityskansion käyttöoikeudet ja yritä sitten uudelleen"
     },
     "quick_response_unknown": {
       "message": "Pikavastausta ei enää ole ovikellossa"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "TP-Link-tilisi",
-        "description": "Home Assistant ohjaa osoitteessa {host} olevaa laitetta suoraan lähiverkossasi sillä **TP-Link-tilillä**, johon laite on rekisteröity: sillä, jolla kirjaudut Tapo-sovellukseen. Laite ei hyväksy tähän mitään muuta tiliä, minkä vuoksi tämä tili kysytään ensimmäisenä: sen avulla Home Assistant tunnistaa laitteen, selvittää, mitä se tarjoaa, ja hallitsee sitten sen asetuksia, säätimiä, kuvia ja tallenteita. Tarvitaan vain salasana. Se lähetetään ainoastaan laitteelle, ei koskaan TP-Linkin pilveen.\n\nKolmannen osapuolen yhteensopivuuden on oltava käytössä Tapo-sovelluksessa kohdassa Minä > Kolmannen osapuolen palvelut > Kolmannen osapuolen yhteensopivuus (sovelluksen vanhemmissa versioissa Minä > Tapo Lab).\n\nLivevideota tarjoavan kameran kohdalla kysytään sitten seuraavassa vaiheessa toinen, erillinen tili: sen **kameratili**.",
+        "description": "Home Assistant ohjaa osoitteessa {host} olevaa laitetta suoraan lähiverkossasi sillä **TP-Link-tilillä**, johon laite on rekisteröity: sillä, jolla kirjaudut Tapo-sovellukseen. Laite ei hyväksy tähän mitään muuta tiliä, minkä vuoksi tämä tili kysytään ensimmäisenä: sen avulla Home Assistant tunnistaa laitteen, selvittää, mitä se tarjoaa, ja hallitsee sitten sen asetuksia, säätimiä, kuvia ja tallenteita. Tarvitaan vain salasana. Se lähetetään ainoastaan laitteelle, ei koskaan TP-Linkin pilveen.\n\nKolmannen osapuolen yhteensopivuuden on oltava käytössä Tapo-sovelluksessa kohdassa Minä > Kolmannen osapuolen palvelut > Kolmannen osapuolen yhteensopivuus (sovelluksen vanhemmissa versioissa Minä > Tapo Lab).\n\nVerkkovirralla toimivan kameran tai ovikellon kohdalla kysytään sen jälkeen toinen, erillinen tili: sen **kameratili**.",
         "data": {
           "password": "Salasana"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "TP-Link-tilisi",
-        "description": "Osoitteessa {host} oleva laite kirjautuu sillä TP-Link-tilillä, johon se on rekisteröity. Tunnistetiedot lähetetään vain laitteelle, ei koskaan pilveen.",
+        "description": "Home Assistant kirjautuu osoitteessa {host} olevaan laitteeseen sillä **TP-Link-tilillä**, johon laite on rekisteröity: sillä, jolla kirjaudut Tapo-sovellukseen. Tunnistetiedot lähetetään vain laitteelle, ei koskaan pilveen.",
         "data": {
           "username": "Sähköposti",
           "password": "Salasana"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "TP-Link-laite löydetty",
-        "description": "Haluatko määrittää laitteen {name} ({host})? Annat sen jälkeen TP-Link-tilisi ja livevideota tarjoavan kameran kohdalla sen kameratilin."
+        "description": "Haluatko määrittää laitteen {name} ({host})? Annat sen jälkeen TP-Link-tilisi ja verkkovirralla toimivan kameran tai ovikellon kohdalla sen kameratilin."
       },
       "discovery_confirm_hub": {
         "title": "TP-Link-laite löydetty",
-        "description": "Haluatko määrittää laitteen {name} ({host}) erikseen? Se on tavoitettavissa myös kohteen {hub} kautta: kun se on lisätty tähän, siihen otetaan yhteys suoraan kaikkine ominaisuuksineen, eikä {hub} enää näytä sitä. Annat sen jälkeen TP-Link-tilisi ja livevideota tarjoavan kameran kohdalla sen kameratilin."
+        "description": "Laite {name} on keskittimen {hub} luettelossa ja vastaa myös verkossasi osoitteessa {host}. Määritä se erikseen saadaksesi käyttöön kaiken, mitä se tarjoaa, myös sen videostriimit ja tapahtumat, jos se toimii verkkovirralla: se pysyy yhtenä laitteena Home Assistantissa, liitettynä keskittimeen {hub}, joka täydentää sitä edelleen tiedoilla, joita vain {hub} tarjoaa. Ennen kuin jatkat, ota kolmannen osapuolen yhteensopivuus käyttöön Tapo-sovelluksessa kohdassa Minä > Kolmannen osapuolen palvelut > Kolmannen osapuolen yhteensopivuus (sovelluksen vanhemmissa versioissa Minä > Tapo Lab) ja, jos laite toimii verkkovirralla (akkukäyttöisellä kameralla tai ovikellolla ei ole kameratiliä), luo kameratili, jota sen striimit ja havainnot käyttävät, sen asetuksissa kohdassa Lisäasetukset > Kameratili. Annat sen jälkeen TP-Link-tilisi ja, jos laite toimii verkkovirralla, tämän kameratilin."
+      },
+      "older_login": {
+        "title": "Tarkista laite ensin",
+        "description": "{name} ({host}) hyväksyy kirjautumiset vanhempien laitteiden ja laiteohjelmistojen tapaan: se saa TP-Link-salasanasi uudelleenkäytettävässä muodossa ennen kuin se on osoittanut olevansa sinun laitteesi, ja jokin toinen verkkosi laite voisi vastata sen sijasta. Ennen kuin jatkat, tarkista Tapo-sovelluksesta, että {host} on laitteesi IP-osoite, ja päivitä siellä sen laiteohjelmisto, jos päivitys on tarjolla. Jos osoite ei ole laitteesi osoite, sulje tämä ikkuna."
       },
       "hub_confirm": {
         "title": "TP-Link-laite löydetty",
-        "description": "Haluatko määrittää laitteen {name} ({host}) erikseen? Se on tavoitettavissa myös kohteen {hub} kautta: kun se on lisätty tähän, siihen otetaan yhteys suoraan kaikkine ominaisuuksineen, eikä {hub} enää näytä sitä."
+        "description": "Laite {name} ({host}) on myös keskittimen {hub} luettelossa. Erikseen määritettynä se on suoraan tavoitettavissa kaikkine ominaisuuksineen ja pysyy yhtenä laitteena Home Assistantissa, liitettynä keskittimeen {hub}, joka täydentää sitä edelleen tiedoilla, joita vain {hub} tarjoaa. Haluatko jatkaa ja määrittää sen erikseen?"
       },
       "reauth_confirm": {
         "title": "Todenna uudelleen",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "TP-Link-tilisi sähköpostiosoite kirjoitettuna täsmälleen kuten Tapo-sovelluksessa.",
-          "password": "TP-Link-tilisi nykyinen salasana."
+          "password": "TP-Link-tilisi nykyinen salasana, ei kameratilin salasana."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Täytä sekä käyttäjätunnus että salasana tai jätä molemmat tyhjiksi",
       "invalid_auth": "Laite hylkäsi tunnistetiedot. Tarkista, että ne ovat TP-Link-tilisi tunnistetiedot eivätkä kameratilin, ja kameran, ovikellon tai keskittimen kohdalla myös, että kolmannen osapuolen yhteensopivuus on käytössä Tapo-sovelluksessa",
       "invalid_host": "Anna kelvollinen IP-osoite tai isäntänimi",
-      "invalid_stream_auth": "Laite hylkäsi kameratilin, tarkista sen käyttäjätunnus ja salasana",
+      "invalid_stream_auth": "Laite hylkäsi kameratilin, tarkista sen käyttäjätunnus ja salasana: ne on luotu kohdassa Lisäasetukset > Kameratili, eivätkä ne ole TP-Link-tilisi tunnukset",
       "login_scheme": "Laite on siirtynyt toiseen kirjautumistapaan esimerkiksi laiteohjelmiston päivityksen jälkeen ja hylkäsi kirjautumisen myös sillä. Varmista, että integraatio on ajan tasalla, ja anna sitten laitteen osoite uudelleen, jotta se tunnistetaan uudelleen",
       "third_party_compatibility": "Laite torjuu paikalliset sovellukset. Ota Tapo-sovelluksessa laitteen ollessa verkossa käyttöön Kolmannen osapuolen yhteensopivuus kohdassa Minä > Kolmannen osapuolen palvelut, tai poista se käytöstä ja ota uudelleen käyttöön, jos se on jo käytössä, ja yritä sitten uudelleen. Käynnistä laite uudelleen, jos se hylkää edelleen",
       "unsupported_device": "Laitetta tai sen kirjautumistapaa ei tueta"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} vaihtoi kirjautumistapaansa",
-      "description": "{name} muutti tapaa, jolla se hyväksyy kirjautumiset, esimerkiksi laiteohjelmiston päivityksen jälkeen, eikä Home Assistant voinut kirjautua uudella tavalla. Päivitä integraatio, määritä se uudelleen varmistaaksesi, että laitteen osoite on yhä oikea, ja tarkista tili Tapo-sovelluksessa. Tämä ongelma poistuu seuraavan onnistuneen kirjautumisen yhteydessä."
+      "description": "{name} muutti tapaa, jolla se hyväksyy kirjautumiset, esimerkiksi laiteohjelmiston päivityksen jälkeen, eikä Home Assistant voinut kirjautua uudella tavalla. Päivitä integraatio, määritä se uudelleen varmistaaksesi, että laitteen osoite on yhä oikea, ja tarkista TP-Link-tilisi Tapo-sovelluksessa. Tämä ongelma poistuu seuraavan onnistuneen kirjautumisen yhteydessä."
     },
     "third_party_compatibility": {
       "title": "{name} hylkää Home Assistantin kirjautumisen",
       "description": "{name} hylkää paikallisten sovellusten kirjautumiset. Avaa Tapo-sovelluksessa Kolmannen osapuolen palvelut -sivu ja ota Kolmannen osapuolen yhteensopivuus käyttöön; jos se on jo käytössä, poista se käytöstä ja ota uudelleen käyttöön. Tämä ongelma poistuu seuraavan onnistuneen kirjautumisen yhteydessä."
     },
     "sd_card": {
-      "title": "Laitteen {name} SD-kortti vaatii huomiota",
-      "description": "{name} ilmoittaa ongelmasta SD-kortissaan, joten sen tallenteita ei ehkä tallenneta. Tarkista kortti Tapo-sovelluksessa ja alusta tai vaihda se sitten. Tämä ongelma poistuu heti, kun kortti toimii taas oikein."
+      "title": "Laitteen {name} tallennustila vaatii huomiota",
+      "description": "{name} ilmoittaa ongelmasta SD-kortissaan tai sisäisessä tallennustilassaan, joten sen tallenteita ei ehkä tallenneta. Tarkista tallennustila Tapo-sovelluksessa. Jos kyseessä on SD-kortti, alusta tai vaihda se. Tämä ongelma poistuu heti, kun tallennustila toimii taas oikein."
     },
     "device_locked": {
       "title": "{name} keskeytti kirjautumiset",

@@ -49,7 +49,6 @@ from homeassistant.util import dt as dt_util
 from .conftest import (
     ATTEMPTS,
     ENTITY_LOGGER,
-    ENTRY_ID,
     GIVE_UP_REFUSALS,
     GIVEN_UP_RETRY,
     HUB_CAMERA_ID,
@@ -60,6 +59,7 @@ from .conftest import (
     advance,
     fixtures_to_set_up,
     give_up,
+    identifier_of,
     setup_integration,
     state_of,
 )
@@ -81,10 +81,10 @@ LINK_TYPE: Final = "sensor.living_room_camera_link_type"
 SSID: Final = "sensor.living_room_camera_ssid"
 IP_ADDRESS: Final = "sensor.living_room_camera_ip_address"
 DEVICE_TIME: Final = "sensor.living_room_camera_device_time"
-CARD_STATUS: Final = "sensor.living_room_camera_sd_card_status"
-CARD_TOTAL: Final = "sensor.living_room_camera_sd_card_total_space"
-CARD_FREE: Final = "sensor.living_room_camera_sd_card_free_space"
-CARD_USAGE: Final = "sensor.living_room_camera_sd_card_usage"
+CARD_STATUS: Final = "sensor.living_room_camera_storage_status"
+CARD_TOTAL: Final = "sensor.living_room_camera_storage_total_space"
+CARD_FREE: Final = "sensor.living_room_camera_storage_free_space"
+CARD_USAGE: Final = "sensor.living_room_camera_storage_usage"
 OLDEST_RECORDING: Final = "sensor.living_room_camera_oldest_recording"
 LAST_REBOOT: Final = "sensor.living_room_camera_last_automatic_reboot"
 LAST_ALERT: Final = "sensor.living_room_camera_last_alert"
@@ -93,7 +93,7 @@ LAST_ALERT: Final = "sensor.living_room_camera_last_alert"
 CHILD_BATTERY: Final = "sensor.garden_camera_battery"
 CHILD_SIGNAL_STRENGTH: Final = "sensor.garden_camera_signal_strength"
 CHILD_LAST_ALERT: Final = "sensor.garden_camera_last_alert"
-HUB_CARD_STATUS: Final = "sensor.hallway_hub_sd_card_status"
+HUB_CARD_STATUS: Final = "sensor.hallway_hub_storage_status"
 
 # Hub of the SMART vocabulary with one device of each kind it pairs, and its
 # sensors.
@@ -484,7 +484,9 @@ async def test_card_sizes(
     assert tuple(
         None if (state := state_of(hass, entity_id)) == STATE_UNKNOWN else float(state)
         for entity_id in (CARD_TOTAL, CARD_FREE, CARD_USAGE)
-    ) == pytest.approx(values, rel=1e-4)
+    ) == tuple(
+        None if value is None else pytest.approx(value, rel=1e-4) for value in values
+    )
 
 
 async def test_card_without_sizes(
@@ -544,8 +546,8 @@ async def test_reboot_schedule_refused(
 ) -> None:
     """Test a camera without reboot schedule, and with neither card nor alert."""
     assert hass.states.get("sensor.workshop_camera_last_automatic_reboot") is None
-    assert state_of(hass, "sensor.workshop_camera_sd_card_status") == "no_card"
-    assert state_of(hass, "sensor.workshop_camera_sd_card_usage") == STATE_UNKNOWN
+    assert state_of(hass, "sensor.workshop_camera_storage_status") == "no_card"
+    assert state_of(hass, "sensor.workshop_camera_storage_usage") == STATE_UNKNOWN
     assert state_of(hass, "sensor.workshop_camera_last_alert") == STATE_UNKNOWN
 
 
@@ -607,12 +609,12 @@ async def test_hub_and_child(
     assert state_of(hass, CHILD_LAST_ALERT) == "2025-12-20T14:00:01+00:00"
     assert state_of(hass, HUB_CARD_STATUS) == "no_card"
     assert hass.states.get("sensor.hallway_hub_signal_strength") is None
-    assert hass.states.get("sensor.hallway_hub_sd_card_total_space") is None
+    assert hass.states.get("sensor.hallway_hub_storage_total_space") is None
     assert hass.states.get("sensor.hallway_hub_clock_offset") is None
     assert hass.states.get("sensor.garden_camera_link_type") is None
     assert hass.states.get("sensor.garden_camera_last_automatic_reboot") is None
     assert entity_registry.async_get(CHILD_BATTERY).unique_id == (
-        f"{ENTRY_ID}_{HUB_CAMERA_ID}_battery"
+        f"{identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)[0]}_battery"
     )
 
 
@@ -1047,7 +1049,7 @@ async def test_temperature_units(
     await advance(hass, freezer)
     assert float(state_of(hass, BEDROOM_TEMPERATURE)) == 0
     assert (entry := entity_registry.async_get(BEDROOM_TEMPERATURE)) is not None
-    assert entry.unique_id == f"{ENTRY_ID}_{BEDROOM_ID}_temperature"
+    assert entry.unique_id == f"{init_integration.unique_id}_{BEDROOM_ID}_temperature"
 
 
 @pytest.mark.parametrize(

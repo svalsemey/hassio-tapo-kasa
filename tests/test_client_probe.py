@@ -8,10 +8,18 @@ identification requests as the devices of their scheme do, and against
 canned replies elsewhere. Known answers computed apart from the client pin
 the framing and the obfuscation of the datagrams, and properties check the
 readers of the answers on any input.
+
+The search of the network runs against the neighbours of DiscoveryWire,
+which answer the broadcasts and the sweep from their own addresses, on the
+ports they keep open. Its waits are recorded with the datagrams sent before
+each of them and give the control back at once, so that the spacing and the
+window are checked on the delays asked, never on the time of the loop.
 """
 
-from collections.abc import Generator
+import asyncio
+from collections.abc import Generator, Iterable
 from dataclasses import replace
+from ipaddress import IPv4Address, IPv4Network
 from json import dumps, loads
 import logging
 import re
@@ -39,7 +47,14 @@ from custom_components.tapo_kasa.client.models import (
     TapoKasaDialect,
     TapoKasaEncryption,
 )
-from custom_components.tapo_kasa.client.probe import TapoKasaProbe, async_probe
+from custom_components.tapo_kasa.client.probe import (
+    OFFERED_FAMILIES,
+    TapoKasaAnnouncement,
+    TapoKasaProbe,
+    TapoKasaSearchResult,
+    async_probe,
+    renewed_connection,
+)
 from custom_components.tapo_kasa.client.protocol import TapoKasaProtocol
 from custom_components.tapo_kasa.client.transport import create_transport
 from hypothesis import example, given, strategies as st
@@ -75,6 +90,7 @@ from .wire_discovery import (
     PROBE_FLAGS,
     SECRET,
     STORAGE_HUB,
+    DiscoveryNeighbour,
     DiscoveryWire,
     answer,
     clarify,
@@ -2290,3 +2306,848 @@ async def test_known_device_offering_what_the_client_cannot_take(
     with pytest.raises(TapoKasaUnsupportedError) as raised:
         await probe.async_probe_spake(session, KLAP_LOGIN)
     assert raised.value.scheme == TapoKasaEncryption.TPAP
+
+
+@pytest.mark.parametrize(
+    ("known", "found", "login_version"),
+    [
+        pytest.param(
+            (TapoKasaEncryption.PASSTHROUGH, 3),
+            (TapoKasaEncryption.PASSTHROUGH, 2),
+            3,
+            id="lower_generation_announced",
+        ),
+        pytest.param(
+            (TapoKasaEncryption.PASSTHROUGH, 3),
+            (TapoKasaEncryption.PASSTHROUGH, None),
+            3,
+            id="no_generation_announced",
+        ),
+        pytest.param(
+            (TapoKasaEncryption.PASSTHROUGH, 2),
+            (TapoKasaEncryption.PASSTHROUGH, 3),
+            3,
+            id="higher_generation_announced",
+        ),
+        pytest.param(
+            (TapoKasaEncryption.PASSTHROUGH, None),
+            (TapoKasaEncryption.TPAP, None),
+            None,
+            id="no_generation_known",
+        ),
+        pytest.param(
+            (TapoKasaEncryption.KLAP, 2),
+            (TapoKasaEncryption.KLAP, 1),
+            2,
+            id="klap",
+        ),
+        pytest.param(
+            (TapoKasaEncryption.AES, 2),
+            (TapoKasaEncryption.KLAP, None),
+            2,
+            id="key_exchange_to_klap",
+        ),
+        pytest.param(
+            (TapoKasaEncryption.KLAP, 2),
+            (TapoKasaEncryption.TPAP, None, TapoKasaDialect.SMART),
+            2,
+            id="klap_to_spake2p",
+        ),
+    ],
+)
+def test_renewed_connection(
+    known: tuple[TapoKasaEncryption, int | None],
+    found: tuple[TapoKasaEncryption, int | None]
+    | tuple[TapoKasaEncryption, int | None, TapoKasaDialect],
+    login_version: int | None,
+) -> None:
+    """Test that a login learned without credentials is taken at the known generation.
+
+    A stronger login scheme of the same dialect is taken, and a login
+    generation is never lowered.
+    """
+
+    def connection(
+        encryption: TapoKasaEncryption,
+        version: int | None,
+        dialect: TapoKasaDialect | None = None,
+    ) -> TapoKasaConnection:
+        """Return connection parameters of a scheme at a login generation."""
+        return replace(connection_of(encryption, dialect), login_version=version)
+
+    assert renewed_connection(connection(*known), probed := connection(*found)) == (
+        replace(probed, login_version=login_version)
+    )
+
+
+@pytest.mark.parametrize(
+    ("known", "found"),
+    [
+        pytest.param(
+            connection_of(TapoKasaEncryption.KLAP),
+            connection_of(TapoKasaEncryption.AES),
+            id="klap_to_key_exchange",
+        ),
+        pytest.param(
+            connection_of(TapoKasaEncryption.TPAP, TapoKasaDialect.SMART),
+            connection_of(TapoKasaEncryption.AES),
+            id="spake2p_to_key_exchange",
+        ),
+        pytest.param(
+            connection_of(TapoKasaEncryption.TPAP, TapoKasaDialect.SMART),
+            connection_of(TapoKasaEncryption.KLAP),
+            id="spake2p_to_klap",
+        ),
+        pytest.param(
+            connection_of(TapoKasaEncryption.TPAP),
+            replace(connection_of(TapoKasaEncryption.PASSTHROUGH), login_version=3),
+            id="camera_spake2p_to_digest_login",
+        ),
+        pytest.param(
+            connection_of(TapoKasaEncryption.PASSTHROUGH),
+            connection_of(TapoKasaEncryption.TPAP, TapoKasaDialect.SMART),
+            id="camera_to_smart",
+        ),
+        pytest.param(
+            connection_of(TapoKasaEncryption.KLAP),
+            connection_of(TapoKasaEncryption.TPAP),
+            id="smart_to_camera",
+        ),
+    ],
+)
+def test_renewed_connection_refuses_weaker_login(
+    known: TapoKasaConnection, found: TapoKasaConnection
+) -> None:
+    """Test that a weaker login learned without credentials is refused.
+
+    A weaker login scheme of the same dialect, or any scheme of another
+    dialect, is reported as a device the client does not support, without
+    a scheme to try instead.
+    """
+    with pytest.raises(TapoKasaUnsupportedError) as raised:
+        renewed_connection(known, found)
+
+    assert raised.value.scheme is None
+
+
+# The search of the network for the devices that answer the datagram.
+
+# Addresses of the search tests: the limited broadcast, a host of the local
+# network of the fake, a network elsewhere with a host on it and its
+# directed broadcast address, and a host on the local network that answers
+# for another device.
+LIMITED: Final = IPv4Address("255.255.255.255")
+LOCAL_HOST: Final = "10.10.10.21"
+REMOTE_NETWORK: Final = IPv4Network("192.0.2.0/24")
+REMOTE_HOST: Final = "192.0.2.77"
+REMOTE_BROADCAST: Final = IPv4Address("192.0.2.255")
+IMPOSTOR_HOST: Final = "10.10.10.66"
+
+# Host of the addresses carriers share between their customers, which are not
+# private ones and which no host of the internet has.
+SHARED_NETWORK: Final = IPv4Network("100.64.0.0/10")
+SHARED_HOST: Final = "100.64.0.21"
+
+# MAC addresses the neighbours of the search tests announce, as the devices
+# write them, and as the client reports them.
+CAMERA_MAC: Final = "00-00-5E-00-53-21"
+CHIME_MAC: Final = "00-00-5E-00-53-22"
+HUB_MAC: Final = "00-00-5E-00-53-23"
+CAMERA_REPORTED: Final = "00:00:5e:00:53:21"
+CHIME_REPORTED: Final = "00:00:5e:00:53:22"
+HUB_REPORTED: Final = "00:00:5e:00:53:23"
+
+# Descriptions the neighbours announce: the camera claims the address of the
+# fake device in its ip member, which the search never reads.
+SEARCHED_CAMERA: Final = CAMERA | {"mac": CAMERA_MAC, "device_model": "C260(EU)"}
+SEARCHED_CHIME: Final = CHIME | {"mac": CHIME_MAC}
+SEARCHED_HUB: Final = STORAGE_HUB | {"mac": HUB_MAC}
+
+# What a model reads like wherever it is shown, and values a host may announce
+# that are none.
+MODEL_TEXT: Final = re.compile(r"[0-9A-Za-z][0-9A-Za-z +/-]{0,63}")
+NO_MODELS: Final = (
+    pytest.param("C" * 65, id="too_long"),
+    pytest.param(260, id="not_text"),
+    pytest.param("", id="empty"),
+    pytest.param("(EU)", id="region_alone"),
+    pytest.param("C260\nWARNING", id="two_lines"),
+    pytest.param("<img src=https://192.0.2.71/x>", id="markup"),
+    pytest.param("C260 https://192.0.2.71/login", id="link"),
+    pytest.param("C260\ud83d", id="half_a_character"),
+    pytest.param("C\u0662\u0666\u0660", id="other_digits"),
+)
+
+# Seconds between two datagrams of a search, and seconds its answers are
+# awaited after the last one.
+SPACING: Final = 0.05
+WINDOW: Final = 2.0
+
+# Every host of a /24 network but the address of the device on it, as a sweep
+# sends to them.
+SWEPT_HOSTS: Final = tuple(
+    str(host) for host in IPv4Network("192.0.2.0/24").hosts() if str(host) != HOST
+)
+
+
+# IPv4 addresses of any kind, private ones often.
+IPV4_ADDRESSES: Final = (
+    st.ip_addresses(v=4)
+    | st.ip_addresses(network="10.0.0.0/8")
+    | st.ip_addresses(network="192.168.0.0/16")
+)
+
+
+@st.composite
+def addresses_and_networks(
+    draw: st.DrawFn,
+) -> tuple[IPv4Address, list[IPv4Network]]:
+    """Draw an IPv4 address and networks of any size, around it or elsewhere."""
+    address = draw(IPV4_ADDRESSES)
+    return address, draw(
+        st.lists(
+            st.builds(
+                lambda base, prefix: IPv4Network(f"{base}/{prefix}", strict=False),
+                st.just(address) | IPV4_ADDRESSES,
+                st.integers(8, 32),
+            ),
+            max_size=3,
+        )
+    )
+
+
+def searched(
+    *neighbours: DiscoveryNeighbour,
+) -> tuple[DiscoveryWire, list[tuple[int, float]]]:
+    """Return a wire with neighbours, and the list its pauses are recorded in.
+
+    Each pause is recorded with the number of datagrams the search sent
+    before it, and gives the control back once.
+    """
+    wire = DiscoveryWire()
+    wire.neighbours = list(neighbours)
+    return wire, []
+
+
+async def search(
+    wire: DiscoveryWire,
+    pauses: list[tuple[int, float]],
+    broadcasts: Iterable[IPv4Address] = (LIMITED,),
+    **options: Any,
+) -> TapoKasaSearchResult:
+    """Search through a wire fake, recording each pause with the datagrams before it."""
+
+    async def pause(delay: float) -> None:
+        """Record a pause of the search and give the control back once."""
+        pauses.append((len(wire.searches), delay))
+        await wire.pause(delay)
+
+    with wire, patch.object(probe, "_async_pause", pause):
+        try:
+            return await probe.async_announcements(set(broadcasts), **options)
+        finally:
+            assert all(endpoint.closed for endpoint in wire.search_endpoints)
+            assert not wire.endpoints
+            assert not wire.probes
+
+
+def test_offered_families() -> None:
+    """Offer the cameras, doorbells, chimes and hubs a search finds, nothing else."""
+    assert frozenset(OFFERED_FAMILIES) == {
+        "SMART.IPCAMERA",
+        "SMART.TAPODOORBELL",
+        "SMART.TAPOCHIME",
+        "SMART.TAPOHUB",
+        "SMART.KASAHUB",
+    }
+
+
+def test_announcement_of_a_device() -> None:
+    """Read the source, the address, the short model and the family of an answer.
+
+    The address the description holds is never read: the source of the
+    answer is where the device is.
+    """
+    assert probe.read_announcement(
+        answer({"error_code": 0, "result": SEARCHED_CAMERA}), REMOTE_HOST
+    ) == TapoKasaAnnouncement(
+        host=REMOTE_HOST,
+        mac=CAMERA_REPORTED,
+        model="C260",
+        device_type="SMART.IPCAMERA",
+    )
+    assert probe.read_announcement(
+        answer({"result": {"mac": CHIME_MAC.replace("-", "")}}), LOCAL_HOST
+    ) == TapoKasaAnnouncement(
+        host=LOCAL_HOST, mac=CHIME_REPORTED, model=None, device_type=None
+    )
+
+
+@pytest.mark.parametrize(
+    ("datagram", "host"),
+    [
+        pytest.param(frame(b""), LOCAL_HOST, id="header_alone"),
+        pytest.param(answer({"result": SEARCHED_CAMERA})[:16], LOCAL_HOST, id="cut"),
+        pytest.param(
+            answer({"result": SEARCHED_CAMERA | {"pad": "x" * 4096}}),
+            LOCAL_HOST,
+            id="oversized",
+        ),
+        pytest.param(frame(b"not a document"), LOCAL_HOST, id="not_json"),
+        pytest.param(frame(b"\xff\xfe"), LOCAL_HOST, id="not_text"),
+        pytest.param(frame(b"[1]"), LOCAL_HOST, id="not_an_object"),
+        pytest.param(answer({"error_code": 0}), LOCAL_HOST, id="without_result"),
+        pytest.param(answer({"result": "none"}), LOCAL_HOST, id="result_not_object"),
+        pytest.param(
+            answer({"result": SEARCHED_CAMERA | {"mac": "zz-zz-zz-zz-zz-zz"}}),
+            LOCAL_HOST,
+            id="mac_refused",
+        ),
+        pytest.param(
+            answer({"result": SEARCHED_CAMERA | {"mac": None}}),
+            LOCAL_HOST,
+            id="mac_missing",
+        ),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), "2001:db8::1", id="ipv6"),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), "127.0.0.1", id="loopback"),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), "0.0.0.0", id="unspecified"),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), "224.0.0.1", id="multicast"),
+        pytest.param(
+            answer({"result": SEARCHED_CAMERA}), "169.254.1.2", id="link_local"
+        ),
+        pytest.param(
+            answer({"result": SEARCHED_CAMERA}), "255.255.255.255", id="broadcast"
+        ),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), SHARED_HOST, id="shared"),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), "camera.local", id="name"),
+        pytest.param(answer({"result": SEARCHED_CAMERA}), "", id="no_host"),
+    ],
+)
+def test_announcement_refused(datagram: bytes, host: str) -> None:
+    """Keep no answer that does not fit one of a device on the IPv4 network."""
+    assert probe.read_announcement(datagram, host) is None
+
+
+@pytest.mark.parametrize("model", NO_MODELS)
+def test_announcement_without_a_model(model: object) -> None:
+    """Keep an answer whose model reads like none, without its model."""
+    found = probe.read_announcement(
+        answer({"result": SEARCHED_CAMERA | {"device_model": model}}), LOCAL_HOST
+    )
+
+    assert found is not None
+    assert (found.mac, found.model) == (CAMERA_REPORTED, None)
+
+
+@pytest.mark.parametrize("model", NO_MODELS)
+def test_identification_without_a_model(model: object) -> None:
+    """Identify a device whose model reads like none without its model."""
+    found = identification(CAMERA | {"device_model": model}, None)
+
+    assert isinstance(found, TapoKasaProbe)
+    assert found.model is None
+
+
+@pytest.mark.parametrize(
+    ("model", "read"),
+    [
+        pytest.param("C260(EU)", "C260", id="region"),
+        pytest.param("L930-5", "L930-5", id="dash"),
+        pytest.param(" RV30 Max Plus (US) ", "RV30 Max Plus", id="words"),
+        pytest.param("S500D+/2", "S500D+/2", id="signs"),
+    ],
+)
+def test_models_read(model: str, read: str) -> None:
+    """Read a model without its region, whatever signs join its letters and digits."""
+    found = identification(CAMERA | {"device_model": model}, None)
+
+    assert isinstance(found, TapoKasaProbe)
+    assert found.model == read
+
+
+def test_announcement_from_a_network_of_home_assistant() -> None:
+    """Keep an answer from an address that is not private on a network given alone."""
+    datagram = answer({"result": SEARCHED_CAMERA})
+    network = IPv4Network(f"{SHARED_HOST}/24", strict=False)
+
+    assert probe.read_announcement(datagram, SHARED_HOST, [REMOTE_NETWORK]) is None
+    found = probe.read_announcement(datagram, SHARED_HOST, [REMOTE_NETWORK, network])
+    assert found is not None
+    assert found.host == SHARED_HOST
+
+
+def test_announcement_bounds() -> None:
+    """Keep an answer of the largest size and a model of the longest length."""
+    document = {"result": SEARCHED_CAMERA | {"device_model": "C" * 64}}
+    padding = probe._ANNOUNCEMENT_LIMIT - len(answer(document | {"pad": ""}))
+    largest = answer(document | {"pad": "x" * padding})
+
+    assert len(largest) == probe._ANNOUNCEMENT_LIMIT
+    assert (found := probe.read_announcement(largest, LOCAL_HOST)) is not None
+    assert found.model == "C" * 64
+    assert probe.read_announcement(largest + b" ", LOCAL_HOST) is None
+
+
+@given(
+    st.binary(max_size=5000)
+    | COMPARABLE_VALUES.map(lambda value: answer({"result": value}))
+    | DESCRIPTIONS.map(lambda value: answer({"result": value})),
+    st.text(max_size=48)
+    | st.ip_addresses().map(str)
+    | IPV4_ADDRESSES.map(str)
+    | st.ip_addresses(network=SHARED_NETWORK).map(str),
+    st.lists(st.just(SHARED_NETWORK), max_size=1),
+)
+@example(answer({"result": SEARCHED_CAMERA}), LOCAL_HOST, [])
+@example(answer({"result": SEARCHED_CAMERA}), SHARED_HOST, [])
+@example(answer({"result": SEARCHED_CAMERA}), SHARED_HOST, [SHARED_NETWORK])
+def test_announcement_reading_is_total(
+    datagram: bytes, host: str, networks: list[IPv4Network]
+) -> None:
+    """Read an announcement or nothing from any datagram and any host, never raising.
+
+    The host is one Home Assistant may reach on its local networks, and the
+    model is text that reads the same wherever it is shown.
+    """
+    if (found := probe.read_announcement(datagram, host, networks)) is None:
+        return
+    assert len(datagram) <= probe._ANNOUNCEMENT_LIMIT
+    assert found.host == str(source := IPv4Address(host))
+    assert source.is_private or any(source in network for network in networks)
+    assert probe._mac(found.mac) == found.mac
+    assert found.model is None or MODEL_TEXT.fullmatch(found.model)
+    assert found.device_type is None or isinstance(found.device_type, str)
+
+
+@given(addresses_and_networks())
+@example((IPv4Address("192.0.2.30"), []))
+@example((IPv4Address("10.10.10.10"), [IPv4Network("10.10.10.0/24")]))
+@example((IPv4Address("10.10.20.10"), [IPv4Network("10.10.10.0/24")]))
+@example((IPv4Address("8.8.8.8"), []))
+@example((IPv4Address("10.0.1.255"), []))
+@example((IPv4Address("127.0.0.1"), []))
+@example((IPv4Address("169.254.0.5"), []))
+def test_sweep_of_the_network_of_a_device(
+    drawn: tuple[IPv4Address, list[IPv4Network]],
+) -> None:
+    """Sweep the /24 of a private address outside every network, else nothing."""
+    address, networks = drawn
+    hosts = probe.sweep_hosts(str(address), networks)
+
+    if (
+        not address.is_private
+        or address.is_loopback
+        or address.is_link_local
+        or any(address in network for network in networks)
+    ):
+        assert hosts == ()
+        return
+    network = IPv4Network(f"{address}/24", strict=False)
+    # An address at either end of its /24, a host of a wider network, leaves
+    # every host of the /24 to sweep.
+    assert len(hosts) == 253 + (
+        address in (network.network_address, network.broadcast_address)
+    )
+    assert [IPv4Address(host) for host in hosts] == sorted(
+        IPv4Address(host) for host in hosts
+    )
+    assert all(IPv4Address(host) in network for host in hosts)
+    assert str(address) not in hosts
+    assert str(network.network_address) not in hosts
+    assert str(network.broadcast_address) not in hosts
+
+
+@pytest.mark.parametrize(
+    "host", ["hub.local", "", "192.0.2.300", "192.0.2", " 192.0.2.30", "2001:db8::30"]
+)
+def test_no_sweep_of_a_host_name(host: str) -> None:
+    """Sweep nothing for a hub known by a host name or an address that is no IPv4 one."""
+    assert probe.sweep_hosts(host, ()) == ()
+
+
+@given(
+    turn=st.integers(0, 1000),
+    sweep_turn=st.integers(0, 1000),
+    broadcasts=st.sets(st.ip_addresses(v=4), max_size=4),
+    hosts=st.lists(st.ip_addresses(v=4).map(str), max_size=16, unique=True),
+)
+@example(turn=0, sweep_turn=0, broadcasts={LIMITED}, hosts=SWEPT_HOSTS)
+@example(turn=1, sweep_turn=0, broadcasts={LIMITED, REMOTE_BROADCAST}, hosts=())
+@example(turn=0, sweep_turn=1, broadcasts=set(), hosts=[REMOTE_HOST])
+def test_search_sends_one_datagram_per_address(
+    turn: int, sweep_turn: int, broadcasts: set[IPv4Address], hosts: list[str]
+) -> None:
+    """Send one datagram to each broadcast address, then to each host, spaced out.
+
+    The broadcasts go in ascending order on the port of the turn, the hosts
+    in their order on the port of the sweep turn, each sending a spacing
+    after the previous one, and the answers are awaited after the last.
+    """
+    wire, pauses = searched()
+    with patch.object(probe, "randbits", return_value=0x0A0B0C0D) as randbits:
+        assert asyncio.run(
+            search(
+                wire,
+                pauses,
+                broadcasts,
+                turn=turn,
+                hosts=hosts,
+                sweep_turn=sweep_turn,
+            )
+        ) == TapoKasaSearchResult(announcements={}, swept=bool(hosts))
+
+    sent = len(broadcasts) + len(hosts)
+    randbits.assert_called_once_with(32)
+    assert [(each.host, each.port) for each in wire.searches] == [
+        *(
+            (str(address), 20004 if turn % 2 else 20002)
+            for address in sorted(broadcasts)
+        ),
+        *((host, 20004 if sweep_turn % 2 else 20002) for host in hosts),
+    ]
+    assert len({each.datagram for each in wire.searches}) == min(sent, 1)
+    assert all(each.datagram[8:12].hex() == "0a0b0c0d" for each in wire.searches)
+    assert pauses == [(count, SPACING) for count in range(1, sent)] + [(sent, WINDOW)]
+    assert len(wire.search_endpoints) == 1
+
+
+async def test_search_answered_by_several_devices() -> None:
+    """Gather the answers of the devices the broadcasts and the sweep reach.
+
+    Each device answers from its own address on the port it was reached on,
+    whatever address its description holds; a device on a network no
+    broadcast reaches answers the sweep alone.
+    """
+    wire, pauses = searched(
+        DiscoveryNeighbour(host=LOCAL_HOST, description=SEARCHED_CAMERA),
+        DiscoveryNeighbour(host="10.10.10.22", description=SEARCHED_CHIME),
+        DiscoveryNeighbour(
+            host=REMOTE_HOST, description=SEARCHED_HUB, network=REMOTE_NETWORK
+        ),
+    )
+
+    found = await search(wire, pauses, turn=0, hosts=[REMOTE_HOST])
+
+    assert found.swept
+    assert found.announcements == {
+        CAMERA_REPORTED: TapoKasaAnnouncement(
+            host=LOCAL_HOST,
+            mac=CAMERA_REPORTED,
+            model="C260",
+            device_type="SMART.IPCAMERA",
+        ),
+        CHIME_REPORTED: TapoKasaAnnouncement(
+            host="10.10.10.22",
+            mac=CHIME_REPORTED,
+            model="D100C",
+            device_type="SMART.TAPOCHIME",
+        ),
+        HUB_REPORTED: TapoKasaAnnouncement(
+            host=REMOTE_HOST,
+            mac=HUB_REPORTED,
+            model="H500",
+            device_type="SMART.TAPOHUB",
+        ),
+    }
+
+
+async def test_search_by_directed_broadcast() -> None:
+    """Reach the devices of a network by its directed broadcast address alone."""
+    wire, pauses = searched(
+        DiscoveryNeighbour(host=LOCAL_HOST, description=SEARCHED_CAMERA),
+        DiscoveryNeighbour(
+            host=REMOTE_HOST, description=SEARCHED_HUB, network=REMOTE_NETWORK
+        ),
+    )
+
+    found = await search(wire, pauses, (REMOTE_BROADCAST,), turn=0)
+
+    assert list(found.announcements) == [HUB_REPORTED]
+
+
+@pytest.mark.parametrize(
+    ("turn", "sweep_turn", "found"),
+    [
+        pytest.param(0, 0, set(), id="even_turns"),
+        pytest.param(1, 0, {CAMERA_REPORTED}, id="odd_broadcast_turn"),
+        pytest.param(0, 1, {HUB_REPORTED}, id="odd_sweep_turn"),
+        pytest.param(3, 5, {CAMERA_REPORTED, HUB_REPORTED}, id="odd_turns"),
+    ],
+)
+async def test_search_of_battery_devices_asleep(
+    turn: int, sweep_turn: int, found: set[str]
+) -> None:
+    """Reach a battery device asleep on an odd turn alone, on the port it keeps open."""
+    wire, pauses = searched(
+        DiscoveryNeighbour(
+            host=LOCAL_HOST, description=SEARCHED_CAMERA, ports=(20004,)
+        ),
+        DiscoveryNeighbour(
+            host=REMOTE_HOST,
+            description=SEARCHED_HUB,
+            network=REMOTE_NETWORK,
+            ports=(20004,),
+        ),
+    )
+
+    result = await search(
+        wire, pauses, turn=turn, hosts=[REMOTE_HOST], sweep_turn=sweep_turn
+    )
+
+    assert set(result.announcements) == found
+
+
+async def test_search_drops_an_address_announced_from_two_hosts() -> None:
+    """Trust neither host when two of them announce one MAC address.
+
+    The same host answering twice, on both ports alike, is no second host.
+    """
+    wire, pauses = searched(
+        DiscoveryNeighbour(
+            host=LOCAL_HOST,
+            description=SEARCHED_CAMERA,
+            extra=(
+                (IMPOSTOR_HOST, answer({"result": SEARCHED_CAMERA})),
+                (LOCAL_HOST, answer({"result": SEARCHED_CAMERA})),
+            ),
+        ),
+        DiscoveryNeighbour(
+            host="10.10.10.22",
+            description=SEARCHED_CHIME,
+            extra=(("10.10.10.22", answer({"result": SEARCHED_CHIME})),),
+        ),
+    )
+
+    found = await search(wire, pauses, turn=0)
+
+    assert list(found.announcements) == [CHIME_REPORTED]
+
+
+async def test_search_bounds_the_devices_it_was_not_asked_for(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep a bounded number of other devices, and every device asked for.
+
+    One host announces more devices than a search keeps before the camera
+    asked for answers: the camera is kept, the devices over the bound are
+    ignored with one log, and one of those kept that a second host announces
+    is dropped as any other.
+    """
+    caplog.set_level(logging.DEBUG)
+    forged = [f"00-00-5E-00-53-{number:02X}" for number in range(8)]
+    wire, pauses = searched(
+        DiscoveryNeighbour(
+            host=IMPOSTOR_HOST,
+            description=SEARCHED_CHIME | {"mac": forged[0]},
+            extra=(
+                *(
+                    (IMPOSTOR_HOST, answer({"result": SEARCHED_CHIME | {"mac": mac}}))
+                    for mac in forged[1:]
+                ),
+                (LOCAL_HOST, answer({"result": SEARCHED_CHIME | {"mac": forged[1]}})),
+                (LOCAL_HOST, answer({"result": SEARCHED_CAMERA})),
+            ),
+        ),
+    )
+
+    with patch.object(probe, "_OTHER_DEVICES", 4):
+        found = await search(wire, pauses, turn=0, wanted=[CAMERA_REPORTED])
+
+    assert list(found.announcements) == [
+        *(forged[number].lower().replace("-", ":") for number in (0, 2, 3)),
+        CAMERA_REPORTED,
+    ]
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if "answered a search" in record.getMessage()
+    ] == ["More than 4 devices answered a search, the others are ignored"]
+    # A /24 network, the size of the networks of homes, has fewer hosts.
+    assert len(SWEPT_HOSTS) < probe._OTHER_DEVICES
+
+
+async def test_search_ignores_forged_and_malformed_answers() -> None:
+    """Ignore what fits no answer of a device on the IPv4 network, and keep the rest."""
+    wire, pauses = searched(
+        DiscoveryNeighbour(
+            host=LOCAL_HOST,
+            description=SEARCHED_CAMERA,
+            extra=(
+                (LOCAL_HOST, b""),
+                (LOCAL_HOST, b"\x02\x00\x00\x01"),
+                (LOCAL_HOST, frame(b"not a document")),
+                (LOCAL_HOST, answer({"error_code": -1})),
+                (LOCAL_HOST, answer({"result": SEARCHED_CHIME | {"mac": "zz"}})),
+                (
+                    LOCAL_HOST,
+                    answer({"result": SEARCHED_HUB | {"pad": "x" * 4096}}),
+                ),
+                ("127.0.0.1", answer({"result": SEARCHED_HUB})),
+                ("2001:db8::1", answer({"result": SEARCHED_HUB})),
+                ("0.0.0.0", answer({"result": SEARCHED_CHIME})),
+            ),
+        ),
+    )
+
+    found = await search(wire, pauses, turn=0)
+
+    assert list(found.announcements) == [CAMERA_REPORTED]
+
+
+async def test_search_endpoint_refused() -> None:
+    """Fail the search when its socket cannot be opened, sending nothing."""
+    wire, pauses = searched(
+        DiscoveryNeighbour(host=LOCAL_HOST, description=SEARCHED_CAMERA)
+    )
+    wire.search_error = OSError("no IPv4 address")
+
+    with pytest.raises(TapoKasaConnectionError) as raised:
+        await search(wire, pauses, turn=0)
+
+    assert raised.value.__cause__ is wire.search_error
+    assert not wire.search_endpoints
+    assert not wire.searches
+    assert not pauses
+
+
+@pytest.mark.parametrize(
+    ("failing", "found", "swept"),
+    [
+        pytest.param(
+            {REMOTE_BROADCAST},
+            {CAMERA_REPORTED, CHIME_REPORTED},
+            True,
+            id="first_broadcast",
+        ),
+        pytest.param(
+            {LIMITED}, {CHIME_REPORTED, HUB_REPORTED}, True, id="last_broadcast"
+        ),
+        pytest.param(
+            {LIMITED, REMOTE_BROADCAST}, {CHIME_REPORTED}, True, id="broadcasts"
+        ),
+        pytest.param(
+            {"10.10.20.21"}, {CAMERA_REPORTED, HUB_REPORTED}, True, id="swept_host"
+        ),
+        pytest.param(
+            {"10.10.20.21", "10.10.20.22"},
+            {CAMERA_REPORTED, HUB_REPORTED},
+            False,
+            id="sweep",
+        ),
+    ],
+)
+async def test_search_goes_on_after_a_refused_sending(
+    caplog: pytest.LogCaptureFixture,
+    failing: set[IPv4Address | str],
+    found: set[str],
+    swept: bool,
+) -> None:
+    """Send every other datagram of a search one of whose sendings is refused.
+
+    The devices the others reach are found, the result tells whether a host
+    was swept at all, and the log how many sendings failed and why, without
+    any address.
+    """
+    caplog.set_level(logging.DEBUG)
+    wire, pauses = searched(
+        DiscoveryNeighbour(host=LOCAL_HOST, description=SEARCHED_CAMERA),
+        DiscoveryNeighbour(
+            host=REMOTE_HOST, description=SEARCHED_HUB, network=REMOTE_NETWORK
+        ),
+        DiscoveryNeighbour(
+            host="10.10.20.21",
+            description=SEARCHED_CHIME,
+            network=IPv4Network("10.10.20.0/24"),
+        ),
+    )
+    wire.search_errors.update(
+        dict.fromkeys(map(str, failing), PermissionError("refused"))
+    )
+
+    result = await search(
+        wire,
+        pauses,
+        (LIMITED, REMOTE_BROADCAST),
+        turn=0,
+        hosts=["10.10.20.21", "10.10.20.22"],
+    )
+
+    assert set(result.announcements) == found
+    assert result.swept is swept
+    assert len(wire.searches) == 4
+    assert [delay for _, delay in pauses] == [SPACING, SPACING, SPACING, WINDOW]
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == probe.__name__
+    ] == [
+        f"{len(failing)} of the 4 datagrams of a search could not be sent: "
+        "PermissionError('refused')"
+    ]
+
+
+async def test_search_none_of_whose_datagrams_was_sent() -> None:
+    """Fail the search when every sending is refused, closing its socket."""
+    wire, pauses = searched(
+        DiscoveryNeighbour(host=LOCAL_HOST, description=SEARCHED_CAMERA)
+    )
+    error = PermissionError("refused")
+    wire.search_errors.update(dict.fromkeys((str(LIMITED), REMOTE_HOST), error))
+
+    with pytest.raises(TapoKasaConnectionError) as raised:
+        await search(wire, pauses, turn=0, hosts=[REMOTE_HOST])
+
+    assert raised.value.__cause__ is error
+    assert len(wire.searches) == 2
+    assert wire.search_endpoints[0].closed
+
+
+async def test_search_error_reported_while_waiting() -> None:
+    """Fail the search when the error of its only sending comes while answers are awaited."""
+    wire, _ = searched(DiscoveryNeighbour(host=LOCAL_HOST, description=SEARCHED_CAMERA))
+    error = OSError("network down")
+
+    async def late_failure(delay: float) -> None:
+        """Report the failure of a sending buffered until the wait."""
+        wire.search_endpoints[0].fail(error)
+        await wire.pause(delay)
+
+    with (
+        wire,
+        patch.object(probe, "_async_pause", late_failure),
+        pytest.raises(TapoKasaConnectionError) as raised,
+    ):
+        await probe.async_announcements({LIMITED}, turn=0)
+
+    assert raised.value.__cause__ is error
+    assert wire.search_endpoints[0].closed
+
+
+async def test_search_cancelled_closes_its_socket() -> None:
+    """Close the socket of a search cancelled while it waits for the answers."""
+    wire, _ = searched()
+    waiting = asyncio.Event()
+
+    async def wait_forever(delay: float) -> None:
+        """Wait for good, once the search reached its wait."""
+        waiting.set()
+        await asyncio.Event().wait()
+
+    with wire, patch.object(probe, "_async_pause", wait_forever):
+        task = asyncio.create_task(probe.async_announcements({LIMITED}, turn=0))
+        await waiting.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert wire.search_endpoints[0].closed
+
+
+async def test_pause_waits_the_delay_asked() -> None:
+    """Wait for real the delay a search asks, when nothing stands for its waits."""
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+
+    await probe._async_pause(0.02)
+
+    assert loop.time() - start >= 0.019

@@ -19,6 +19,7 @@ from http import HTTPStatus
 from json import loads
 from pathlib import Path
 import re
+from string import Formatter
 from typing import Any, Final
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -41,6 +42,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaOtherDeviceError,
     TapoKasaRateError,
     TapoKasaRefusedError,
     TapoKasaResponseError,
@@ -61,9 +63,10 @@ from custom_components.tapo_kasa.const import (
     CONF_STREAM_USERNAME,
     CONF_TIME_SYNC,
     DOMAIN,
+    MANUFACTURER,
     TapoKasaRtspTransport,
 )
-from custom_components.tapo_kasa.coordinator import TapoKasaMedia, TapoKasaRuntimeData
+from custom_components.tapo_kasa.coordinator import TapoKasaRuntimeData
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, get_schema_suggested_value
 from pytest_homeassistant.test_util.aiohttp import (
@@ -81,6 +84,7 @@ from homeassistant.components.stream import (
 from homeassistant.config_entries import (
     SOURCE_DHCP,
     SOURCE_IGNORE,
+    SOURCE_INTEGRATION_DISCOVERY,
     SOURCE_USER,
     ConfigEntryState,
     ConfigFlowResult,
@@ -88,12 +92,15 @@ from homeassistant.config_entries import (
 from homeassistant.const import (
     CONF_DEVICE_ID,
     CONF_HOST,
+    CONF_MAC,
+    CONF_NAME,
     CONF_PASSWORD,
     CONF_PORT,
     CONF_USERNAME,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -117,6 +124,7 @@ from .fake_device import CHILD_LIST, COMPONENT_LIST, HUB_FIXTURES, FakeDevice
 from .wire_aes import AesWire
 from .wire_discovery import (
     CAMERA,
+    CAMERA_SPAKE,
     CHIME,
     CHIME_SPAKE,
     HUB as KEY_EXCHANGE_HUB,
@@ -124,7 +132,7 @@ from .wire_discovery import (
 )
 from .wire_klap import HANDSHAKE1, HANDSHAKE2, HTML_PAGE, KlapWire
 from .wire_passthrough import HOST, PASSWORD, PassthroughWire
-from .wire_tpap import TpapWire
+from .wire_tpap import FRAME, Status, TpapWire
 
 pytestmark = pytest.mark.usefixtures("mock_setup_entry", "stream_check")
 
@@ -173,7 +181,7 @@ NO_SPAKE: Final = {"error_code": 1003}
 # locally administered one, which no maker hands out.
 TAPO_HUB_MAC: Final = "3c52a10000a1"
 KASA_HUB_MAC: Final = "f0a7310000a1"
-OTHER_MAC: Final = "0200000000a1"
+LOCAL_MAC: Final = "0200000000a1"
 
 # MAC addresses in the other TP-Link ranges the sensor hubs are seen in: two
 # of the Tapo line, where H100 and H110 units are, and two of the Kasa line,
@@ -204,6 +212,7 @@ GENERIC_FAILURES: Final = (
     TapoKasaChildFailureError(code=-1301),
     TapoKasaChildOfflineError(),
     TapoKasaDroppedError(),
+    TapoKasaOtherDeviceError(),
 )
 
 # Every failure of the client, with the error key it gives on a form during
@@ -251,6 +260,13 @@ FAILURE_KEYS: Final = [
 OTHER_MAC: Final = "02:00:00:00:99:99"
 OTHER_ANNOUNCED_MAC: Final = "02-00-00-00-99-99"
 
+# What a device that does not know its MAC address reports in its place.
+UNUSABLE_MACS: Final = pytest.mark.parametrize(
+    "reported",
+    ["", "00-00-00-00-00-00", "FF-FF-FF-FF-FF-FF"],
+    ids=["none", "zeros", "ones"],
+)
+
 # Kind and identifier of a device that is not the simulated one, as an entry
 # that keeps them stores them.
 OTHER_IDENTITY: Final = {
@@ -288,6 +304,9 @@ MISSING_PARAMS: Final = -40211
 # Login generation of the camera login that never sends the password in a
 # form that can be replayed.
 SECURE_GENERATION: Final = 3
+
+# Port of a router forwarded to a device, which no device announces.
+FORWARDED_PORT: Final = 8443
 
 # Answers of a host to the identification over HTTP, by request, the error
 # each set gives and the placeholders that come with it. A request without an
@@ -403,6 +422,22 @@ async def _async_identify(
     return await _async_submit(hass, result, None)
 
 
+async def _async_reach_login(
+    hass: HomeAssistant, source: str, mac: str
+) -> ConfigFlowResult:
+    """Return the login step of the device at HOST, typed there or discovered.
+
+    A discovery finds the device under the MAC address given, and is confirmed.
+    """
+    return (
+        await _async_identify(hass, await _async_start(hass), {CONF_HOST: HOST})
+        if source == SOURCE_USER
+        else await _async_submit(
+            hass, await _async_start(hass, source, _discovered(source, mac)), {}
+        )
+    )
+
+
 def _known_by_the_hub_mac(hub: FakeDevice) -> None:
     """Let a hub know its camera by the MAC address of the hub alone.
 
@@ -481,14 +516,40 @@ def _announcement(device: FakeDevice, hostname: str = "c225_00c225") -> DhcpServ
     )
 
 
-def _camera_data(device: FakeDevice, **overrides: Any) -> dict[str, Any]:
-    """Return the entry data of a simulated camera, as identified by the probe.
+def _found(device: FakeDevice, host: str = HOST, **name: str) -> dict[str, str]:
+    """Return the data the search of a hub entry starts a flow with for a device.
 
-    The probe reads the login generation the camera announces, which the
-    data of the test entry leaves out.
+    The search names a device after its name in Home Assistant or the model
+    it announced, given as the name, and leaves the name out otherwise.
     """
-    data = entry_data(device, TapoKasaEncryption.PASSTHROUGH, **overrides)
-    return data | {CONF_CONNECTION: data[CONF_CONNECTION] | {"login_version": 3}}
+    return {CONF_HOST: host, CONF_MAC: _mac(device)} | name
+
+
+def _discovered(source: str, mac: str) -> DhcpServiceInfo | dict[str, str]:
+    """Return what a source of discovery tells of a device at HOST with a MAC address."""
+    return (
+        DhcpServiceInfo(
+            ip=HOST, hostname="c225_00c225", macaddress=mac.replace(":", "")
+        )
+        if source == SOURCE_DHCP
+        else {CONF_HOST: HOST, CONF_MAC: mac, CONF_NAME: "C225"}
+    )
+
+
+def _placeholders(result: ConfigFlowResult) -> set[str]:
+    """Return the placeholders the English description of a step of a form uses."""
+    return {
+        field
+        for _, field, _, _ in Formatter().parse(
+            STRINGS["config"]["step"][result["step_id"]]["description"]
+        )
+        if field
+    }
+
+
+def _camera_data(device: FakeDevice, **overrides: Any) -> dict[str, Any]:
+    """Return the entry data of a simulated camera that takes the secure login."""
+    return entry_data(device, TapoKasaEncryption.PASSTHROUGH, **overrides)
 
 
 def _digests(camera: PassthroughWire) -> int:
@@ -623,8 +684,7 @@ async def test_user_flow_hub(
     infrared one included, a camera hub as administrator, and neither is
     asked for a camera account. The devices paired with the hub get no entry
     of their own. The entry the other tests set up for the hub is the one
-    the flow creates, but for the login generation the probe of a camera
-    hub reads.
+    the flow creates.
     """
     _announce(discovery, fake_device)
     smart = fake_device.dialect is TapoKasaDialect.SMART
@@ -637,16 +697,14 @@ async def test_user_flow_hub(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == _name(fake_device)
-    assert result["data"] == (
-        entry_data(fake_device, encryption) if smart else _camera_data(fake_device)
-    )
+    assert result["data"] == entry_data(fake_device, encryption)
     assert result["result"].unique_id == _mac(fake_device)
     default = config_entry_of(fake_device, encryption)
-    assert (
-        result["title"],
-        result["result"].unique_id,
-        result["data"] | {CONF_CONNECTION: None},
-    ) == (default.title, default.unique_id, default.data | {CONF_CONNECTION: None})
+    assert (result["title"], result["result"].unique_id, result["data"]) == (
+        default.title,
+        default.unique_id,
+        default.data,
+    )
     # A sensor hub takes the time itself, which its options set; a camera hub
     # takes it through ONVIF only, without a stream to offer it.
     assert result["result"].supports_options is smart
@@ -988,6 +1046,31 @@ def test_client_failure_keys(
 
 
 @pytest.mark.parametrize("fixture_name", ["chime_d100c"])
+async def test_undriven_scheme(
+    hass: HomeAssistant,
+    wire: Wire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+) -> None:
+    """Test that a device that announces a login scheme the client does not speak is refused.
+
+    It is told as a device that is not supported, before any account is asked
+    for, and never as one that moved to another login scheme.
+    """
+    discovery.result = _announced(fake_device, CHIME) | {
+        "mgt_encrypt_schm": CHIME["mgt_encrypt_schm"] | {"encrypt_type": "OTHER"}
+    }
+
+    result = await _async_identify(hass, await _async_start(hass), {CONF_HOST: HOST})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "unsupported_device"}
+    assert isinstance(wire, KlapWire)
+    assert wire.exchanges == []
+
+
+@pytest.mark.parametrize("fixture_name", ["chime_d100c"])
 @pytest.mark.parametrize(
     "announced",
     [CHIME, CHIME_SPAKE | {"tpap": CHIME_SPAKE["tpap"] | {"dac": 1, "noc": 1}}],
@@ -1019,13 +1102,19 @@ async def test_undriven_family(
 
 
 @pytest.mark.parametrize("fixture_name", ["chime_d100c"])
-async def test_dhcp_undriven_family(
-    hass: HomeAssistant, wire: Wire, fake_device: FakeDevice, discovery: DiscoveryWire
+@pytest.mark.parametrize("source", [SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY])
+async def test_discovered_undriven_family(
+    hass: HomeAssistant,
+    wire: Wire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    source: str,
 ) -> None:
-    """Test that a TP-Link device of a family the client does not drive is dropped.
+    """Test that a discovered TP-Link device of a family the client does not drive is dropped.
 
-    Its host name may match the one of a supported model: the identification
-    turns it down before anything is logged in to, so no failed login counts
+    Its host name may match the one of a supported model, and the search of
+    a hub entry may name it after another model: the identification turns
+    it down before anything is logged in to, so no failed login counts
     towards a lockout of the device.
     """
     discovery.result = _announced(fake_device, CHIME) | {
@@ -1033,7 +1122,11 @@ async def test_dhcp_undriven_family(
     }
 
     result = await _async_start(
-        hass, SOURCE_DHCP, _announcement(fake_device, "h100_00d10c")
+        hass,
+        source,
+        _announcement(fake_device, "h100_00d10c")
+        if source == SOURCE_DHCP
+        else _found(fake_device, name="H100"),
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -1212,7 +1305,9 @@ async def test_login_scheme_announced_at_login(
     It refuses the login as missing parameters. While its discover answer
     offers nothing, its third-party compatibility turns local applications
     away, which the form tells. Once it offers the SPAKE2+ login, the login is
-    tried once more with that scheme, and the entry stores it.
+    tried once more with that scheme, and the entry stores it. A form that is
+    submitted logs in once with that scheme as well: a session the device
+    drops at once is a failure, not another login.
     """
     discovery.result = _announced(fake_device, CAMERA)
     tpap = TpapWire(aioclient_mock, fake_device, host=TPAP_HOST, password=PASSWORD)
@@ -1243,9 +1338,15 @@ async def test_login_scheme_announced_at_login(
     assert tpap.logins == 0
 
     spake_ready = True
+    tpap.script(FRAME, Status(status=HTTPStatus.UNAUTHORIZED))
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert tpap.logins == 1
+
     result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
     assert result["step_id"] == "stream"
-    assert tpap.logins == 1
+    assert tpap.logins == 2
 
     result = await _async_submit(hass, result, {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -1256,12 +1357,25 @@ async def test_login_scheme_announced_at_login(
     assert result["result"].unique_id == _mac(fake_device)
 
 
+@pytest.mark.parametrize("announced", [False, True], ids=["over_http", "over_udp"])
+@UNUSABLE_MACS
 async def test_device_without_mac_address(
-    hass: HomeAssistant, camera_wire: PassthroughWire, fake_device: FakeDevice
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    announced: bool,
+    reported: str,
 ) -> None:
-    """Test that a device that tells no MAC address anywhere cannot be added."""
+    """Test that a device that tells no usable MAC address anywhere cannot be added.
+
+    An address that any device may report tells it from no other one, neither
+    from its identification nor at login.
+    """
     mac = (info := identity(fake_device))["mac"]
-    info["mac"] = ""
+    info["mac"] = reported
+    if announced:
+        discovery.result = _announced(fake_device, CAMERA)
     result = await _async_identify(hass, await _async_start(hass), {CONF_HOST: HOST})
 
     result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
@@ -1315,6 +1429,86 @@ async def test_user_flow_already_configured(
     assert _digests(camera_wire) == digests
 
 
+@pytest.mark.parametrize("announced", [False, True], ids=["over_http", "over_udp"])
+async def test_user_flow_forwarded_port(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    announced: bool,
+) -> None:
+    """Test a camera reached through a forwarded port, the one the user types.
+
+    The camera is identified and logged in to there, and its entry stores the
+    port, whatever port the camera announces.
+    """
+    camera = PassthroughWire(aioclient_mock, fake_device, port=FORWARDED_PORT)
+    if announced:
+        discovery.result = _announced(fake_device, CAMERA)
+    result = await _async_identify(
+        hass,
+        await _async_start(hass),
+        {CONF_HOST: HOST, CONF_PORT: FORWARDED_PORT},
+    )
+    assert result["step_id"] == "cloud_password"
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    result = await _async_submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION][CONF_PORT] == FORWARDED_PORT
+    assert _digests(camera) == 1
+
+
+@pytest.mark.parametrize(
+    ("port", "added"),
+    [
+        pytest.param(FORWARDED_PORT + 1, True, id="another_port"),
+        pytest.param(FORWARDED_PORT, False, id="same_port"),
+    ],
+)
+async def test_devices_behind_one_address(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    port: int,
+    added: bool,
+) -> None:
+    """Test a device identified without MAC address at the address of an entry.
+
+    A router may forward a port of its own to each device: the entry stands
+    for the device only when it is reached on the same port, and another
+    device is added beside it.
+    """
+    aioclient_mock.clear_requests()
+    camera = PassthroughWire(aioclient_mock, fake_device, port=FORWARDED_PORT)
+    entry = _update(
+        hass,
+        mock_config_entry,
+        **OTHER_IDENTITY,
+        connection=mock_config_entry.data[CONF_CONNECTION] | {CONF_PORT: port},
+    )
+    hass.config_entries.async_update_entry(entry, unique_id=OTHER_MAC)
+    result = await _async_identify(
+        hass,
+        await _async_start(hass),
+        {CONF_HOST: HOST, CONF_PORT: FORWARDED_PORT},
+    )
+
+    if added:
+        assert result["step_id"] == "cloud_password"
+        result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+        result = await _async_submit(hass, result, {})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["result"].unique_id == _mac(fake_device)
+    else:
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "already_configured"
+        assert _digests(camera) == 0
+    assert entry.data[CONF_CONNECTION][CONF_PORT] == port
+
+
 @pytest.mark.parametrize("source", [SOURCE_USER, SOURCE_DHCP])
 async def test_new_device_at_address_of_another_entry(
     hass: HomeAssistant,
@@ -1329,18 +1523,9 @@ async def test_new_device_at_address_of_another_entry(
     The address of an entry may have been given to another device since.
     """
     discovery.result = _announced(fake_device, CAMERA)
-    entry = _update(hass, mock_config_entry)
+    entry = _update(hass, mock_config_entry, **OTHER_IDENTITY)
     hass.config_entries.async_update_entry(entry, unique_id=OTHER_MAC)
-    if source == SOURCE_USER:
-        result = await _async_identify(
-            hass, await _async_start(hass), {CONF_HOST: HOST}
-        )
-    else:
-        result = await _async_submit(
-            hass,
-            await _async_start(hass, SOURCE_DHCP, _announcement(fake_device)),
-            {},
-        )
+    result = await _async_reach_login(hass, source, _mac(fake_device))
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "cloud_password"
 
@@ -1350,6 +1535,57 @@ async def test_new_device_at_address_of_another_entry(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["result"].unique_id == _mac(fake_device)
     assert entry.data[CONF_HOST] == HOST
+
+
+@pytest.mark.parametrize(
+    "source", [SOURCE_USER, SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY]
+)
+@pytest.mark.parametrize("unique_id", [OTHER_MAC, "00:00:00:00:00:00"])
+@pytest.mark.parametrize(
+    "announced_mac",
+    [None, "00-00-00-00-00-00", "00-00-5E-00-53-01"],
+    ids=["silent", "announces_zeros", "announces_its_own"],
+)
+@pytest.mark.parametrize(
+    "reported",
+    ["", "00-00-00-00-00-00", "00-00-5E-00-53-01"],
+    ids=["reports_none", "reports_zeros", "reports_its_own"],
+)
+async def test_moved_device_of_an_entry_told_by_its_identifier(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    source: str,
+    unique_id: str,
+    announced_mac: str | None,
+    reported: str,
+) -> None:
+    """Test a device at a new address whose entry has another MAC address than it tells.
+
+    Nothing the device announces leads to its entry, which is only told by the
+    identifier read at login: it follows the device to its host, and no other
+    entry is added. An answer to the search of a hub leaves the host of an
+    entry that does not wait for its device as it is.
+    """
+    if announced_mac is not None:
+        discovery.result = _announced(fake_device, CAMERA) | {"mac": announced_mac}
+    identity(fake_device)["mac"] = reported
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    hass.config_entries.async_update_entry(entry, unique_id=unique_id)
+    result = await _async_reach_login(hass, source, "00:00:5e:00:53:01")
+    assert result["step_id"] == "cloud_password"
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert (entry.unique_id, entry.data[CONF_HOST]) == (
+        unique_id,
+        FORMER_HOST if source == SOURCE_INTEGRATION_DISCOVERY else HOST,
+    )
 
 
 @pytest.mark.parametrize(
@@ -1400,19 +1636,152 @@ async def test_dhcp_new_device(
 
 
 @pytest.mark.parametrize(
-    ("fixture_name", "hostname", "name", "camera_account"),
+    "hostname",
     [
-        pytest.param("hub_h100", "h100", "H100", False, id="sensor_hub"),
+        pytest.param("c225[log-in](http://192.0.2.71)_00c225", id="link"),
+        pytest.param("c225![x](http://192.0.2.71/x.png)_00c225", id="image"),
+        pytest.param("c225 http://192.0.2.71/login_00c225", id="address"),
+        pytest.param("_00c225", id="empty"),
+    ],
+)
+async def test_dhcp_host_name_that_reads_as_no_model(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    hostname: str,
+) -> None:
+    """Test that a host name that does not start with a model never names the device.
+
+    Any host chooses its own name, and the forms render the name of a device
+    as Markdown: it is offered under its manufacturer instead.
+    """
+    result = await _async_start(hass, SOURCE_DHCP, _announcement(fake_device, hostname))
+
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"] == {"name": MANUFACTURER, "host": HOST}
+
+
+@pytest.mark.parametrize(
+    ("announced", "exposed"),
+    [
         pytest.param(
-            "hub_h100_tpap", "h100_00a102", "H100", False, id="spake2p_sensor_hub"
+            CAMERA | {"encrypt_type": ["1", "2"]}, True, id="older_generation"
+        ),
+        pytest.param(CAMERA | {"encrypt_type": None}, True, id="unknown_generation"),
+        pytest.param(CAMERA, False, id="secure_generation"),
+        pytest.param(CAMERA_SPAKE, False, id="spake2p"),
+    ],
+)
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(SOURCE_USER, id="user"),
+        pytest.param(SOURCE_DHCP, id="dhcp"),
+        pytest.param(SOURCE_INTEGRATION_DISCOVERY, id="search_of_a_hub"),
+    ],
+)
+async def test_older_login_told_before_the_password(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    announced: dict[str, Any],
+    exposed: bool,
+    source: str,
+) -> None:
+    """Test that a discovered device whose login exposes the password is asked about twice.
+
+    Nothing tells that the host is the device but the user, who is shown its
+    address before the password is asked for. The user who typed the address
+    is asked nothing more, and neither is the one offered a device that
+    proves that it knows the password first.
+    """
+    discovery.result = _announced(fake_device, announced)
+    if source == SOURCE_USER:
+        result = await _async_identify(
+            hass, await _async_start(hass), {CONF_HOST: HOST}
+        )
+    else:
+        result = await _async_start(
+            hass,
+            source,
+            _announcement(fake_device)
+            if source == SOURCE_DHCP
+            else _found(fake_device, name="C225"),
+        )
+        assert result["step_id"] == "discovery_confirm"
+        result = await _async_submit(hass, result, {})
+
+    if exposed and source != SOURCE_USER:
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "older_login"
+        assert result["description_placeholders"] == {"name": "C225", "host": HOST}
+        assert _placeholders(result) == {"name", "host"}
+        result = await _async_submit(hass, result, {})
+    assert result["step_id"] == "cloud_password"
+    assert camera_wire.logins == []
+
+
+async def test_login_generation_beyond_64_bits(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+) -> None:
+    """Test that the entry of a device that announces a huge login generation is stored.
+
+    Home Assistant writes the entries of every integration in one file, with
+    integers of at most 64 bits: one it cannot write would keep all of them
+    from being saved.
+    """
+    discovery.result = _announced(fake_device, CAMERA) | {
+        "mgt_encrypt_schm": CAMERA["mgt_encrypt_schm"] | {"lv": 10**30}
+    }
+    result = await _async_identify(hass, await _async_start(hass), {CONF_HOST: HOST})
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    result = await _async_submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == _camera_data(fake_device)
+    assert result["result"].as_storage_fragment
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "hostname", "name", "steps"),
+    [
+        pytest.param(
+            "hub_h100", "h100", "H100", ["older_login", "account"], id="sensor_hub"
         ),
         pytest.param(
-            "hub_h110", "h110_00a400", "H110", False, id="infrared_sensor_hub"
+            "hub_h100_tpap", "h100_00a102", "H100", ["account"], id="spake2p_sensor_hub"
         ),
-        pytest.param("hub_kh100_klap", "kh100", "KH100", False, id="kasa_sensor_hub"),
-        pytest.param("hub_h200_sensors", "h200_00a201", "H200", False, id="camera_hub"),
-        pytest.param("hub_h500", "h500_00a500", "H500", False, id="storage_camera_hub"),
-        pytest.param("doorbell_d225", "td21_00d225", "TD21", True, id="td_doorbell"),
+        pytest.param(
+            "hub_h110", "h110_00a400", "H110", ["account"], id="infrared_sensor_hub"
+        ),
+        pytest.param(
+            "hub_kh100_klap", "kh100", "KH100", ["account"], id="kasa_sensor_hub"
+        ),
+        pytest.param(
+            "hub_h200_sensors",
+            "h200_00a201",
+            "H200",
+            ["cloud_password"],
+            id="camera_hub",
+        ),
+        pytest.param(
+            "hub_h500",
+            "h500_00a500",
+            "H500",
+            ["cloud_password"],
+            id="storage_camera_hub",
+        ),
+        pytest.param(
+            "doorbell_d225",
+            "td21_00d225",
+            "TD21",
+            ["cloud_password", "stream"],
+            id="td_doorbell",
+        ),
     ],
 )
 async def test_dhcp_new_hub_or_doorbell(
@@ -1424,14 +1793,15 @@ async def test_dhcp_new_hub_or_doorbell(
     encryption: TapoKasaEncryption,
     hostname: str,
     name: str,
-    camera_account: bool,
+    steps: list[str],
 ) -> None:
     """Test that a hub or a doorbell announced on the network is offered, then set up.
 
     The device answers the discovery datagram when its fixture tells so and
     is named by its model; otherwise it is identified over HTTP and named by
-    the start of its host name. A doorbell is then asked for its camera
-    account, a hub is not.
+    the start of its host name. A hub whose login hands the password over is
+    asked about once more, and a doorbell is asked for its camera account at
+    the end, which a hub is not.
     """
     _announce(discovery, fake_device)
     result = await _async_start(hass, SOURCE_DHCP, _announcement(fake_device, hostname))
@@ -1440,10 +1810,13 @@ async def test_dhcp_new_hub_or_doorbell(
     assert result["description_placeholders"] == {"name": name, "host": HOST}
 
     result = await _async_submit(hass, result, {})
-    result = await _async_submit(hass, result, _account(fake_device))
-    if camera_account:
-        assert result["step_id"] == "stream"
-        result = await _async_submit(hass, result, {})
+    for step in steps:
+        assert result["step_id"] == step
+        result = await _async_submit(
+            hass,
+            result,
+            {} if step in {"older_login", "stream"} else _account(fake_device),
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == _name(fake_device)
@@ -1459,12 +1832,12 @@ async def test_dhcp_new_hub_or_doorbell(
 @pytest.mark.parametrize(
     ("hostname", "macaddress", "matched"),
     [
-        pytest.param("c225_00c225", OTHER_MAC, True, id="camera"),
-        pytest.param("C210_A1B2C3", OTHER_MAC, True, id="camera_upper_case"),
-        pytest.param("d230_a1b2c3", OTHER_MAC, True, id="doorbell"),
-        pytest.param("tc65_a1b2c3", OTHER_MAC, True, id="tc_camera"),
-        pytest.param("td21_a1b2c3", OTHER_MAC, True, id="td_doorbell"),
-        pytest.param("TD20_A1B2C3", OTHER_MAC, True, id="td_doorbell_upper_case"),
+        pytest.param("c225_00c225", LOCAL_MAC, True, id="camera"),
+        pytest.param("C210_A1B2C3", LOCAL_MAC, True, id="camera_upper_case"),
+        pytest.param("d230_a1b2c3", LOCAL_MAC, True, id="doorbell"),
+        pytest.param("tc65_a1b2c3", LOCAL_MAC, True, id="tc_camera"),
+        pytest.param("td21_a1b2c3", LOCAL_MAC, True, id="td_doorbell"),
+        pytest.param("TD20_A1B2C3", LOCAL_MAC, True, id="td_doorbell_upper_case"),
         pytest.param("h100", TAPO_HUB_MAC, True, id="sensor_hub"),
         pytest.param("h100_a1b2c3", TAPO_HUB_MAC, True, id="sensor_hub_with_mac_end"),
         pytest.param("H110", TAPO_HUB_MAC.upper(), True, id="infrared_sensor_hub"),
@@ -1490,11 +1863,11 @@ async def test_dhcp_new_hub_or_doorbell(
             True,
             id="kasa_sensor_hub_in_third_range",
         ),
-        pytest.param("h200_a1b2c3", OTHER_MAC, True, id="camera_hub"),
-        pytest.param("h500_a1b2c3", OTHER_MAC, True, id="storage_camera_hub"),
-        pytest.param("h100", OTHER_MAC, False, id="sensor_hub_host_of_other_maker"),
-        pytest.param("h122-373", OTHER_MAC, False, id="other_maker"),
-        pytest.param("h1200", OTHER_MAC, False, id="other_maker_number"),
+        pytest.param("h200_a1b2c3", LOCAL_MAC, True, id="camera_hub"),
+        pytest.param("h500_a1b2c3", LOCAL_MAC, True, id="storage_camera_hub"),
+        pytest.param("h100", LOCAL_MAC, False, id="sensor_hub_host_of_other_maker"),
+        pytest.param("h122-373", LOCAL_MAC, False, id="other_maker"),
+        pytest.param("h1200", LOCAL_MAC, False, id="other_maker_number"),
         pytest.param("kh100", TAPO_HUB_MAC, False, id="kasa_hub_in_tapo_range"),
         pytest.param("h100", KASA_HUB_MAC, False, id="tapo_hub_in_kasa_range"),
         pytest.param("p110", TAPO_HUB_MAC, False, id="tapo_plug_in_hub_range"),
@@ -1509,14 +1882,14 @@ async def test_dhcp_new_hub_or_doorbell(
                 ("h100", KASA_HUB_RANGE_MACS[0]),
             )
         ),
-        pytest.param("hs100", OTHER_MAC, False, id="kasa_plug"),
+        pytest.param("hs100", LOCAL_MAC, False, id="kasa_plug"),
         pytest.param("kp115", KASA_HUB_MAC, False, id="kasa_smart_plug"),
-        pytest.param("h2", OTHER_MAC, False, id="model_too_short"),
-        pytest.param("h20", OTHER_MAC, False, id="hub_model_too_short"),
-        pytest.param("td2", OTHER_MAC, False, id="doorbell_model_too_short"),
-        pytest.param("td21", OTHER_MAC, False, id="doorbell_without_mac_end"),
+        pytest.param("h2", LOCAL_MAC, False, id="model_too_short"),
+        pytest.param("h20", LOCAL_MAC, False, id="hub_model_too_short"),
+        pytest.param("td2", LOCAL_MAC, False, id="doorbell_model_too_short"),
+        pytest.param("td21", LOCAL_MAC, False, id="doorbell_without_mac_end"),
         pytest.param("tapo_hub", TAPO_HUB_MAC, False, id="name_without_model"),
-        pytest.param("homeassistant", OTHER_MAC, False, id="unrelated"),
+        pytest.param("homeassistant", LOCAL_MAC, False, id="unrelated"),
     ],
 )
 async def test_dhcp_host_names(
@@ -1600,39 +1973,71 @@ async def test_dhcp_known_device(
 
 
 @pytest.mark.parametrize(("answers", "reason", "placeholders"), IDENTIFICATION_FAILURES)
-async def test_dhcp_identification_failure(
+@pytest.mark.parametrize(
+    ("source", "data"),
+    [
+        pytest.param(
+            SOURCE_DHCP,
+            DhcpServiceInfo(
+                ip=OTHER_HOST, hostname="c225_000011", macaddress="020000000011"
+            ),
+            id="dhcp",
+        ),
+        pytest.param(
+            SOURCE_INTEGRATION_DISCOVERY,
+            {CONF_HOST: OTHER_HOST, CONF_MAC: "02:00:00:00:00:11", CONF_NAME: "C225"},
+            id="search_of_a_hub",
+        ),
+    ],
+)
+async def test_discovery_identification_failure(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     answers: dict[str, dict[str, Any]],
     reason: str,
     placeholders: dict[str, str],
+    source: str,
+    data: Any,
 ) -> None:
-    """Test that a device announced on the network is dropped when it cannot be used."""
+    """Test that a discovered device is dropped when it cannot be used."""
     _unreachable(aioclient_mock, answers)
 
-    result = await _async_start(
-        hass,
-        SOURCE_DHCP,
-        DhcpServiceInfo(
-            ip=OTHER_HOST, hostname="c225_000011", macaddress="020000000011"
-        ),
-    )
+    result = await _async_start(hass, source, data)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == reason
     assert result["description_placeholders"] == placeholders
 
 
-async def test_dhcp_already_in_progress(
-    hass: HomeAssistant, camera_wire: PassthroughWire, fake_device: FakeDevice
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(SOURCE_DHCP, SOURCE_DHCP, id="dhcp_twice"),
+        pytest.param(SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY, id="dhcp_first"),
+        pytest.param(SOURCE_INTEGRATION_DISCOVERY, SOURCE_DHCP, id="search_first"),
+    ],
+)
+async def test_discovery_already_in_progress(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    first: str,
+    second: str,
 ) -> None:
-    """Test that a device announced twice is offered once."""
-    announcement = _announcement(fake_device)
-    assert (await _async_start(hass, SOURCE_DHCP, announcement))[
+    """Test that a device announced twice is offered once.
+
+    DHCP discovery and the search of a hub entry bind the same MAC address,
+    whichever finds the device first.
+    """
+    found = {
+        SOURCE_DHCP: _announcement(fake_device),
+        SOURCE_INTEGRATION_DISCOVERY: _found(fake_device, name="C225"),
+    }
+    assert (await _async_start(hass, first, found[first]))[
         "step_id"
     ] == "discovery_confirm"
 
-    result = await _async_start(hass, SOURCE_DHCP, announcement)
+    result = await _async_start(hass, second, found[second])
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_in_progress"
@@ -1654,10 +2059,11 @@ async def test_dhcp_device_a_hub_lists(
 ) -> None:
     """Test a device announced on the network that a hub of the integration lists.
 
-    While the entry of the hub is set up, a confirmation names the hub: the
-    device is reached through it as well, and once added on its own it is
-    no longer shown through the hub. A hub that lists the device with the
-    MAC address of the device is named before the login, and only then. A
+    While the entry of the hub is set up, a confirmation names the hub, and
+    the device as the hub shows it in Home Assistant: it is reached through
+    the hub as well, and stays one device once added on its own. A hub that
+    lists the device with the MAC address of the device is named before the
+    login, and only then. A
     hub that lists it with the MAC address of the hub, as some camera hub
     firmware does, is named once the login revealed the identifier of the
     device, before the device is added. A hub whose entry is not set up
@@ -1686,7 +2092,7 @@ async def test_dhcp_device_a_hub_lists(
     )
     assert result["type"] is FlowResultType.FORM
     placeholders = {"name": "C420", "host": PAIRED_HOST}
-    named = placeholders | {"hub": mock_config_entry.title}
+    named = placeholders | {"name": _name(camera), "hub": mock_config_entry.title}
     if loaded and not hub_mac:
         assert result["step_id"] == "discovery_confirm_hub"
         assert result["description_placeholders"] == named
@@ -1711,6 +2117,364 @@ async def test_dhcp_device_a_hub_lists(
 
 
 @pytest.mark.parametrize(
+    ("announced", "name"),
+    [
+        pytest.param(True, {CONF_NAME: "C225"}, id="named_by_the_search"),
+        pytest.param(False, {CONF_NAME: "C225"}, id="identified_over_http"),
+        pytest.param(True, {}, id="named_after_the_identified_model"),
+    ],
+)
+async def test_integration_discovery_of_another_device(
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    announced: bool,
+    name: dict[str, str],
+) -> None:
+    """Test that a device no hub lists that the search of a hub found is set up.
+
+    It is asked about with the steps of DHCP discovery, under the model the
+    search names it after, which stands even when the identification goes
+    over HTTP and reveals no model; without that name, it is named after the
+    model the identification revealed.
+    """
+    if announced:
+        discovery.result = _announced(fake_device, CAMERA)
+    result = await _async_start(
+        hass, SOURCE_INTEGRATION_DISCOVERY, _found(fake_device, **name)
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"] == {"name": "C225", "host": HOST}
+    assert _placeholders(result) == result["description_placeholders"].keys()
+    assert _digests(camera_wire) == 0
+
+    result = await _async_submit(hass, result, {})
+    assert result["step_id"] == "cloud_password"
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    result = await _async_submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == _camera_data(fake_device)
+    assert result["result"].unique_id == _mac(fake_device)
+    assert len(mock_setup_entry.mock_calls) == 1
+
+
+@pytest.mark.parametrize("source", [SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY])
+async def test_device_identified_under_another_address(
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    source: str,
+) -> None:
+    """Test a device that identifies under another MAC address than the one it was found by.
+
+    A device with two network interfaces may take its address from DHCP with
+    the one it does not report: it is set up under the one it reports. A host
+    that answered the search of a hub under one address and reports another
+    is no such device, and is dropped before anything is asked.
+    """
+    discovery.result = _announced(fake_device, CAMERA)
+    result = await _async_start(hass, source, _discovered(source, OTHER_MAC))
+
+    if source == SOURCE_INTEGRATION_DISCOVERY:
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "unsupported_device"
+        return
+    result = await _async_submit(hass, result, {})
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    result = await _async_submit(hass, result, {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == _mac(fake_device)
+
+
+@pytest.mark.parametrize(
+    "source", [SOURCE_USER, SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY]
+)
+@pytest.mark.parametrize("announced", [False, True], ids=["over_http", "over_udp"])
+async def test_device_that_reports_another_address_at_login(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    source: str,
+    announced: bool,
+) -> None:
+    """Test a device that logs in under another MAC address than the one told before.
+
+    The address of a lease, of an answer to the search of a hub or of the
+    identification may be the one of another device, whose entry would then
+    drive this one. A device discovered by DHCP or typed by a user is set up
+    under the address it reports at login, and a host the search of a hub
+    found is dropped, whether or not its identification revealed an address.
+    """
+    if announced:
+        discovery.result = _announced(fake_device, CAMERA) | {
+            "mac": OTHER_ANNOUNCED_MAC
+        }
+    result = await _async_reach_login(hass, source, OTHER_MAC)
+    assert result["step_id"] == "cloud_password"
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+
+    if source == SOURCE_INTEGRATION_DISCOVERY:
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "unsupported_device"
+        assert hass.config_entries.async_entries(DOMAIN) == []
+        return
+    result = await _async_submit(hass, result, {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == _mac(fake_device)
+
+
+@pytest.mark.parametrize(
+    ("source", "announced_mac"),
+    [
+        pytest.param(SOURCE_USER, OTHER_ANNOUNCED_MAC, id="user"),
+        pytest.param(SOURCE_DHCP, None, id="dhcp"),
+        pytest.param(SOURCE_DHCP, "00-00-00-00-00-00", id="dhcp_zero_announced"),
+        pytest.param(SOURCE_INTEGRATION_DISCOVERY, None, id="search"),
+        pytest.param(
+            SOURCE_INTEGRATION_DISCOVERY,
+            "00-00-00-00-00-00",
+            id="search_zero_announced",
+        ),
+    ],
+)
+@UNUSABLE_MACS
+async def test_device_that_reports_no_address_at_login(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    source: str,
+    announced_mac: str | None,
+    reported: str,
+) -> None:
+    """Test that a device that does not know its MAC address is set up under the one told before.
+
+    The address of the lease, of the answer to the search or of the
+    identification stands, and one the identification tells that any device
+    may report counts as none as well. An ignored offer of another device,
+    whose entry has no data, does not get in the way.
+    """
+    MockConfigEntry(
+        domain=DOMAIN, source=SOURCE_IGNORE, unique_id="00:00:5e:00:53:01"
+    ).add_to_hass(hass)
+    if announced_mac is not None:
+        discovery.result = _announced(fake_device, CAMERA) | {"mac": announced_mac}
+    identity(fake_device)["mac"] = reported
+    result = await _async_reach_login(hass, source, OTHER_MAC)
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    result = await _async_submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == OTHER_MAC
+
+
+@pytest.mark.parametrize("source", [SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY])
+async def test_discovery_at_the_address_of_an_entry(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    source: str,
+) -> None:
+    """Test that the device of an entry is not offered under the MAC address of another one.
+
+    Its identification reveals no MAC address: the entry at its host and port
+    stands for it, and nothing is logged in to.
+    """
+    entry = _update(hass, mock_config_entry)
+
+    result = await _async_start(hass, source, _discovered(source, OTHER_MAC))
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert _digests(camera_wire) == 0
+
+
+async def test_dhcp_device_known_once_logged_in(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+) -> None:
+    """Test a device announced under another MAC address than the one of its entry.
+
+    The entry is only recognised by the address the device reports at login:
+    it follows the device to its host, and no other entry is added.
+    """
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    result = await _async_submit(
+        hass,
+        await _async_start(hass, SOURCE_DHCP, _discovered(SOURCE_DHCP, OTHER_MAC)),
+        {},
+    )
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert entry.data[CONF_HOST] == HOST
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("platforms", [[]])
+@pytest.mark.parametrize("hub_mac", [False, True], ids=["own_mac", "hub_mac"])
+async def test_integration_discovery_of_a_device_a_hub_lists(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_setup_entry: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    hub_mac: bool,
+) -> None:
+    """Test a device the search of a hub found, which a hub of the integration lists.
+
+    It is asked about under the name it has in Home Assistant, or under the
+    one the search gives while nothing tells which device of Home Assistant
+    it is. A hub that lists it with its own MAC address is named
+    before the login, by a confirmation that tells to turn on the setting
+    that lets the device be reached directly and the camera account; a hub
+    that lists it with the MAC address of the hub is named once the login
+    revealed the identifier of the device, before the device is added.
+    Either way, the device is set up under its own MAC address.
+    """
+    camera = fake_device.children[HUB_CAMERA_ID]
+    if hub_mac:
+        _known_by_the_hub_mac(fake_device)
+    PassthroughWire(aioclient_mock, camera, host=PAIRED_HOST)
+    with patch(f"custom_components.{DOMAIN}.async_setup_entry", async_setup_entry):
+        await hass.config_entries.async_add(mock_config_entry)
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+
+    result = await _async_start(
+        hass,
+        SOURCE_INTEGRATION_DISCOVERY,
+        {
+            CONF_HOST: PAIRED_HOST,
+            CONF_MAC: format_mac(identity(camera)["mac"]),
+            CONF_NAME: "Hall camera",
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    placeholders = {"name": "Hall camera", "host": PAIRED_HOST}
+    named = placeholders | {"name": _name(camera), "hub": mock_config_entry.title}
+    if hub_mac:
+        assert result["step_id"] == "discovery_confirm"
+        assert result["description_placeholders"] == placeholders
+    else:
+        assert result["step_id"] == "discovery_confirm_hub"
+        assert result["description_placeholders"] == named
+        assert (
+            "Third-Party Compatibility"
+            in (STRINGS["config"]["step"]["discovery_confirm_hub"]["description"])
+        )
+    assert _placeholders(result) == result["description_placeholders"].keys()
+
+    result = await _async_submit(hass, result, {})
+    assert result["step_id"] == "cloud_password"
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    if hub_mac:
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "hub_confirm"
+        assert result["description_placeholders"] == named
+        assert _placeholders(result) == named.keys()
+        assert hass.config_entries.async_entries(DOMAIN) == [mock_config_entry]
+        result = await _async_submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == format_mac(identity(camera)["mac"])
+    assert result["data"][CONF_HOST] == PAIRED_HOST
+    assert mock_setup_entry.await_args.args[1] is result["result"]
+
+
+@pytest.mark.parametrize(
+    ("host", "failure", "state"),
+    [
+        pytest.param(FORMER_HOST, None, ConfigEntryState.LOADED, id="set_up"),
+        pytest.param(
+            FORMER_HOST, ConfigEntryError, ConfigEntryState.SETUP_ERROR, id="refused"
+        ),
+        pytest.param(
+            "camera.example",
+            ConfigEntryNotReady,
+            ConfigEntryState.SETUP_RETRY,
+            id="host_name",
+        ),
+    ],
+)
+async def test_integration_discovery_leaves_an_entry(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_setup_entry: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    host: str,
+    failure: type[ConfigEntryError | ConfigEntryNotReady] | None,
+    state: ConfigEntryState,
+) -> None:
+    """Test that the search only moves an entry whose device is not found where it is stored.
+
+    An answer to the search may come from any host: an entry that is set up,
+    or whose device was reached, keeps its address, and one stored under a
+    host name keeps that name, which follows its device. The entry is not
+    reloaded, and nothing is sent to the host.
+    """
+    entry = _update(hass, mock_config_entry, host=host)
+    mock_setup_entry.side_effect = failure
+    await hass.config_entries.async_setup(ENTRY_ID)
+    assert entry.state is state
+
+    result = await _async_start(hass, SOURCE_INTEGRATION_DISCOVERY, _found(fake_device))
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == host
+    assert entry.state is state
+    assert mock_setup_entry.await_count == 1
+    assert aioclient_mock.call_count == 0
+
+
+async def test_integration_discovery_moves_an_entry_in_setup_retry(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_setup_entry: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+) -> None:
+    """Test that the search moves an entry in setup retry to the address its device answered from.
+
+    Nothing is sent to the device: the flow aborts at once, and the entry
+    is reloaded at its new address.
+    """
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    mock_setup_entry.side_effect = ConfigEntryNotReady
+    await hass.config_entries.async_setup(ENTRY_ID)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    mock_setup_entry.side_effect = None
+
+    result = await _async_start(hass, SOURCE_INTEGRATION_DISCOVERY, _found(fake_device))
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_HOST] == HOST
+    assert entry.state is ConfigEntryState.LOADED
+    assert aioclient_mock.call_count == 0
+    assert discovery.probes == []
+    assert len(mock_setup_entry.mock_calls) == 2
+
+
+@pytest.mark.parametrize(
     ("fixture_name", "user_input"),
     [
         pytest.param("camera_c225", {}, id="camera"),
@@ -1731,13 +2495,19 @@ async def test_reauth(
     """Test that the account is asked again, checked, then stored.
 
     A device of the SMART dialect, a sensor hub on any of its login schemes
-    included, is offered its stored e-mail address back.
+    included, is offered its stored e-mail address back. The title of the
+    flow and its form both name the entry and the address of its device.
     """
     entry = _update(hass, mock_config_entry, password="expired-password")
     result = _translated(await entry.start_reauth_flow(hass))
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
-    assert result["description_placeholders"] == {"host": HOST, "name": entry.title}
+    flow = hass.config_entries.flow.async_get(result["flow_id"])
+    assert (
+        flow["context"]["title_placeholders"]
+        == result["description_placeholders"]
+        == {"host": HOST, "name": entry.title}
+    )
     schema = result["data_schema"].schema
     assert get_schema_suggested_value(schema, CONF_USERNAME) == user_input.get(
         CONF_USERNAME
@@ -1796,11 +2566,55 @@ async def test_logins_store_the_identity_of_the_device(
     assert entry.data == _camera_data(fake_device, **NEW_STREAM_ACCOUNT)
 
 
+@pytest.mark.parametrize("unique_id", [OTHER_MAC, "00:00:00:00:00:00"])
+@pytest.mark.parametrize(
+    "reported",
+    ["", "00-00-00-00-00-00", "FF-FF-FF-FF-FF-FF", "00-00-5E-00-53-01"],
+    ids=["none", "zeros", "ones", "other"],
+)
+@pytest.mark.parametrize("step", ["reauth", "reconfigure_host"])
+async def test_device_of_an_entry_told_by_its_identifier(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    step: str,
+    reported: str,
+    unique_id: str,
+) -> None:
+    """Test that a device that reports another MAC address than its entry has is still its own.
+
+    The entry is set up as long as its device reports the identifier it
+    stored, so its account can be renewed and its address changed as well,
+    whatever address the device reports. The entry keeps its unique id.
+    """
+    identity(fake_device)["mac"] = reported
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST, password="expired")
+    hass.config_entries.async_update_entry(entry, unique_id=unique_id)
+    if step == "reauth":
+        hass.config_entries.async_update_entry(entry, data=entry.data | {"host": HOST})
+        result = _translated(await entry.start_reauth_flow(hass))
+        result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+        assert result["reason"] == "reauth_successful"
+    else:
+        hass.config_entries.async_update_entry(
+            entry, data=entry.data | {CONF_PASSWORD: PASSWORD}
+        )
+        result = _translated(await entry.start_reconfigure_flow(hass))
+        result = await _async_identify(hass, result, {CONF_HOST: HOST})
+        assert result["reason"] == "reconfigure_successful"
+
+    assert (entry.data[CONF_HOST], entry.data[CONF_PASSWORD]) == (HOST, PASSWORD)
+    assert entry.unique_id == unique_id
+
+
 async def test_reauth_with_another_device(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
     """Test that an account accepted by another device than the one of the entry is not stored."""
-    entry = _update(hass, mock_config_entry, password="expired-password")
+    entry = _update(
+        hass, mock_config_entry, **OTHER_IDENTITY, password="expired-password"
+    )
     hass.config_entries.async_update_entry(entry, unique_id=OTHER_MAC)
     result = _translated(await entry.start_reauth_flow(hass))
 
@@ -1809,6 +2623,35 @@ async def test_reauth_with_another_device(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "unique_id_mismatch"
     assert entry.data[CONF_PASSWORD] == "expired-password"
+
+
+async def test_reauth_of_a_device_that_moves(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, fake_device: FakeDevice
+) -> None:
+    """Test an account asked again while the device takes another address.
+
+    Home Assistant does not reload an entry whose setup failed when DHCP
+    discovery moves it, so its form stays open: the account is checked at the
+    new address, which the entry keeps.
+    """
+    entry = _update(
+        hass, mock_config_entry, host=FORMER_HOST, password="expired-password"
+    )
+    entry.mock_state(hass, ConfigEntryState.SETUP_ERROR)
+    form = _translated(await entry.start_reauth_flow(hass))
+    assert form["description_placeholders"]["host"] == FORMER_HOST
+    result = await _async_start(hass, SOURCE_DHCP, _announcement(fake_device))
+    assert result["reason"] == "already_configured"
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+    result = await _async_submit(hass, form, {CONF_PASSWORD: "wrong-password"})
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert result["description_placeholders"]["host"] == HOST
+
+    result = await _async_submit(hass, form, {CONF_PASSWORD: PASSWORD})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data == entry_data(fake_device, TapoKasaEncryption.PASSTHROUGH)
 
 
 @pytest.mark.parametrize(
@@ -1954,6 +2797,41 @@ def _weak_camera(
     }
 
 
+@pytest.mark.parametrize(
+    ("announced", "secure", "stored"),
+    [
+        pytest.param(["1", "2"], True, SECURE_GENERATION, id="updated"),
+        pytest.param(None, True, SECURE_GENERATION, id="no_generation"),
+        pytest.param(["1", "2"], False, 2, id="older_login"),
+        pytest.param(None, False, None, id="older_login_without_generation"),
+    ],
+)
+async def test_user_flow_stores_the_generation_proved(
+    hass: HomeAssistant,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    announced: list[str] | None,
+    secure: bool,
+    stored: int | None,
+) -> None:
+    """Test the login generation stored for a camera that announces older ones, or none.
+
+    A camera that takes the secure login is known for it from then on,
+    whatever it announced, so that its entry never sends the MD5 form of the
+    password. The older login keeps the generation announced.
+    """
+    camera_wire.secure = secure
+    _weak_camera(discovery, fake_device, {"encrypt_type": announced})
+    result = await _async_identify(hass, await _async_start(hass), {CONF_HOST: HOST})
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    result = await _async_submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION]["login_version"] == stored
+    assert any("hashed" in login for login in camera_wire.logins) is not secure
+
+
 @pytest.mark.parametrize("announced", WEAK_CAMERA_ANNOUNCEMENTS)
 async def test_reconfigure_host_keeps_login_generation(
     hass: HomeAssistant,
@@ -2076,13 +2954,17 @@ async def test_reconfigure_host_offers_forwarded_port(
     entry = _update(
         hass,
         mock_config_entry,
-        connection=mock_config_entry.data[CONF_CONNECTION] | {CONF_PORT: 8443},
+        connection=mock_config_entry.data[CONF_CONNECTION]
+        | {CONF_PORT: FORWARDED_PORT},
     )
 
     result = _translated(await entry.start_reconfigure_flow(hass))
 
     assert result["step_id"] == "reconfigure_host"
-    assert get_schema_suggested_value(result["data_schema"].schema, CONF_PORT) == 8443
+    assert (
+        get_schema_suggested_value(result["data_schema"].schema, CONF_PORT)
+        == FORWARDED_PORT
+    )
 
 
 async def test_reconfigure_host_failure(
@@ -2092,7 +2974,10 @@ async def test_reconfigure_host_failure(
     mock_config_entry: MockConfigEntry,
     camera_wire: PassthroughWire,
 ) -> None:
-    """Test that a failed identification or login comes back to the address form."""
+    """Test that a failed identification or login comes back to the address form.
+
+    The form offers the address that was typed, not the one of the entry.
+    """
     _unreachable(aioclient_mock, {KLAP_REQUEST: {"content": b""}})
     entry = _update(hass, mock_config_entry, host=FORMER_HOST)
     result = _translated(await entry.start_reconfigure_flow(hass))
@@ -2101,6 +2986,10 @@ async def test_reconfigure_host_failure(
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reconfigure_host"
     assert result["errors"] == {"base": "unsupported_device"}
+    assert (
+        get_schema_suggested_value(result["data_schema"].schema, CONF_HOST)
+        == OTHER_HOST
+    )
 
     camera_wire.blocked = SUSPENSION
     result = await _async_identify(hass, result, {CONF_HOST: HOST})
@@ -2117,11 +3006,87 @@ async def test_reconfigure_host_failure(
     assert entry.data[CONF_HOST] == HOST
 
 
+async def test_reconfigure_host_of_an_entry_that_changes(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, fake_device: FakeDevice
+) -> None:
+    """Test that the address form starts from the entry as it is.
+
+    The address offered is the one the entry has once the form is shown, and
+    the accounts it has once the form is submitted are the ones that log in
+    and that it keeps.
+    """
+    entry = _update(
+        hass,
+        mock_config_entry,
+        host=FORMER_HOST,
+        password="expired-password",
+        **STREAM_ACCOUNT,
+    )
+    result = _translated(await entry.start_reconfigure_flow(hass))
+    hass.config_entries.async_update_entry(
+        entry, data=entry.data | {CONF_HOST: OTHER_HOST}
+    )
+    result = await _async_submit(hass, result, {"next_step_id": "reconfigure_host"})
+    assert (
+        get_schema_suggested_value(result["data_schema"].schema, CONF_HOST)
+        == OTHER_HOST
+    )
+
+    hass.config_entries.async_update_entry(
+        entry, data=entry.data | {CONF_PASSWORD: PASSWORD} | NEW_STREAM_ACCOUNT
+    )
+    result = await _async_identify(hass, result, {CONF_HOST: HOST})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == _camera_data(fake_device, **NEW_STREAM_ACCOUNT)
+
+
+@pytest.mark.parametrize("fixture_name", ["hub_h100"])
+async def test_reconfigure_host_after_another_host(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+) -> None:
+    """Test that a host typed by mistake does not count against the device of the entry.
+
+    It speaks a stronger login scheme than the hub of the entry and refuses
+    the account: the hub is still taken at its own address afterwards.
+    """
+    KlapWire(
+        aioclient_mock,
+        FakeDevice.load("chime_d100c"),
+        TapoKasaCredentials(username=ACCOUNT, password="another-password"),
+        base=f"http://{OTHER_HOST}",
+    )
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    result = _translated(await entry.start_reconfigure_flow(hass))
+    result = await _async_identify(hass, result, {CONF_HOST: OTHER_HOST})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert (
+        get_schema_suggested_value(result["data_schema"].schema, CONF_HOST)
+        == OTHER_HOST
+    )
+
+    _announce(discovery, fake_device)
+    result = await _async_identify(hass, result, {CONF_HOST: HOST})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == HOST
+
+
 @pytest.mark.parametrize(
     ("announced_mac", "unique_id", "digests"),
     [
         pytest.param(OTHER_ANNOUNCED_MAC, None, 0, id="mac_announced"),
         pytest.param(None, OTHER_MAC, 1, id="mac_read_at_login"),
+        pytest.param(
+            OTHER_ANNOUNCED_MAC, OTHER_MAC, 1, id="mac_of_the_entry_announced"
+        ),
     ],
 )
 async def test_reconfigure_host_with_another_device(
@@ -2134,10 +3099,14 @@ async def test_reconfigure_host_with_another_device(
     unique_id: str | None,
     digests: int,
 ) -> None:
-    """Test that an entry does not move to another device."""
+    """Test that an entry does not move to another device.
+
+    Neither does it when the device announces the MAC address of the entry
+    and reports its own at login.
+    """
     if announced_mac is not None:
         discovery.result = _announced(fake_device, CAMERA) | {"mac": announced_mac}
-    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    entry = _update(hass, mock_config_entry, **OTHER_IDENTITY, host=FORMER_HOST)
     hass.config_entries.async_update_entry(
         entry, unique_id=unique_id or entry.unique_id
     )
@@ -2149,6 +3118,42 @@ async def test_reconfigure_host_with_another_device(
     assert result["reason"] == "unique_id_mismatch"
     assert entry.data[CONF_HOST] == FORMER_HOST
     assert _digests(camera_wire) == digests
+
+
+@pytest.mark.parametrize("unique_id", [None, "00:00:00:00:00:00"], ids=["own", "zeros"])
+async def test_reconfigure_host_of_device_announcing_another_address(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+    unique_id: str | None,
+) -> None:
+    """Test that the stored password never goes to a device that announces another address.
+
+    The device is the one of the entry, which only its login would tell: the
+    reconfiguration stops at the MAC address it announces, whereas adding the
+    device at its new address moves the entry there.
+    """
+    discovery.result = _announced(fake_device, CAMERA) | {"mac": OTHER_ANNOUNCED_MAC}
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    hass.config_entries.async_update_entry(
+        entry, unique_id=unique_id or entry.unique_id
+    )
+    result = _translated(await entry.start_reconfigure_flow(hass))
+
+    result = await _async_identify(hass, result, {CONF_HOST: HOST})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data[CONF_HOST] == FORMER_HOST
+    assert _digests(camera_wire) == 0
+
+    result = await _async_reach_login(hass, SOURCE_USER, OTHER_MAC)
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert entry.data[CONF_HOST] == HOST
 
 
 async def test_reconfigure_host_of_another_entry(
@@ -2197,9 +3202,7 @@ async def test_reconfigure_loaded_entry_without_camera_account(
         ),
     )
     mock_config_entry.add_to_hass(hass)
-    mock_config_entry.runtime_data = TapoKasaRuntimeData(
-        device=device, coordinators={}, media=TapoKasaMedia()
-    )
+    mock_config_entry.runtime_data = TapoKasaRuntimeData(device=device, coordinators={})
     mock_config_entry.mock_state(hass, ConfigEntryState.LOADED)
 
     result = _translated(await mock_config_entry.start_reconfigure_flow(hass))
@@ -2303,6 +3306,40 @@ async def test_reconfigure_stream(
         fake_device, TapoKasaEncryption.PASSTHROUGH, **stored
     )
     assert entry.options == options
+
+
+@pytest.mark.parametrize(
+    "account", [NEW_STREAM_ACCOUNT, {}], ids=["replaced", "removed"]
+)
+async def test_reconfigure_stream_of_a_device_that_moves(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    stream_check: AsyncMock,
+    fake_device: FakeDevice,
+    account: dict[str, str],
+) -> None:
+    """Test a camera account changed while the device takes another address.
+
+    The account is checked at the address DHCP discovery gave the entry
+    after the form was shown, and the entry keeps that address.
+    """
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST, **STREAM_ACCOUNT)
+    form = _translated(await entry.start_reconfigure_flow(hass))
+    form = await _async_submit(hass, form, {"next_step_id": "reconfigure_stream"})
+    assert form["description_placeholders"] == {"host": FORMER_HOST}
+    result = await _async_start(hass, SOURCE_DHCP, _announcement(fake_device))
+    assert result["reason"] == "already_configured"
+
+    result = await _async_submit(hass, form, account)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == entry_data(
+        fake_device, TapoKasaEncryption.PASSTHROUGH, **account
+    )
+    assert [URL(call.args[1]).host for call in stream_check.await_args_list] == (
+        [HOST] if account else []
+    )
 
 
 async def test_options(
@@ -2486,9 +3523,7 @@ async def test_options_follow_the_reconfigured_camera_account(
     entry = _update(hass, mock_config_entry)
     assert entry.supports_options
 
-    entry.runtime_data = TapoKasaRuntimeData(
-        device=device, coordinators={}, media=TapoKasaMedia()
-    )
+    entry.runtime_data = TapoKasaRuntimeData(device=device, coordinators={})
     entry.mock_state(hass, ConfigEntryState.LOADED)
     result = _translated(await entry.start_reconfigure_flow(hass))
     assert result["type"] is FlowResultType.MENU
@@ -2499,6 +3534,9 @@ async def test_options_follow_the_reconfigured_camera_account(
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_STREAM_USERNAME] == STREAM_ACCOUNT[CONF_STREAM_USERNAME]
     assert entry.supports_options
+    # The reloads scheduled before the first one set the integration up would
+    # end with it as a single setup.
+    await hass.async_block_till_done()
 
     result = _translated(
         await hass.config_entries.options.async_init(entry.entry_id), "options"
@@ -2537,7 +3575,10 @@ async def test_options_follow_the_reconfigured_camera_account(
 async def test_no_options_for_ignored_device(hass: HomeAssistant) -> None:
     """Test that an ignored device, of which nothing is known, has no options."""
     entry = MockConfigEntry(
-        domain=DOMAIN, source=SOURCE_IGNORE, unique_id=OTHER_MAC, data={}
+        domain=DOMAIN,
+        source=SOURCE_IGNORE,
+        unique_id=OTHER_MAC,
+        data={},
     )
     entry.add_to_hass(hass)
 

@@ -56,12 +56,20 @@ from functools import cache, partial
 from typing import Any, Final, override
 from zoneinfo import ZoneInfo, available_timezones
 
-from homeassistant.components.select import SelectEntity, SelectEntityDescription
+from homeassistant.components.select import (
+    SelectEntity,
+    SelectEntityDescription,
+    SelectServiceArgument,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import (
+    ExtraStoredData,
+    RestoredExtraData,
+    RestoreEntity,
+)
 from homeassistant.util import dt as dt_util
 
 from .client import (
@@ -77,7 +85,7 @@ from .client import (
     catalog,
 )
 from .const import SENSITIVITY_NUMBERS, TapoKasaParameter, TapoKasaSensitivity
-from .coordinator import QUICK_RESPONSE_UNKNOWN, TapoKasaConfigEntry
+from .coordinator import TapoKasaConfigEntry
 from .entity import (
     MEMBER,
     TapoKasaEntity,
@@ -94,6 +102,7 @@ from .entity import (
     privacy_off,
     whole_number,
 )
+from .failures import QUICK_RESPONSE_UNKNOWN
 
 # Writes go through the single connection of a device, one at a time.
 PARALLEL_UPDATES = 1
@@ -1314,15 +1323,21 @@ class TapoKasaParameterSelect(
 ):
     """Select keeping a parameter of the actions of other entities."""
 
+    @property
+    @override
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        """Return the option set by the user, which no state shows during an outage."""
+        return RestoredExtraData({SelectServiceArgument.OPTION: self.current_option})
+
     @override
     async def async_added_to_hass(self) -> None:
         """Restore the option set by the user, when the device still offers it."""
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_state()) is not None and (
-            last.state in self._choices
-        ):
-            self._attr_current_option = last.state
-            self._async_keep(last.state)
+        if (extra := await self.async_get_last_extra_data()) is not None and (
+            option := extra.as_dict().get(SelectServiceArgument.OPTION)
+        ) in self._choices:
+            self._attr_current_option = option
+            self._async_keep(option)
 
     @override
     def _apply(self, snapshot: TapoKasaSnapshot) -> None:

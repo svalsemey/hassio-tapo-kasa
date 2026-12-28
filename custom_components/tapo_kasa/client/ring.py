@@ -54,8 +54,8 @@ RING_PORT: Final = 20005
 RING_DEBOUNCE: Final = 2.0
 
 # Address the socket listens on: every IPv4 interface, since doorbells and
-# hubs only speak IPv4.
-_BIND_ADDRESS: Final = "0.0.0.0"
+# hubs only speak IPv4. Bandit reports any address that covers every interface.
+_BIND_ADDRESS: Final = "0.0.0.0"  # nosec B104
 
 # Function a device registers, called without argument for each ring.
 type TapoKasaRingCallback = Callable[[], None]

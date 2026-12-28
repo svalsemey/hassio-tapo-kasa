@@ -8,11 +8,11 @@ device may send.
 
 The JSON values differ by their numbers. JSON_VALUES covers any value a
 device writes, its integers within 32 bits and its texts a little longer;
-FINITE_VALUES lets integers grow without bound, for the codecs that must
-carry them, and JSON_OBJECTS holds them in an object. COMPARABLE_VALUES adds
-the infinities Python decodes, and DECODED_VALUES not-a-number as well,
-which equals nothing, for the readers that must refuse whatever stands in
-place of a value. ANSWERS are the nested objects of the camera dialect,
+FINITE_VALUES takes every integer an answer is read with, those of 64 bits,
+for the codecs that must carry them, and JSON_OBJECTS holds them in an
+object. COMPARABLE_VALUES adds the infinities the client decodes, and
+DECODED_VALUES not-a-number as well, which equals nothing, for the readers
+that must refuse whatever stands in place of a value. ANSWERS are the nested objects of the camera dialect,
 whose members take the names answers use: plain members, the meta members
 that start with a dot, and the members named after a lens. COMPONENT_ENTRIES
 are entries of a component list in both shapes the families write, and in
@@ -30,6 +30,10 @@ from hypothesis import strategies as st
 
 # Floats a device writes: finite, since no device writes NaN or infinity.
 _FINITE_FLOATS: Final = st.floats(allow_nan=False, allow_infinity=False)
+
+# Integers the client reads as such in an answer, those of 64 bits, signed or
+# not: it reads a larger one as a float.
+_INTEGERS: Final = st.integers(-(2**63), 2**64 - 1)
 
 # Longest text and longest member name of a generated JSON value, most
 # elements of one of its containers and most values at its leaves: small
@@ -60,20 +64,20 @@ JSON_VALUES: Final = _json_values(
     st.integers(-(2**31), 2**31) | _FINITE_FLOATS, text_size=12
 )
 
-# Any JSON value a device writes, its integers of any size.
-FINITE_VALUES: Final = _json_values(st.integers() | _FINITE_FLOATS)
+# Any JSON value a device writes, its integers within 64 bits.
+FINITE_VALUES: Final = _json_values(_INTEGERS | _FINITE_FLOATS)
 
 # JSON objects as a device writes them, with values of FINITE_VALUES.
 JSON_OBJECTS: Final = st.dictionaries(
     st.text(max_size=_TEXT_SIZE), FINITE_VALUES, max_size=_CONTAINER_SIZE
 )
 
-# Any JSON value Python decodes that equals itself: the infinities, which
-# Python decodes as well, but no NaN.
-COMPARABLE_VALUES: Final = _json_values(st.integers() | st.floats(allow_nan=False))
+# Any JSON value the client decodes that equals itself: the infinities, which
+# it decodes as well, but no NaN.
+COMPARABLE_VALUES: Final = _json_values(_INTEGERS | st.floats(allow_nan=False))
 
-# Any JSON value Python decodes, NaN and the infinities among them.
-DECODED_VALUES: Final = _json_values(st.integers() | st.floats())
+# Any JSON value the client decodes, NaN and the infinities among them.
+DECODED_VALUES: Final = _json_values(_INTEGERS | st.floats())
 
 # Identifiers of the few synthetic devices the entries of a generated list of
 # devices name, so that a list often names a device twice.

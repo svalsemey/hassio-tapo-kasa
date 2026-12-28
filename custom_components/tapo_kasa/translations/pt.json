@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "Estado do cartão SD",
+        "name": "Estado do armazenamento",
         "state": {
           "normal": "Normal",
           "no_card": "Sem cartão"
         }
       },
       "sd_card_total_space": {
-        "name": "Espaço total do cartão SD"
+        "name": "Espaço total de armazenamento"
       },
       "sd_card_free_space": {
-        "name": "Espaço livre do cartão SD"
+        "name": "Espaço livre de armazenamento"
       },
       "sd_card_usage": {
-        "name": "Utilização do cartão SD"
+        "name": "Utilização do armazenamento"
       },
       "oldest_recording": {
         "name": "Gravação mais antiga"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "O dispositivo {device} representa a sua entrada de configuração e não pode ser eliminado sozinho: elimine antes a entrada de configuração"
     },
+    "remove_listed_root_device": {
+      "message": "O dispositivo {device} consta da lista do hub {hub}: desassocie-o do hub na aplicação Tapo e, depois, elimine a sua entrada de configuração"
+    },
     "remove_paired_device": {
       "message": "O dispositivo {device} continua emparelhado com o hub {hub}: desemparelhe-o com o respetivo botão Desemparelhar dispositivo ou na aplicação Tapo, e depois sairá do Home Assistant por si só ou poderá ser eliminado"
     },
     "remove_paired_camera": {
-      "message": "O dispositivo {device} continua emparelhado com o hub {hub}: desemparelhe-o do hub na aplicação Tapo, e depois sairá do Home Assistant por si só ou poderá ser eliminado"
+      "message": "O dispositivo {device} continua emparelhado com o hub {hub}: desemparelhe-o do hub na aplicação Tapo, e depois permanecerá no Home Assistant, onde poderá ser eliminado ou configurado separadamente"
     },
     "remove_listed_camera": {
-      "message": "O hub {hub} continua a listar o dispositivo {device}: remova-o do hub na aplicação Tapo, e depois sairá do Home Assistant por si só ou poderá ser eliminado"
+      "message": "O dispositivo {device} continua a constar da lista do hub {hub}: remova-o do hub na aplicação Tapo, e depois permanecerá no Home Assistant, onde poderá ser eliminado ou configurado separadamente"
+    },
+    "missing_unique_id": {
+      "message": "Esta entrada de configuração não tem um ID exclusivo para dar nome ao seu dispositivo: elimine-a e adicione o dispositivo novamente"
+    },
+    "relayed_by_hub": {
+      "message": "O hub {hub} comunica com este dispositivo através da sua própria ligação de rádio, pelo que o dispositivo não está acessível na rede: é mostrado através do hub {hub} até voltar a juntar-se à rede"
+    },
+    "unexpected_device": {
+      "message": "O dispositivo neste endereço não é o desta entrada: reconfigure a entrada com o novo endereço do seu dispositivo"
+    },
+    "record_unreadable": {
+      "message": "Não foi possível ler a lista guardada das câmaras e campainhas do hub: verifique o disco e as permissões da pasta de configuração e tente novamente"
     },
     "quick_response_unknown": {
       "message": "A resposta rápida já não existe na campainha"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "A sua conta TP-Link",
-        "description": "O Home Assistant controla o dispositivo em {host} diretamente na sua rede local, com a **conta TP-Link** em que o dispositivo está registado: aquela com que inicia sessão na aplicação Tapo. O dispositivo não aceita nenhuma outra conta para este fim, e é por isso que esta é pedida em primeiro lugar: com ela, o Home Assistant identifica o dispositivo, descobre o que este oferece e, depois, gere as suas definições, controlos, imagens e gravações. Só é necessária a palavra-passe. É enviada apenas ao dispositivo, nunca à nuvem da TP-Link.\n\nA compatibilidade com terceiros tem de estar ativada na aplicação Tapo, em Eu > Serviços de terceiros > Compatibilidade com terceiros (Eu > Tapo Lab em versões mais antigas da aplicação).\n\nNo caso de uma câmara com vídeo em direto, o passo seguinte pede uma segunda conta, distinta: a **conta da câmara**.",
+        "description": "O Home Assistant controla o dispositivo em {host} diretamente na sua rede local, com a **conta TP-Link** em que o dispositivo está registado: aquela com que inicia sessão na aplicação Tapo. O dispositivo não aceita nenhuma outra conta para este fim, e é por isso que esta é pedida em primeiro lugar: com ela, o Home Assistant identifica o dispositivo, descobre o que este oferece e, depois, gere as suas definições, controlos, imagens e gravações. Só é necessária a palavra-passe. É enviada apenas ao dispositivo, nunca à nuvem da TP-Link.\n\nA compatibilidade com terceiros tem de estar ativada na aplicação Tapo, em Eu > Serviços de terceiros > Compatibilidade com terceiros (Eu > Tapo Lab em versões mais antigas da aplicação).\n\nNo caso de uma câmara ou campainha ligada à corrente elétrica, ser-lhe-á depois pedida uma segunda conta, distinta: a **conta da câmara**.",
         "data": {
           "password": "Palavra-passe"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "A sua conta TP-Link",
-        "description": "O dispositivo em {host} inicia sessão com a conta TP-Link em que está registado. As credenciais só são enviadas ao dispositivo, nunca à nuvem.",
+        "description": "O Home Assistant inicia sessão no dispositivo em {host} com a **conta TP-Link** em que o dispositivo está registado: aquela com que inicia sessão na aplicação Tapo. As credenciais só são enviadas ao dispositivo, nunca à nuvem.",
         "data": {
           "username": "Email",
           "password": "Palavra-passe"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "Dispositivo TP-Link descoberto",
-        "description": "Pretende configurar {name} ({host})? Em seguida, irá introduzir a sua conta TP-Link e, para uma câmara com vídeo em direto, a conta da câmara."
+        "description": "Pretende configurar {name} ({host})? Em seguida, irá introduzir a sua conta TP-Link e, para uma câmara ou campainha ligada à corrente elétrica, a conta da câmara."
       },
       "discovery_confirm_hub": {
         "title": "Dispositivo TP-Link descoberto",
-        "description": "Pretende configurar {name} ({host}) separadamente? Também é acessível através de {hub}: depois de adicionado aqui, é acedido diretamente, com tudo o que oferece, e {hub} deixa de o mostrar. Em seguida, irá introduzir a sua conta TP-Link e, para uma câmara com vídeo em direto, a conta da câmara."
+        "description": "{name} consta da lista de {hub} e também responde na sua rede em {host}. Configure-o separadamente para tirar partido de tudo o que oferece, incluindo as suas transmissões de vídeo e os seus eventos se estiver ligado à corrente elétrica: permanece um único dispositivo no Home Assistant, ligado a {hub}, que continua a acrescentar-lhe o que só {hub} fornece. Antes de continuar, ative a compatibilidade com terceiros na aplicação Tapo, em Eu > Serviços de terceiros > Compatibilidade com terceiros (Eu > Tapo Lab em versões mais antigas da aplicação) e, se estiver ligado à corrente elétrica (uma câmara ou campainha alimentada por bateria não tem conta da câmara), crie a conta da câmara que as suas transmissões e deteções utilizam, nas definições do dispositivo, em Definições avançadas > Conta da câmara. Em seguida, irá introduzir a sua conta TP-Link e, se estiver ligado à corrente elétrica, essa conta da câmara."
+      },
+      "older_login": {
+        "title": "Verifique primeiro o dispositivo",
+        "description": "{name} ({host}) aceita inícios de sessão da mesma forma que os dispositivos e firmwares mais antigos: recebe a sua palavra-passe TP-Link, numa forma que pode ser reutilizada, antes de ter provado que é o seu dispositivo, e outro dispositivo da sua rede poderia responder no seu lugar. Antes de continuar, verifique na aplicação Tapo se {host} é o endereço IP do seu dispositivo e atualize aí o firmware, se for proposta uma atualização. Se não for o endereço do seu dispositivo, feche esta janela."
       },
       "hub_confirm": {
         "title": "Dispositivo TP-Link descoberto",
-        "description": "Pretende configurar {name} ({host}) separadamente? Também é acessível através de {hub}: depois de adicionado aqui, é acedido diretamente, com tudo o que oferece, e {hub} deixa de o mostrar."
+        "description": "{name} ({host}) também consta da lista de {hub}. Configurado separadamente, é acedido diretamente, com tudo o que oferece, e permanece um único dispositivo no Home Assistant, ligado a {hub}, que continua a acrescentar-lhe o que só {hub} fornece. Pretende continuar e configurá-lo separadamente?"
       },
       "reauth_confirm": {
         "title": "Reautenticar",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "Endereço de email da sua conta TP-Link, escrito exatamente como na aplicação Tapo.",
-          "password": "Palavra-passe atual da sua conta TP-Link."
+          "password": "Palavra-passe atual da sua conta TP-Link, e não a da conta da câmara."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Preencha o nome de utilizador e a palavra-passe, ou deixe ambos vazios",
       "invalid_auth": "O dispositivo recusou as credenciais. Verifique se são as da sua conta TP-Link, e não as da conta da câmara, e, para uma câmara, uma campainha ou um hub, se a compatibilidade com terceiros está ativada na aplicação Tapo",
       "invalid_host": "Introduza um endereço IP ou um nome de anfitrião válido",
-      "invalid_stream_auth": "O dispositivo recusou a conta da câmara, verifique o nome de utilizador e a palavra-passe",
+      "invalid_stream_auth": "O dispositivo recusou a conta da câmara, verifique o nome de utilizador e a palavra-passe: são os criados em Definições avançadas > Conta da câmara, e não os da sua conta TP-Link",
       "login_scheme": "O dispositivo passou para outro método de início de sessão, por exemplo após uma atualização do firmware, e também recusou o início de sessão com ele. Certifique-se de que a integração está atualizada e, em seguida, introduza novamente o endereço do dispositivo para que seja identificado de novo",
       "third_party_compatibility": "O dispositivo recusa as aplicações locais. Na aplicação Tapo, com o dispositivo online, ative a Compatibilidade com terceiros em Eu > Serviços de terceiros, ou desative-a e volte a ativá-la se já estiver ativada, e tente novamente. Reinicie o dispositivo se continuar a recusar",
       "unsupported_device": "O dispositivo ou o seu método de início de sessão não é suportado"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} mudou o seu método de início de sessão",
-      "description": "{name} mudou a forma como aceita inícios de sessão, por exemplo após uma atualização do firmware, e o Home Assistant não conseguiu iniciar sessão com o novo método. Atualize a integração, reconfigure-a para garantir que o endereço do dispositivo continua correto e verifique a conta na aplicação Tapo. Este problema desaparece no próximo início de sessão bem-sucedido."
+      "description": "{name} mudou a forma como aceita inícios de sessão, por exemplo após uma atualização do firmware, e o Home Assistant não conseguiu iniciar sessão com o novo método. Atualize a integração, reconfigure-a para garantir que o endereço do dispositivo continua correto e verifique a sua conta TP-Link na aplicação Tapo. Este problema desaparece no próximo início de sessão bem-sucedido."
     },
     "third_party_compatibility": {
       "title": "{name} recusa o início de sessão do Home Assistant",
       "description": "{name} recusa o início de sessão das aplicações locais. Na aplicação Tapo, abra a página Serviços de terceiros e ative a Compatibilidade com terceiros; se já estiver ativada, desative-a e volte a ativá-la. Este problema desaparece no próximo início de sessão bem-sucedido."
     },
     "sd_card": {
-      "title": "O cartão SD de {name} requer atenção",
-      "description": "{name} comunica um problema com o seu cartão SD, pelo que as suas gravações podem não ser guardadas. Verifique o cartão na aplicação Tapo e, em seguida, formate-o ou substitua-o. Este problema desaparece assim que o cartão voltar a funcionar corretamente."
+      "title": "O armazenamento de {name} requer atenção",
+      "description": "{name} comunica um problema com o seu cartão SD ou com o seu armazenamento integrado, pelo que as suas gravações podem não ser guardadas. Verifique o armazenamento na aplicação Tapo. Se for um cartão SD, formate-o ou substitua-o. Este problema desaparece assim que o armazenamento voltar a funcionar corretamente."
     },
     "device_locked": {
       "title": "{name} suspendeu os inícios de sessão",

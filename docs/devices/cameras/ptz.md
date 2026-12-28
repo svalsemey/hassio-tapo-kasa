@@ -7,7 +7,7 @@ a dual-lens camera. The cameras with a pan and tilt motor are the C200, C210,
 C220, C225, C246D, C520WS, TC40 and TC70 (and, unconfirmed, the C230,
 C530W, C545D, TC71 and TC72). For each function it gives the requests, their members with
 type, range and enumeration, the models and firmware differences, the known
-quirks, and what the integration does with it in version 0.0.1: its buttons,
+quirks, and what the integration does with it in version 0.0.3: its buttons,
 selects, switches, numbers and actions, each with its status.
 
 Image and light settings, including privacy mode, are in
@@ -627,7 +627,7 @@ retry sends `cruiseStop` to the same child.
 | `-40209` | Invalid arguments, for example a `motor` section without `move` | `invalid_params` with the method |
 | `-40106`, `-40105`, `-40210` | Method or section not supported | a read is held back then given up; a write raises `unsupported_setting` (`-40106`), `invalid_params` (`-40210`) or `method_refused` (`-40105`) |
 
-The translation of the codes is in `custom_components/tapo_kasa/coordinator.py`
+The translation of the codes is in `custom_components/tapo_kasa/failures.py`
 (`_REFUSAL_KEYS`, `error_translation`); the texts are in `strings.json`
 under `exceptions`.
 

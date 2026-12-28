@@ -201,8 +201,8 @@ actions:
 ## Look at the gate when it opens
 
 Turn a pan and tilt camera towards the gate when the gate opens. First point
-the camera at the gate with its move buttons, then save the position once as
-a preset named *Gate*, from **Developer tools → Actions**:
+the camera at the gate with its move buttons, then save the position once as a
+preset named *Gate*, from **Settings → Tools → Actions**:
 
 <details>
 <summary>Example YAML configuration of the action</summary>

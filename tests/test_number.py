@@ -645,7 +645,7 @@ async def test_alarm_section_read_alternately(
     assert [
         entry.entity_id
         for entry in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
-        if entry.unique_id == f"{ENTRY_ID}_siren_duration"
+        if entry.unique_id == f"{mock_config_entry.unique_id}_siren_duration"
     ] == [SIREN_DURATION]
     assert "does not generate unique IDs" not in caplog.text
 
@@ -803,7 +803,7 @@ async def test_entities_per_doorbell(
     assert entity_registry.async_get_entity_id(
         NUMBER_DOMAIN,
         DOMAIN,
-        f"{ENTRY_ID}_doorbell_volume_{format_mac(BACK_DOORBELL)}",
+        f"{init_integration.unique_id}_doorbell_volume_{format_mac(BACK_DOORBELL)}",
     ) == (DOORBELL_VOLUME)
 
     def settings(params: JsonObject) -> JsonObject:
@@ -827,7 +827,7 @@ async def test_entities_per_doorbell(
     assert entity_registry.async_get_entity_id(
         NUMBER_DOMAIN,
         DOMAIN,
-        f"{ENTRY_ID}_doorbell_duration_{format_mac(SIDE_DOORBELL)}",
+        f"{init_integration.unique_id}_doorbell_duration_{format_mac(SIDE_DOORBELL)}",
     ) == ("number.hallway_chime_doorbell_3_duration")
     assert hass.states.get("number.hallway_chime_doorbell_3_duration").state == "0"
 

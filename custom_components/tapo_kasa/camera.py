@@ -13,23 +13,29 @@ A device without a camera account serves no stream: a battery powered
 camera, a camera paired with a hub, or a mains camera configured without
 one. It gets a single camera entity that shows stills.
 
-Stills come from the media service of the device, shared by the runtime
-data of the entry, which takes them with the main lens. A streaming entity
-falls back on a still of its stream when the media service does not answer,
-and the entities of the second lens always take their stills from their
-stream. A still is taken by a task of the config entry, so that a request
-that stops waiting for it does not cut the exchange with the device short;
-a request made while a still is being taken waits for that one instead of
-asking for another. A camera that has something else to show, the still of
-its stream or its latest still, waits for the device a few seconds only,
-since the media service may be busy with a recording being downloaded. A
-battery powered device is asked for a still no more often than it is read,
-the latest still standing in between, since every still wakes it up, and a
+Stills come from the media service of the device, which its coordinator
+gives and which takes them with the main lens. A streaming entity falls back
+on a still of its stream when the media service does not answer, and the
+entities of the second lens always take their stills from their stream. A
+still is taken by a task of the config entry, so that a request that stops
+waiting for it does not cut the exchange with the device short; a request
+made while a still is being taken waits for that one instead of asking for
+another. A camera that has something else to show, the still of its stream
+or its latest still, waits for the device a few seconds only, since the
+media service may be busy with a recording being downloaded. A battery
+powered device is asked for a still no more often than it is read, the
+latest still standing in between, since every still wakes it up, and a
 device that failed to take one is not asked again for a while. A streaming
-entity whose device failed to deliver a still in time several times in a
-row takes its stills from its stream for an hour, then asks the device
-again: some firmware never answers in time, which would hold every request
-for the whole wait.
+entity whose device failed to deliver a still in time several times in a row
+takes its stills from its stream for an hour, then asks the device again:
+some firmware never answers in time, which would hold every request for the
+whole wait.
+
+While another device answers at the address of the entry, the camera gives
+neither stream nor still: that device may take the same accounts, and what it
+films would show under the name of this one. The stream being played is
+stopped, and leaving the streams out of what the camera supports has Home
+Assistant close the WebRTC sessions.
 
 The camera is on while privacy mode leaves its lens unmasked, and switching
 the camera on or off switches privacy mode. Motion detection is the setting
@@ -71,7 +77,7 @@ from .const import (
     DOMAIN,
     MANUFACTURER,
 )
-from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator, TapoKasaDeviceMedia
+from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
 from .entity import (
     TapoKasaEntity,
     TapoKasaEntityDescription,
@@ -82,6 +88,7 @@ from .entity import (
     secondary_lenses,
 )
 from .events import stream_credentials
+from .media import TapoKasaDeviceMedia
 from .services import (
     async_record_plan_request,
     delete_preset_request,
@@ -326,7 +333,7 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         """Read privacy mode, motion detection and the model of the device.
 
         The camera can be switched on and off once the device reports its
-        privacy mode.
+        privacy mode, and streams while the device answers at its address.
         """
         motion = _setting(snapshot, _MOTION_DETECTION)
         self._attr_is_on = privacy_off(snapshot)
@@ -337,6 +344,7 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         self._attr_supported_features = (
             CameraEntityFeature.STREAM
             if self.entity_description.stream is not None
+            and not self.coordinator.displaced
             else CameraEntityFeature(0)
         ) | (
             CameraEntityFeature.ON_OFF
@@ -345,11 +353,45 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         )
 
     @override
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Stop what another device films once it answers in place of this one.
+
+        The still kept may be one of that device, taken before a refresh met
+        it, so another one is due once the device answers again.
+        """
+        if self.coordinator.displaced:
+            self._still = None
+            self._still_due = dt_util.utcnow()
+            if self.stream is not None:
+                self.hass.async_create_task(
+                    self.stream.stop(), f"{DOMAIN} stop of {self.entity_id}"
+                )
+        super()._handle_coordinator_update()
+
+    @override
+    async def async_create_stream(self) -> stream.Stream | None:
+        """Return the stream of the camera, None while another device answers."""
+        return (
+            None if self.coordinator.displaced else await super().async_create_stream()
+        )
+
+    @override
     async def stream_source(self) -> str | None:
-        """Return the RTSP address of the stream, camera account included."""
-        if (path := self.entity_description.stream) is None or (
-            account := stream_credentials(data := self.coordinator.config_entry.data)
-        ) is None:
+        """Return the RTSP address of the stream, camera account included.
+
+        There is none while another device answers at the address.
+        """
+        if (
+            self.coordinator.displaced
+            or (path := self.entity_description.stream) is None
+            or (
+                account := stream_credentials(
+                    data := self.coordinator.config_entry.data
+                )
+            )
+            is None
+        ):
             return None
         return rtsp_url(data[CONF_HOST], account, path)
 
@@ -360,8 +402,13 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         """Return a still of the camera, from the device or from the stream.
 
         A streaming camera whose device failed to deliver its stills lately
-        takes them from its stream without asking the device.
+        takes them from its stream without asking the device. There is no
+        still while another device answers at the address, nor once a refresh
+        met it while a still was waited for: the stream standing in for that
+        still would show what the other device films.
         """
+        if self.coordinator.displaced:
+            return None
         description = self.entity_description
         image = (
             await self._async_device_still()
@@ -369,7 +416,11 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
             and dt_util.utcnow() >= self._stream_stills_until
             else None
         )
-        if image is None and description.stream is not None:
+        if (
+            image is None
+            and description.stream is not None
+            and not self.coordinator.displaced
+        ):
             return await async_get_stream_image(self, width=width, height=height)
         return image
 
@@ -436,13 +487,12 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         its stream rather than on an older still, and the device is not
         asked again before the retry delay. A refused password does not
         start the reauthentication of the entry: the media service answers
-        apart from the connection the coordinator checks.
+        apart from the connection the coordinator checks. A still that ends
+        once a refresh met another device at the address is dropped, since
+        that device may have taken it.
         """
-        entry = self.coordinator.config_entry
         try:
-            self._still = await _async_take_still(
-                await entry.runtime_data.media.async_get(entry, self.coordinator)
-            )
+            still = await _async_take_still(await self.coordinator.async_media())
         except (TapoKasaError, HomeAssistantError) as err:
             _LOGGER.debug(
                 "No still from the media service of %s: %s", self.entity_id, err
@@ -450,7 +500,9 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
             self._still = None
             self._still_due = dt_util.utcnow() + max(self._still_interval, _STILL_RETRY)
         else:
-            self._still_due = dt_util.utcnow() + self._still_interval
+            if not self.coordinator.displaced:
+                self._still = still
+                self._still_due = dt_util.utcnow() + self._still_interval
 
     @override
     async def async_will_remove_from_hass(self) -> None:

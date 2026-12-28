@@ -11,6 +11,7 @@ from custom_components.tapo_kasa import entity, select
 from custom_components.tapo_kasa.client import (
     JsonObject,
     TapoKasaAlarmVolume,
+    TapoKasaConnectionError,
     TapoKasaDeviceInfo,
     TapoKasaDeviceKind,
     TapoKasaDialect,
@@ -24,16 +25,17 @@ from hypothesis import given, strategies as st
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
-    mock_restore_cache,
+    mock_restore_cache_with_extra_data,
     snapshot_platform,
 )
 from syrupy.assertion import SnapshotAssertion
 
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
 from homeassistant.components.select import (
-    ATTR_OPTION,
     ATTR_OPTIONS,
     DOMAIN as SELECT_DOMAIN,
     SERVICE_SELECT_OPTION,
+    SelectServiceArgument,
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -240,9 +242,24 @@ async def _select(hass: HomeAssistant, entity_id: str, option: str) -> None:
     await hass.services.async_call(
         SELECT_DOMAIN,
         SERVICE_SELECT_OPTION,
-        {ATTR_ENTITY_ID: entity_id, ATTR_OPTION: option},
+        {ATTR_ENTITY_ID: entity_id, SelectServiceArgument.OPTION: option},
         blocking=True,
     )
+
+
+async def _played_tone(hass: HomeAssistant, fake_device: FakeDevice) -> str:
+    """Press the button that plays the chime and return the tone the chime plays."""
+    before = len(fake_device.writes())
+    await hass.services.async_call(
+        BUTTON_DOMAIN,
+        SERVICE_PRESS,
+        {ATTR_ENTITY_ID: "button.hallway_chime_play_chime"},
+        blocking=True,
+    )
+    [call] = fake_device.writes()[before:]
+    assert call.method == "play_alarm"
+    tone: str = call.params["alarm_type"]
+    return tone
 
 
 def _options(hass: HomeAssistant, entity_id: str) -> list[str]:
@@ -1523,7 +1540,7 @@ async def test_every_sensitivity_shown_not_written(
     """
     key = f"{detection}_detection_sensitivity"
     entity_id = entity_registry.async_get_entity_id(
-        SELECT_DOMAIN, DOMAIN, f"{init_integration.entry_id}_{key}"
+        SELECT_DOMAIN, DOMAIN, f"{init_integration.unique_id}_{key}"
     )
     assert entity_id is not None
     shown = hass.states.get(entity_id).state
@@ -1719,28 +1736,76 @@ async def test_chime_tones_as_whole_numbers(
 
 
 @pytest.mark.parametrize(
-    ("fixture_name", "stored", "state"),
+    ("fixture_name", "stored", "state", "played"),
     [
-        ("chime_d100c", "4", "4"),
-        ("chime_d100c", "Lost tone", STATE_UNKNOWN),
+        ("chime_d100c", "4", "4", "4"),
+        ("chime_d100c", "Lost tone", STATE_UNKNOWN, "1"),
     ],
 )
+@pytest.mark.parametrize("platforms", [[Platform.BUTTON, Platform.SELECT]])
 async def test_ring_tone(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
     stored: str,
     state: str,
+    played: str,
 ) -> None:
-    """Test the tone of the ring played on demand, kept here and sent to no device."""
-    mock_restore_cache(hass, (State(RING_TONE, stored),))
+    """Test the tone of the ring played on demand, kept here and sent to no device.
+
+    The tone restored is the one the button plays from the start. Without
+    any, the button plays the tone the chime stores for its first doorbell.
+    """
+    mock_restore_cache_with_extra_data(
+        hass, ((State(RING_TONE, stored), {"option": stored}),)
+    )
     await setup_integration(hass, mock_config_entry)
     assert hass.states.get(RING_TONE).state == state
+    assert await _played_tone(hass, fake_device) == played
+    writes = len(fake_device.writes())
 
     await _select(hass, RING_TONE, "5")
 
     assert hass.states.get(RING_TONE).state == "5"
-    assert fake_device.writes() == []
+    assert len(fake_device.writes()) == writes
+    assert await _played_tone(hass, fake_device) == "5"
+
+
+@pytest.mark.parametrize("fixture_name", ["chime_d100c"])
+@pytest.mark.parametrize(
+    ("picked", "state", "played"), [("5", "5", "5"), (None, STATE_UNKNOWN, "1")]
+)
+@pytest.mark.parametrize("platforms", [[Platform.BUTTON, Platform.SELECT]])
+async def test_ring_tone_kept_through_an_outage(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    picked: str | None,
+    state: str,
+    played: str,
+) -> None:
+    """Test the tone picked before an outage of the chime during which the entry reloads.
+
+    The state stored then tells that the chime is unavailable, not the tone.
+    """
+    await setup_integration(hass, mock_config_entry)
+    if picked is not None:
+        await _select(hass, RING_TONE, picked)
+    with patch.object(
+        mock_config_entry.runtime_data.device,
+        "async_refresh",
+        side_effect=TapoKasaConnectionError,
+    ):
+        for _ in range(2):
+            await advance(hass, freezer)
+    assert hass.states.get(RING_TONE).state == STATE_UNAVAILABLE
+
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert hass.states.get(RING_TONE).state == state
+    assert await _played_tone(hass, fake_device) == played
 
 
 @pytest.mark.parametrize("fixture_name", ["chime_d100c"])
@@ -2114,7 +2179,7 @@ def _pick_other(state: State) -> tuple[str, dict[str, Any]] | None:
         )
     ) is None:
         return None
-    return SERVICE_SELECT_OPTION, {ATTR_OPTION: option}
+    return SERVICE_SELECT_OPTION, {SelectServiceArgument.OPTION: option}
 
 
 @pytest.mark.parametrize("fixture_name", fixtures_to_set_up())

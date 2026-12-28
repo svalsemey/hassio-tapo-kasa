@@ -20,14 +20,35 @@ markers = [
 ]
 
 # Mutation testing of the client, which mutation.yml runs on a copy of the
-# checkout. mypy reports in JSON, the form mutmut reads, so that the mutants
-# strict typing rejects are counted apart from those the tests kill.
+# checkout. A mutant runs the tests of the client that reach its function, and
+# those alone: they cover the client by themselves, while the tests of the
+# entities, of the coordinators and of the config flow reach most of its
+# functions as well, so that a mutant that survives would run the whole suite.
+# The tests of the package read its source, which holds every mutant there.
+# mypy reports in JSON, the form mutmut reads, so that the mutants strict
+# typing rejects are counted apart from those the tests kill. It leaves out
+# the attributes the constructors declare, which each mutant of a constructor
+# declares again: no mutation is at fault there.
 [tool.mutmut]
 source_paths = ["custom_components"]
 only_mutate = ["custom_components/tapo_kasa/client/*"]
 pytest_add_cli_args = ["-p", "no:cacheprovider", "-q"]
-pytest_add_cli_args_test_selection = ["tests"]
-type_check_command = ["mypy", "--config-file", "pyproject.toml", "--output", "json"]
+pytest_add_cli_args_test_selection = [
+  "tests",
+  "-k",
+  "(test_client_ or test_transport_machine) and not test_client_package",
+]
+type_check_command = [
+  "mypy",
+  "--config-file",
+  "pyproject.toml",
+  "--disable-error-code",
+  "no-redef",
+  "--disable-error-code",
+  "has-type",
+  "--output",
+  "json",
+]
 
 [tool.coverage.run]
 branch = true

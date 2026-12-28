@@ -13,7 +13,7 @@ and the three lamps a camera may carry: the white lamp (shown as a spotlight),
 the floodlight and the night light. For each setting it gives the requests,
 their members with type, range and enumeration, the models and firmware
 differences, the known quirks, and what the integration does with it in
-version 0.0.1.
+version 0.0.3.
 
 Pan, tilt, presets, patrols and tracking are in [ptz.md](ptz.md). Detections
 are in [detection.md](detection.md), the siren and light alarm in
@@ -259,7 +259,7 @@ What the integration does:
 | Switch `privacy_mode` (Privacy mode), configuration category | Reads `LENS_MASK` at `lens_mask.lens_mask_info.enabled`; on when `"on"`. Writes `setLensMaskConfig` with `"on"` or `"off"` (`switch.py`, `SWITCHES`). | Implemented |
 | Camera entities | Shown on while privacy mode is off. Turning a camera entity off switches privacy mode on, turning it on switches it off. The on/off feature is offered only while the device reports privacy mode (`camera.py`, `TapoKasaCamera._apply`, `async_turn_on`, `async_turn_off`). | Implemented |
 | Pan and tilt buttons, preset and patrol selects, calibration button | Unavailable while privacy mode is on (`entity.py`, `privacy_off`). | Implemented |
-| Error `-64324` | Raised as the translated error `privacy_mode_on` ("The device refuses this request while privacy mode is on") (`coordinator.py`, `_REFUSAL_KEYS`). | Implemented |
+| Error `-64324` | Raised as the translated error `privacy_mode_on` ("The device refuses this request while privacy mode is on") (`failures.py`, `_REFUSAL_KEYS`). | Implemented |
 
 ## Privacy zones
 
@@ -1025,7 +1025,7 @@ described in [ptz.md](ptz.md#dual-lens-cameras-linkage-between-the-lenses).
 
 The full list of codes is in
 [protocols/requests.md](../../protocols/requests.md). The translation of
-errors is in `custom_components/tapo_kasa/coordinator.py`
+errors is in `custom_components/tapo_kasa/failures.py`
 (`_REFUSAL_KEYS`, `error_translation`).
 
 ## Integration summary

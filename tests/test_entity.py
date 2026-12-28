@@ -11,17 +11,20 @@ import asyncio
 from collections.abc import Generator, Mapping
 from dataclasses import replace
 from datetime import timedelta
+import importlib
 import logging
 from typing import Any, Final
 from unittest.mock import Mock, patch
 
 from aiohttp import ClientConnectionError
-from custom_components.tapo_kasa import switch
+from custom_components.tapo_kasa import _PLATFORMS, switch
 from custom_components.tapo_kasa.client import (
+    LENSED_KINDS,
     JsonObject,
     TapoKasaDeviceInfo,
     TapoKasaDeviceKind,
     TapoKasaDialect,
+    TapoKasaQuery,
     TapoKasaSnapshot,
     TapoKasaTriggerLog,
     TapoKasaTrvState,
@@ -31,11 +34,9 @@ from custom_components.tapo_kasa.const import DOMAIN, MANUFACTURER, SIGNAL_NEW_D
 from custom_components.tapo_kasa.coordinator import (
     TapoKasaConfigEntry,
     TapoKasaCoordinator,
-    build_device_info,
-    device_identifier,
-    mac_identifier,
 )
 from custom_components.tapo_kasa.entity import (
+    _HUB_LISTS,
     MEMBER,
     TapoKasaEntity,
     TapoKasaEntityDescription,
@@ -43,6 +44,7 @@ from custom_components.tapo_kasa.entity import (
     async_execute,
     async_track_entities,
     chime_doorbells,
+    entity_unique_id,
     has_temperature_unit,
     integer,
     main_lens,
@@ -55,12 +57,15 @@ from custom_components.tapo_kasa.entity import (
     whole_number,
 )
 from custom_components.tapo_kasa.number import NUMBERS
+from custom_components.tapo_kasa.placement import build_device_info
+from custom_components.tapo_kasa.products import NO_ENTRIES
 from custom_components.tapo_kasa.sensor import SENSORS
 from custom_components.tapo_kasa.switch import TapoKasaSwitchEntityDescription
 from freezegun.api import FrozenDateTimeFactory
 from hypothesis import given, strategies as st
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import SOURCE_REAUTH
@@ -75,7 +80,7 @@ from homeassistant.const import (
     Platform,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant, is_callback
+from homeassistant.core import Event, HomeAssistant, callback, is_callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
@@ -86,6 +91,8 @@ from .conftest import (
     ATTEMPTS,
     ENTITY_LOGGER,
     ENTRY_ID,
+    GARDEN_APART,
+    GENERAL_HUB,
     GIVEN_UP_RETRY,
     HUB_CAMERA_ID,
     HUB_FIXTURE,
@@ -93,13 +100,15 @@ from .conftest import (
     NO_SUCH_METHOD,
     REFUSED,
     advance,
+    async_add_own_entry,
     flow_sources,
     give_up,
+    identifier_of,
     setup_integration,
     until_held,
 )
 from .fake_device import FakeCall, FakeDevice
-from .strategies import DECODED_VALUES, MAC_OCTETS, MAC_SEPARATORS
+from .strategies import DECODED_VALUES
 from .wire_passthrough import PassthroughWire
 
 # Entities of the camera reached directly and of the camera paired with a hub.
@@ -158,6 +167,16 @@ LENS_SWITCH: Final = TapoKasaSwitchEntityDescription(
     write_path=("system", MEMBER, "enabled"),
 )
 
+# Switch made up for a camera a hub lists apart, which shows a setting the
+# hub lists the camera with.
+HUB_STORAGE: Final = TapoKasaSwitchEntityDescription(
+    key="hub_storage",
+    query=catalog.GENERAL_ENTRY,
+    path=("hub_storage_enabled",),
+    on_value=True,
+    method="setHubStorage",
+)
+
 # Identity of a camera made up for the tests of the member functions.
 INFO: Final = TapoKasaDeviceInfo(
     device_id="0000000000000000000000000000000000000001",
@@ -210,112 +229,85 @@ def _online(device: FakeDevice, online: bool) -> None:
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
-async def test_device_info(init_integration: TapoKasaConfigEntry) -> None:
-    """Test the device information of a hub and of the devices paired with it."""
-    root, child, sensor = (
-        coordinator.device.info
-        for coordinator in init_integration.runtime_data.coordinators.values()
-    )
+async def test_device_info(
+    device_registry: dr.DeviceRegistry, init_integration: TapoKasaConfigEntry
+) -> None:
+    """Test the registry devices of a hub and of the devices paired with it.
 
-    assert device_identifier(ENTRY_ID, root) == ENTRY_ID
-    assert build_device_info(ENTRY_ID, root) == DeviceInfo(
-        identifiers={(DOMAIN, ENTRY_ID)},
-        connections={(CONNECTION_NETWORK_MAC, "02:00:00:00:a2:00")},
-        manufacturer=MANUFACTURER,
-        model="H200",
-        name="Hallway hub",
-        hw_version="1.0",
-        sw_version="1.3.6 Build 240829 Rel.71119n",
-        via_device_id=None,
+    The hub is known by its unique id and its MAC address, the camera it
+    lists by the address the hub lists it with and its link under the hub,
+    and the sensor by its link alone: what a sub-GHz device reports as its
+    MAC address is no network address.
+    """
+    coordinators = init_integration.runtime_data.coordinators
+    root, child, sensor = (
+        coordinators[device_id].async_device_entry()
+        for device_id in (
+            init_integration.runtime_data.device.info.device_id,
+            HUB_CAMERA_ID,
+            HUB_SENSOR_ID,
+        )
     )
-    assert build_device_info(ENTRY_ID, child, via_device_id="hub") == DeviceInfo(
-        identifiers={(DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}")},
-        connections={(CONNECTION_NETWORK_MAC, "02:00:00:00:c4:20")},
-        manufacturer=MANUFACTURER,
-        model="C420",
-        name="Garden camera",
-        hw_version="1.0",
-        sw_version="1.2.9 Build 20250310 rel.48211",
-        via_device_id="hub",
+    hub_key, _ = identifier_of(HUB_FIXTURE)
+    camera_key, camera_link = identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)
+    _, sensor_link = identifier_of(HUB_FIXTURE, HUB_SENSOR_ID)
+
+    assert root is not None
+    assert root.identifiers == {(DOMAIN, hub_key)}
+    assert root.connections == {(CONNECTION_NETWORK_MAC, hub_key)}
+    assert (root.manufacturer, root.model, root.name, root.via_device_id) == (
+        MANUFACTURER,
+        "H200",
+        "Hallway hub",
+        None,
     )
-    # What a sub-GHz device reports as its MAC address is no network address.
-    assert build_device_info(ENTRY_ID, sensor, via_device_id="hub") == DeviceInfo(
-        identifiers={(DOMAIN, f"{ENTRY_ID}_{HUB_SENSOR_ID}")},
+    assert (root.hw_version, root.sw_version) == (
+        "1.0",
+        "1.3.6 Build 240829 Rel.71119n",
+    )
+    assert child is not None
+    assert camera_key == "02:00:00:00:c4:20"
+    assert child.identifiers == {(DOMAIN, camera_key), (DOMAIN, camera_link)}
+    assert child.connections == {(CONNECTION_NETWORK_MAC, camera_key)}
+    assert (child.model, child.name, child.via_device_id) == (
+        "C420",
+        "Garden camera",
+        root.id,
+    )
+    assert sensor is not None
+    assert sensor.identifiers == {(DOMAIN, sensor_link)}
+    assert sensor.connections == set()
+    assert (sensor.model, sensor.name, sensor.via_device_id) == (
+        "T315",
+        "Cellar sensor",
+        root.id,
+    )
+    assert all(device.config_entry_id == ENTRY_ID for device in (root, child, sensor))
+
+
+def test_build_device_info() -> None:
+    """Test that the identity and the link of a device come only when given."""
+    identifiers = {(DOMAIN, "02:00:00:00:c2:60")}
+    connections = {(CONNECTION_NETWORK_MAC, "02:00:00:00:c2:60")}
+
+    assert build_device_info(identifiers, connections, name="Porch") == DeviceInfo(
+        identifiers=identifiers,
+        connections=connections,
+        manufacturer=MANUFACTURER,
+        name="Porch",
+    )
+    assert build_device_info(
+        identifiers, set(), name="Porch", info=INFO, via_device_id=None
+    ) == DeviceInfo(
+        identifiers=identifiers,
         connections=set(),
         manufacturer=MANUFACTURER,
-        model="T315",
-        name="Cellar sensor",
-        hw_version="1.0",
-        sw_version="1.8.0 Build 230921 Rel.091519",
-        via_device_id="hub",
+        name="Porch",
+        model="C246D",
+        hw_version=None,
+        sw_version=None,
+        via_device_id=None,
     )
-    assert build_device_info(ENTRY_ID, replace(child, mac="")).connections == set()
-    # A child that reports the MAC address of its hub would be taken for it,
-    # and one that reports the address of another child would be merged
-    # with it.
-    assert (
-        build_device_info(
-            ENTRY_ID,
-            replace(child, mac=root.mac),
-            via_device_id="hub",
-            claimed={mac_identifier(root.mac)},
-        ).connections
-        == set()
-    )
-    assert (
-        build_device_info(
-            ENTRY_ID,
-            child,
-            via_device_id="hub",
-            claimed={mac_identifier(root.mac), mac_identifier(child.mac)},
-        ).connections
-        == set()
-    )
-    # An address enters a connection in the form Home Assistant identifies
-    # devices by, and a device is told from the others whichever form it
-    # reports.
-    assert build_device_info(
-        ENTRY_ID,
-        replace(child, mac="02-00-00-00-C4-20"),
-        via_device_id="hub",
-        claimed={mac_identifier(root.mac)},
-    ).connections == {(CONNECTION_NETWORK_MAC, "02:00:00:00:c4:20")}
-    assert (
-        build_device_info(
-            ENTRY_ID,
-            replace(child, mac="02-00-00-00-A2-00"),
-            via_device_id="hub",
-            claimed={mac_identifier("02000000A200")},
-        ).connections
-        == set()
-    )
-
-
-@given(MAC_OCTETS, MAC_SEPARATORS, st.booleans(), MAC_OCTETS)
-def test_claimed_mac_address(
-    octets: list[int], separator: str, upper: bool, other: list[int]
-) -> None:
-    """Test that a device is known by its MAC address unless another one claims it."""
-    written = separator.join(f"{octet:02x}" for octet in octets)
-    info = replace(INFO, mac=written.upper() if upper else written, parent_id="hub")
-    identifier = ":".join(f"{octet:02x}" for octet in octets)
-    unclaimed = {":".join(f"{octet:02x}" for octet in other)} - {identifier}
-
-    assert build_device_info(ENTRY_ID, info, claimed={identifier}).connections == set()
-    assert build_device_info(ENTRY_ID, info, claimed=unclaimed).connections == {
-        (CONNECTION_NETWORK_MAC, identifier)
-    }
-
-
-@given(MAC_OCTETS, MAC_SEPARATORS, st.booleans())
-def test_mac_identifier(octets: list[int], separator: str, upper: bool) -> None:
-    """Test that every form of a MAC address gives one identifier, kept as it is."""
-    written = separator.join(f"{octet:02x}" for octet in octets)
-
-    identifier = mac_identifier(written.upper() if upper else written)
-
-    assert identifier == ":".join(f"{octet:02x}" for octet in octets)
-    assert mac_identifier(identifier) == identifier
 
 
 def test_member_id() -> None:
@@ -362,11 +354,20 @@ async def test_identity_of_the_coordinator(
         for entry in entries
     )
 
+    entities = hass.data[DATA_INSTANCES][SWITCH_DOMAIN].entities
+    assert all(
+        entity.device_info is None
+        and entity.device_entry is not None
+        and entity.device_entry.id == entity.registry_entry.device_id
+        for entity in entities
+    )
+
     child = _entity(hass, CHILD_LED)
     with patch.object(child.coordinator, "identifier", "elsewhere"):
         entity = switch.TapoKasaSwitch(child.coordinator, child.entity_description)
     assert entity.unique_id == f"elsewhere_{child.entity_description.key}"
-    assert entity.device_info == DeviceInfo(identifiers={(DOMAIN, "elsewhere")})
+    assert entity.device_info is None
+    assert entity.device_entry == child.coordinator.async_device_entry()
 
 
 async def test_entity_added_when_its_value_appears(
@@ -707,9 +708,7 @@ def test_unix_seconds(value: Any, seconds: int | None) -> None:
         (21, 21),
         (-0.5, -0.5),
         (0, 0),
-        (10**300, 10**300),
-        (10**400, None),
-        (-(10**400), None),
+        (2**64 - 1, 2**64 - 1),
         (float("nan"), None),
         (float("inf"), None),
         (float("-inf"), None),
@@ -720,11 +719,7 @@ def test_unix_seconds(value: Any, seconds: int | None) -> None:
     ],
 )
 def test_measurement(value: Any, measured: float | None) -> None:
-    """Test which JSON values are measurements.
-
-    An integer too large for a float, which the JSON parser takes, is none,
-    and reading it raises nothing.
-    """
+    """Test which JSON values are measurements."""
     assert measurement(value) == measured
 
 
@@ -840,10 +835,12 @@ async def test_entities_per_doorbell(
     writes it in.
     """
     assert _entity_id(
-        entity_registry, f"{ENTRY_ID}_doorbell_ring_{FRONT_DOORBELL_ID}"
+        entity_registry,
+        f"{init_integration.unique_id}_doorbell_ring_{FRONT_DOORBELL_ID}",
     ) == (FRONT_RING)
     assert _entity_id(
-        entity_registry, f"{ENTRY_ID}_doorbell_ring_{BACK_DOORBELL_ID}"
+        entity_registry,
+        f"{init_integration.unique_id}_doorbell_ring_{BACK_DOORBELL_ID}",
     ) == (BACK_RING)
     assert _entity(hass, BACK_RING).translation_placeholders == {"member": "2"}
     assert hass.states.get(BACK_RING).attributes[ATTR_FRIENDLY_NAME] == (
@@ -867,7 +864,7 @@ async def test_entities_per_doorbell(
     assert hass.states.get(BACK_RING).state == STATE_ON
     assert hass.states.get(SIDE_RING).state == STATE_ON
     assert _entity(hass, SIDE_RING).unique_id == (
-        f"{ENTRY_ID}_doorbell_ring_{SIDE_DOORBELL_ID}"
+        f"{init_integration.unique_id}_doorbell_ring_{SIDE_DOORBELL_ID}"
     )
 
     entities = er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
@@ -898,7 +895,7 @@ async def test_doorbell_registered_as_written_stays(
     written = entity_registry.async_get_or_create(
         Platform.SWITCH,
         DOMAIN,
-        f"{ENTRY_ID}_doorbell_ring_{FRONT_DOORBELL}",
+        f"{mock_config_entry.unique_id}_doorbell_ring_{FRONT_DOORBELL}",
         config_entry=mock_config_entry,
         suggested_object_id="front_ring_as_written",
     )
@@ -908,7 +905,10 @@ async def test_doorbell_registered_as_written_stays(
 
     assert entity_registry.async_get(written.entity_id).unique_id == written.unique_id
     assert (
-        _entity_id(entity_registry, f"{ENTRY_ID}_doorbell_ring_{FRONT_DOORBELL_ID}")
+        _entity_id(
+            entity_registry,
+            f"{mock_config_entry.unique_id}_doorbell_ring_{FRONT_DOORBELL_ID}",
+        )
         == FRONT_RING
     )
     assert hass.states.get(FRONT_RING).state == STATE_ON
@@ -924,8 +924,10 @@ async def test_entities_per_lens(
     fake_device: FakeDevice,
 ) -> None:
     """Test the entities of each lens of a dual-lens camera beyond the first."""
-    assert _entity_id(entity_registry, f"{ENTRY_ID}_lens_1") is None
-    assert (moving := _entity_id(entity_registry, f"{ENTRY_ID}_lens_2")) is not None
+    assert _entity_id(entity_registry, f"{init_integration.unique_id}_lens_1") is None
+    assert (
+        moving := _entity_id(entity_registry, f"{init_integration.unique_id}_lens_2")
+    ) is not None
     assert _entity(hass, moving).translation_placeholders == {"member": "Moving lens"}
     assert hass.states.get(moving).state == STATE_OFF
 
@@ -941,7 +943,9 @@ async def test_entities_per_lens(
     )
     await advance(hass, freezer)
     assert hass.states.get(moving).state == STATE_UNAVAILABLE
-    assert (third := _entity_id(entity_registry, f"{ENTRY_ID}_lens_3")) is not None
+    assert (
+        third := _entity_id(entity_registry, f"{init_integration.unique_id}_lens_3")
+    ) is not None
     assert _entity(hass, third).translation_placeholders == {"member": "3"}
     assert hass.states.get(third).state == STATE_OFF
 
@@ -983,9 +987,13 @@ async def test_component_and_derived_value(
     init_integration: TapoKasaConfigEntry,
 ) -> None:
     """Test an entity gated on a component and one showing a derived value."""
-    assert _entity_id(entity_registry, f"{ENTRY_ID}_gated") is not None
-    assert _entity_id(entity_registry, f"{ENTRY_ID}_gated_out") is None
-    derived = _entity_id(entity_registry, f"{ENTRY_ID}_derived")
+    assert (
+        _entity_id(entity_registry, f"{init_integration.unique_id}_gated") is not None
+    )
+    assert (
+        _entity_id(entity_registry, f"{init_integration.unique_id}_gated_out") is None
+    )
+    derived = _entity_id(entity_registry, f"{init_integration.unique_id}_derived")
     assert hass.states.get(derived).state == STATE_ON
     assert _entity(hass, derived).translation_placeholders == {}
 
@@ -999,7 +1007,7 @@ async def test_native_write_read_again_later(
     fake_device: FakeDevice,
 ) -> None:
     """Test a write through a native verb to a device that applies it late."""
-    entity_id = _entity_id(entity_registry, f"{ENTRY_ID}_native")
+    entity_id = _entity_id(entity_registry, f"{init_integration.unique_id}_native")
     reads = _reads(fake_device)
 
     await _switch(hass, SERVICE_TURN_OFF, entity_id)
@@ -1036,7 +1044,9 @@ async def test_unload_while_read_after_write_waits(
     the device never answers it, even once it would.
     """
     await _switch(
-        hass, SERVICE_TURN_OFF, _entity_id(entity_registry, f"{ENTRY_ID}_native")
+        hass,
+        SERVICE_TURN_OFF,
+        _entity_id(entity_registry, f"{init_integration.unique_id}_native"),
     )
     reads = _reads(fake_device)
     gate = fake_device.gate("getDeviceInfo")
@@ -1080,7 +1090,9 @@ async def test_write_without_read(
     reads = _reads(fake_device)
 
     await _switch(
-        hass, SERVICE_TURN_OFF, _entity_id(entity_registry, f"{ENTRY_ID}_unread")
+        hass,
+        SERVICE_TURN_OFF,
+        _entity_id(entity_registry, f"{init_integration.unique_id}_unread"),
     )
 
     assert fake_device.requests("setLedStatus") == [
@@ -1359,8 +1371,11 @@ async def test_kinds(
     entity_registry: er.EntityRegistry, init_integration: TapoKasaConfigEntry
 ) -> None:
     """Test that an entity is created only for the kinds of device it is meant for."""
-    assert _entity_id(entity_registry, f"{ENTRY_ID}_for_hubs") is None
-    assert _entity_id(entity_registry, f"{ENTRY_ID}_for_cameras") is not None
+    assert _entity_id(entity_registry, f"{init_integration.unique_id}_for_hubs") is None
+    assert (
+        _entity_id(entity_registry, f"{init_integration.unique_id}_for_cameras")
+        is not None
+    )
 
 
 async def test_context_is_the_read_of_the_value(
@@ -1383,15 +1398,15 @@ async def test_context_is_the_read_of_the_value(
 async def test_devices_paired_at_run_time(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     init_integration: TapoKasaConfigEntry,
 ) -> None:
     """Test that the entities follow the coordinators a hub announces.
 
     A coordinator the entry no longer holds is let go when the hub announces
-    a change, and a new one gets the entities its device calls for, even
-    those of a device that was paired before under the same identifier.
+    a change, and a new one gets the entities its device calls for once it
+    placed its device, even those of a device that was paired before under
+    the same identifier.
     """
     coordinators = init_integration.runtime_data.coordinators
     assert isinstance(coordinators, dict)
@@ -1403,20 +1418,26 @@ async def test_devices_paired_at_run_time(
     async_dispatcher_send(hass, signal)
     assert len(unpaired._listeners) == listeners - 1
 
-    device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}"), ENTRY_ID
-    )
-    assert device is not None
+    assert (device := unpaired.async_device_entry()) is not None
     for entry in er.async_entries_for_device(entity_registry, device.id):
         entity_registry.async_remove(entry.entity_id)
     await hass.async_block_till_done()
     assert hass.states.get(CHILD_LED) is None
     assert not unpaired._listeners
 
-    paired = TapoKasaCoordinator(hass, init_integration, unpaired.device, hub=root)
+    paired = TapoKasaCoordinator(
+        hass, init_integration, unpaired.device, key=unpaired.identifier, hub=root
+    )
     await paired.async_refresh()
     coordinators[HUB_CAMERA_ID] = paired
+    # A coordinator adds its entities once it placed the device they are
+    # attached to.
     async_dispatcher_send(hass, signal)
+    await hass.async_block_till_done()
+    assert hass.states.get(CHILD_LED) is None
+
+    root._async_place(paired, NO_ENTRIES)
+    paired.async_update_listeners()
     await hass.async_block_till_done()
     assert hass.states.get(CHILD_LED).state == STATE_ON
     assert hass.states.get(HUB_LED).state == STATE_ON
@@ -1440,3 +1461,228 @@ def test_tracking_runs_in_the_event_loop() -> None:
     Assistant runs a function so marked there rather than in the executor.
     """
     assert is_callback(async_track_entities)
+
+
+@pytest.mark.parametrize(
+    ("identifier", "member", "unique_id"),
+    [
+        # The device reached directly, keyed by the unique id of its entry.
+        ("02:00:00:00:a2:00", None, "02:00:00:00:a2:00_doorbell"),
+        # A camera a hub lists, keyed by the address the hub lists it with.
+        ("02:00:00:00:c4:20", None, "02:00:00:00:c4:20_doorbell"),
+        # A device a hub lists by no address of its own, keyed by its link.
+        (
+            f"02:00:00:00:a2:00_{HUB_SENSOR_ID}",
+            None,
+            f"02:00:00:00:a2:00_{HUB_SENSOR_ID}_doorbell",
+        ),
+        # An entity of a member, which gives its address as Home Assistant
+        # writes it.
+        (
+            "02:00:00:00:a2:00",
+            FRONT_DOORBELL,
+            f"02:00:00:00:a2:00_doorbell_{FRONT_DOORBELL_ID}",
+        ),
+    ],
+)
+def test_entity_unique_id(identifier: str, member: str | None, unique_id: str) -> None:
+    """Test that the unique id of an entity starts with the key of its product."""
+    description = TapoKasaEntityDescription(
+        key="doorbell", query=catalog.CHIME_ALARMS, members_fn=chime_doorbells
+    )
+
+    assert (
+        entity_unique_id(Mock(identifier=identifier), description, member) == unique_id
+    )
+
+
+def _platform_descriptions() -> Generator[tuple[str, list[TapoKasaEntityDescription]]]:
+    """Yield the descriptions every platform module of the integration holds."""
+    for platform in _PLATFORMS:
+        module = importlib.import_module(f"custom_components.tapo_kasa.{platform}")
+        yield (
+            platform,
+            [
+                description
+                for value in vars(module).values()
+                for description in (value if isinstance(value, tuple) else (value,))
+                if isinstance(description, TapoKasaEntityDescription)
+            ],
+        )
+
+
+def test_hub_lists_share_no_unique_id() -> None:
+    """Test that what a hub lists of a device shares no unique id with what the device reads.
+
+    The keys of the descriptions a hub feeds from the list of the cameras it
+    lists apart are not those of any other description of their platform,
+    and the entry a hub lists a device with in its child list exists only
+    for the sub-GHz devices, never for a camera or a doorbell: the entities
+    a hub provides for a product another entry owns never take the unique
+    id of an entity of that entry.
+    """
+    assert {query.key for query in _HUB_LISTS} == {
+        catalog.CHILD_ENTRY.key,
+        catalog.GENERAL_ENTRY.key,
+    }
+    assert catalog.CHILD_ENTRY.kinds is not None
+    assert not catalog.CHILD_ENTRY.kinds & LENSED_KINDS
+    for platform, descriptions in _platform_descriptions():
+        assert descriptions, platform
+        listed = {d.key for d in descriptions if d.query is catalog.GENERAL_ENTRY}
+        read = {d.key for d in descriptions if d.query is not catalog.GENERAL_ENTRY}
+        assert not listed & read, platform
+
+
+def _held_snapshot(
+    snapshot: TapoKasaSnapshot, query: TapoKasaQuery
+) -> TapoKasaSnapshot:
+    """Return a snapshot that also reports the status LED, as the device reports it."""
+    return replace(
+        snapshot,
+        values={**snapshot.values, query.key: {"led": {"config": {"enabled": "on"}}}},
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
+@pytest.mark.parametrize("descriptions", [(HUB_STORAGE, LATE_SWITCH)])
+async def test_held_coordinator_adds_what_the_hub_lists(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that a hub adds only what it lists of a camera that has an entry of its own.
+
+    The entities are attached to the device of the camera, which its own
+    entry owns, and come from the list of the hub alone, even when the
+    snapshot of the coordinator of the hub reports another value.
+    """
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, GARDEN_APART, reachable=True
+    )
+    await setup_integration(hass, mock_config_entry)
+
+    held = mock_config_entry.runtime_data.coordinators[GARDEN_APART]
+    assert held.held
+    assert held.owner == own.entry.entry_id
+    assert (device := held.async_device_entry()) is not None
+    assert device.config_entry_id == own.entry.entry_id
+
+    def attached() -> dict[str, str]:
+        """Return the unique ids of the switches of the camera, with their entry."""
+        return {
+            entity.unique_id: entity.config_entry_id
+            for entity in er.async_entries_for_device(entity_registry, device.id)
+        }
+
+    assert attached() == {
+        f"{held.identifier}_hub_storage": mock_config_entry.entry_id,
+        f"{own.entry.unique_id}_native": own.entry.entry_id,
+    }
+
+    held.async_set_updated_data(_held_snapshot(held.data, catalog.LED))
+    await hass.async_block_till_done()
+    assert attached() == {
+        f"{held.identifier}_hub_storage": mock_config_entry.entry_id,
+        f"{own.entry.unique_id}_native": own.entry.entry_id,
+    }
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_entities_wait_for_the_device_of_their_entry(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: TapoKasaConfigEntry,
+) -> None:
+    """Test that a coordinator adds nothing on a device gone or of another entry.
+
+    The entities it skips come once its device is back in the entry it
+    provides them for.
+    """
+    coordinators = init_integration.runtime_data.coordinators
+    assert isinstance(coordinators, dict)
+    root = coordinators[init_integration.runtime_data.device.info.device_id]
+    signal = SIGNAL_NEW_DEVICE.format(ENTRY_ID)
+    unpaired = coordinators.pop(HUB_CAMERA_ID)
+    async_dispatcher_send(hass, signal)
+    assert (device := unpaired.async_device_entry()) is not None
+    for entry in er.async_entries_for_device(entity_registry, device.id):
+        entity_registry.async_remove(entry.entity_id)
+    await hass.async_block_till_done()
+
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    device_registry.async_update_device(device.id, new_config_entry_id=other.entry_id)
+    paired = TapoKasaCoordinator(
+        hass, init_integration, unpaired.device, key=unpaired.identifier, hub=root
+    )
+    paired.device_id = device.id
+    await paired.async_refresh()
+    coordinators[HUB_CAMERA_ID] = paired
+    async_dispatcher_send(hass, signal)
+    await hass.async_block_till_done()
+    assert hass.states.get(CHILD_LED) is None
+
+    device_registry.async_remove_device(device.id)
+    paired.async_update_listeners()
+    await hass.async_block_till_done()
+    assert hass.states.get(CHILD_LED) is None
+
+    root._async_place(paired, NO_ENTRIES)
+    paired.async_update_listeners()
+    await hass.async_block_till_done()
+    assert hass.states.get(CHILD_LED).state == STATE_ON
+    assert paired.async_device_entry() is not None
+    assert entity_registry.async_get(CHILD_LED).device_id == paired.device_id
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("deleted", [False, True], ids=["kept", "deleted"])
+async def test_entity_of_a_coordinator_let_go_leaves(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: TapoKasaConfigEntry,
+    deleted: bool,
+) -> None:
+    """Test that an entity whose coordinator is let go while it is added leaves.
+
+    Home Assistant announces the entity in the registry before it adds it,
+    and the hub lets the camera go then. The registry entry stays for the
+    coordinator that replaces it, whose entity keeps the entity id. When the
+    device was deleted as well, the entity leaves no state behind, or that
+    state would keep the entity id for good.
+    """
+    coordinators = init_integration.runtime_data.coordinators
+    assert isinstance(coordinators, dict)
+    camera = coordinators[HUB_CAMERA_ID]
+    registered = entity_registry.async_get(CHILD_LED)
+    assert registered is not None
+    camera.async_drop()
+    await hass.async_block_till_done()
+    entity_registry.async_remove(CHILD_LED)
+    root = coordinators[init_integration.runtime_data.device.info.device_id]
+    replaced = coordinators[HUB_CAMERA_ID] = TapoKasaCoordinator(
+        hass, init_integration, camera.device, key=camera.identifier, hub=root
+    )
+    root._async_place(replaced, NO_ENTRIES)
+    await replaced.async_refresh()
+
+    @callback
+    def _async_let_go(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        """Let the coordinator go once its entity is registered."""
+        if event.data["action"] == "create" and not replaced.dropped:
+            hass.async_create_task(replaced.async_forget())
+            if deleted:
+                device_registry.async_remove_device(registered.device_id)
+
+    unsubscribe = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _async_let_go)
+    async_dispatcher_send(hass, SIGNAL_NEW_DEVICE.format(ENTRY_ID))
+    await hass.async_block_till_done()
+    unsubscribe()
+    assert replaced.dropped
+    assert (hass.states.get(CHILD_LED) is None) is deleted
+    assert (entity_registry.async_get(CHILD_LED) is None) is deleted

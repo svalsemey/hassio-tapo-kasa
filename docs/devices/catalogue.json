@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "description": "Catalogue of the Tapo and Kasa models: family, brand, type strings, request dialect, transports and ports with their login versions, attachment, Matter, and the status of the integration (version 0.0.1). One object per model in models; docs/devices/README.md explains every field and value.",
-    "integration_version": "0.0.1",
+    "description": "Catalogue of the Tapo and Kasa models: family, brand, type strings, request dialect, transports and ports with their login versions, attachment, Matter, and the status of the integration (version 0.0.3). One object per model in models; docs/devices/README.md explains every field and value.",
+    "integration_version": "0.0.3",
     "fields": {
       "model": "Base model name as the device reports it in its identity read, without region or commercial variant.",
       "brand": "Tapo or Kasa.",
@@ -5246,6 +5246,7 @@
       },
       "notes": "Kasa sensor hub, SMART dialect on HTTP 80; accepts children of categories subg.trv, subg.trigger, subg.plugswitch; lists the components tpap, noc, migrate and support_presence_sensor on 1.7.5 while still announcing KLAP. Firmware 1.8.0 announces the management scheme TPAP with lv 2, tpap_preferred true and the offer {\"tls\":0,\"dac\":1,\"noc\":1,\"pake\":[2],\"port\":80}, and takes the SPAKE2+ login on port 80. MAC addresses starting with A8:42:A1, F0:A7:31 and 0C:EF:15 are seen; the DHCP matchers of the integration take host names starting with kh1 from each of them.",
       "unconfirmed": [
+        "The password form (passwd_id) and the channel cipher of the TPAP login of firmware 1.8.0: a login capture would confirm them.",
         "Host names starting with kh1: a DHCP request of the hub would confirm it."
       ],
       "documents": [
@@ -5377,9 +5378,9 @@
         ],
         "confirmed": true
       },
-      "notes": "Sensor hub, SMART dialect on HTTP 80; siren with alarm types; accepts children of categories subg.trigger, subg.trv, subg.plugswitch. EU firmware 1.2.3, 1.5.5 and 1.5.10 announce AES, AU 1.5.23 announces KLAP. MAC addresses starting with 3C:52:A1 (EU) and 9C:A2:F4 (AU) are seen; the DHCP matchers of the integration take host names starting with h1 from each of them.",
+      "notes": "Sensor hub, SMART dialect on HTTP 80; siren with alarm types; accepts children of categories subg.trigger, subg.trv, subg.plugswitch. EU firmware 1.2.3, 1.5.5 and 1.5.10 announce AES, AU 1.5.23 announces KLAP. Firmware 1.7.10 announces TPAP and takes the SPAKE2+ login with the account password; it answers the KLAP handshake with HTTP 403 while Third-Party Compatibility is off. MAC addresses starting with 3C:52:A1 (EU) and 9C:A2:F4 (AU) are seen; the DHCP matchers of the integration take host names starting with h1 from each of them.",
       "unconfirmed": [
-        "TPAP on firmware 1.7.10, which then answers the KLAP handshake with HTTP 403 while Third-Party Compatibility is off: a discovery answer of that firmware would confirm it.",
+        "The port (80 expected, as on the KH100), the password form (passwd_id) and the channel cipher of the TPAP login of firmware 1.7.10: a login capture would confirm them.",
         "Host names starting with h1: a DHCP request of the hub would confirm it."
       ],
       "documents": [
@@ -6523,8 +6524,19 @@
           "scheme": "camera_https",
           "port": 443,
           "https": true,
+          "login_version": 4,
+          "firmware": [
+            "1.9.4"
+          ]
+        },
+        {
+          "scheme": "tpap",
+          "port": 443,
+          "https": true,
           "login_version": null,
-          "firmware": []
+          "firmware": [
+            "1.9.4"
+          ]
         }
       ],
       "attachment": "standalone",
@@ -6533,10 +6545,10 @@
       "children": [],
       "battery": null,
       "matter": null,
-      "notes": null,
+      "notes": "Firmware 1.9.4 announces login generation 4 and TPAP in the same discovery answer. Of two identical units on it under the same account, one answered the first login request with -40211 and the other with the -40413 challenge, until Third-Party Compatibility was turned off and on again with the first one online. During a lockout, the TPAP login gives the seconds left in result.sec_left.",
       "unconfirmed": [
         "Not tested on this model; a diagnostics file would confirm it.",
-        "Firmware 1.9.x: one unit refused the first login request with -40211 while an identical unit answered the -40413 challenge, until Third-Party Compatibility was switched off and on with the camera online; firmware 1.9.4 gives the remaining lockout time in result.sec_left; firmware 1.3.2 changed the audio of its recordings: login captures and a recording of these firmware would confirm them."
+        "Firmware 1.3.2 changed the audio of its recordings: a recording of that firmware would confirm it."
       ],
       "documents": [
         "devices/cameras/README.md"
@@ -6546,7 +6558,7 @@
         "kind": "camera",
         "dialect": "camera",
         "encryption": [
-          "passthrough"
+          "tpap"
         ],
         "refusals": [],
         "dhcp_hostname_match": true
@@ -9509,7 +9521,9 @@
           "port": 80,
           "https": false,
           "login_version": 2,
-          "firmware": []
+          "firmware": [
+            "1.3.1"
+          ]
         }
       ],
       "attachment": "standalone",
@@ -9518,9 +9532,9 @@
       "children": [],
       "battery": null,
       "matter": null,
-      "notes": "Chime of the doorbells, SMART dialect over KLAP on HTTP 80; ringtone settings per paired doorbell.",
+      "notes": "Chime of the doorbells, SMART dialect over KLAP on HTTP 80; ringtone settings per paired doorbell. Firmware 1.3.1 announces TPAP on HTTP port 80 with lv 2 and answers the KLAP handshake1 with HTTP 403.",
       "unconfirmed": [
-        "TPAP on HTTP port 80 with lv 2 on firmware 1.3.1, or after some time of use, while the KLAP handshake answers HTTP 403: a discovery answer and a handshake1 of such a chime would confirm it."
+        "Whether a reset of the chime on firmware 1.3.1, or turning Third-Party Compatibility off and on and restarting the chime, brings KLAP back: a discovery answer and a handshake1 after the remedy would confirm it."
       ],
       "documents": [
         "devices/chimes.md"
@@ -9730,10 +9744,10 @@
         ],
         "confirmed": true
       },
-      "notes": "Camera hub (Smart HomeBase) with a built-in disk (component hardDisk) in place of a memory card; accepts the child category ipcamera; answers both child lists with start_index 0 and sum 0 and no list member, whatever is attached and whatever child_num says; lists its cameras and doorbells apart from its child list, with getGeneralDeviceList; siren volume as a numeric text.",
+      "notes": "Camera hub (Smart HomeBase) with a built-in disk (component hardDisk) in place of a memory card; accepts the child category ipcamera; answers both child lists with start_index 0 and sum 0 and no list member, whatever cameras are attached and whatever child_num says, but for one on 1.3.18 that listed its T100 sensor; lists its cameras and doorbells apart from its child list, with getGeneralDeviceList; siren volume as a numeric text.",
       "unconfirmed": [
         "TPAP on port 443 on later firmware, as for the cameras: a discovery answer announcing it would confirm it.",
-        "Which devices child_num counts (cameras and doorbells only, as five hubs suggest), whether its child list ever holds a device, and whether it lists sub-GHz devices there: a child list of an H500 with sensors paired would confirm it.",
+        "Which devices child_num counts (cameras and doorbells only, as five hubs suggest), whether its child list ever holds a camera, and whether it lists sub-GHz buttons and switches there as it lists its sensors: a child list of an H500 with such devices paired would confirm it.",
         "The list of its cameras apart from its child list (getGeneralDeviceList), seen on 1.3.20 only and possibly refused on 1.3.18, with its 16 members per camera: the answer of an H500 on other firmware would confirm them."
       ],
       "documents": [
@@ -10197,7 +10211,7 @@
       ],
       "battery": null,
       "matter": null,
-      "notes": "H1-series hub with an infrared blaster; stores IR remote profiles as children of type SMART.TAPOREMOTE and category ir.remote, listed in its child list (1.4.4). Lists subg.trv, subg.trigger and subg.plugswitch next to ir.remote among the categories it can pair (1.4.4). From firmware 1.5.4 its SPAKE2+ (TPAP) login asks for the password unchanged (passwd_id 4). The MAC address of an EU unit (1.4.4) starts with 18:69:45, from which the DHCP matchers of the integration take host names starting with h1.",
+      "notes": "H1-series hub with an infrared blaster; stores IR remote profiles as children of type SMART.TAPOREMOTE and category ir.remote, listed in its child list (1.4.4). Lists subg.trv, subg.trigger and subg.plugswitch next to ir.remote among the categories it can pair (1.4.4). On firmware 1.5.4 its SPAKE2+ (TPAP) login asks for the password unchanged (passwd_id 4). The MAC address of an EU unit (1.4.4) starts with 18:69:45, from which the DHCP matchers of the integration take host names starting with h1.",
       "unconfirmed": [
         "Whether it hosts sub-GHz devices on every firmware (an S200B and sensors are reported paired), and an internal remote entry whose identifier is the identifier of the hub followed by a suffix: its child list with a sub-GHz device paired would confirm them.",
         "The port of the TPAP login of firmware 1.5.4, 80 as on the other SMART hubs: a discovery answer would confirm it.",

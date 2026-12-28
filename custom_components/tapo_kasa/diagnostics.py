@@ -9,22 +9,28 @@ which reads the device refused and when they are sent again, and what the
 device answered to the last refresh, read by read, so that a value an entity
 shows can be traced back to the answer it comes from.
 
-A hub adds the state of its child list (whether the last one was read in
-full, the incomplete lists in a row, the devices missing from the latest
-complete lists and not yet removed), the same state of the list of the
-cameras a camera hub lists apart from its child list when it reads one, with
-whether the hub refused that list for good, as a request it does not know,
-rather than for a while, which the reads refused tell with their hold, the
-category and model of the devices it lists that the integration leaves to
-it, such as infrared remotes, the model and kind of each device it relays
-for or would relay for, with whether another entry of the integration holds
-that device, which then has no block of its own here, and the pace of the
-poller of the trigger logs of its devices. What the hub alone knows of a
-device another entry holds, such as the flags of a camera it lists apart,
-stays in the answers of the hub. A device paired with a hub adds the entry
-the hub lists it with, whether the hub lists it apart from its child list
-and whether its trigger log is followed from a known entry. Nothing of a
-trigger log itself is reported.
+A hub adds the state of its child list (whether the last one was read in full,
+the incomplete lists in a row, the devices missing from the latest complete
+lists and not yet removed), the same state of the list of the cameras a camera
+hub lists apart from its child list when it reads one, with whether the hub
+refused that list for good, as a request it does not know, rather than for a
+while, which the reads refused tell with their hold, the category and model of
+the devices it lists that the integration leaves to it, such as infrared
+remotes, the model and kind of each device it relays for or would relay for,
+with whether another entry of the integration owns that device, whether the hub
+leaves it to another hub that shows it or waits until it drops an earlier
+listing of it, whether its latest relay showed it and whether the search of the
+network offered it in this setup of the entry, the pace of the poller of the
+trigger logs of its devices, and that search: how many cameras it waits for,
+how many cameras and other devices it offered, when it last ran and whether it
+swept the network of the hub, never an address it found. A device paired with a
+hub adds the entry the hub lists it with, whether the hub lists it apart from
+its child list, whether its trigger log is followed from a known entry, whether
+another entry owns its registry device, whether that device is known by the
+hardware address of the product or by the hub, and whether it is linked to a
+hub. The device reached directly tells whether its registry device is linked to
+a hub of the integration. Nothing of a trigger log itself is reported, and nor
+are the keys the registry knows the devices by.
 
 Nothing that identifies the user, the network or the device leaves the
 integration. The identity block is built from the fields that are safe to
@@ -48,10 +54,19 @@ from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 
-from .client import TapoKasaError, catalog
-from .const import CONF_STREAM_PASSWORD, CONF_STREAM_USERNAME
-from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator, TapoKasaTriggerPoller
+from .client import LENSED_KINDS, TapoKasaDevice, TapoKasaError, catalog
+from .const import CONF_STREAM_PASSWORD, CONF_STREAM_USERNAME, DOMAIN
+from .coordinator import (
+    TapoKasaConfigEntry,
+    TapoKasaCoordinator,
+    TapoKasaSearchState,
+    TapoKasaTriggerPoller,
+)
+from .hub import TapoKasaHubCoordinator
+from .identity import link_identifier
+from .products import async_linking_entry
 
 # Members whose value is masked wherever they appear, in the config entry and
 # in the answers of a device. The names are the ones the two dialects use, so
@@ -69,6 +84,9 @@ TO_REDACT: Final = frozenset(
         "discovery_keys",
         "title",
         "unique_id",
+        # Registry identities of devices, which carry hardware addresses.
+        "connections",
+        "identifiers",
         # Names given by the user to devices, lenses, presets, messages and
         # the keys of an infrared remote.
         "alias",
@@ -224,17 +242,78 @@ def _skipped(coordinator: TapoKasaCoordinator) -> list[Any]:
     ]
 
 
+def _paired(
+    coordinator: TapoKasaHubCoordinator,
+    child: TapoKasaDevice,
+    search: TapoKasaSearchState,
+) -> dict[str, Any]:
+    """Return what a device a hub lists is and how the hub stands for it.
+
+    Whether the latest relay showed a camera or a doorbell is read from its
+    registry device, which carries the link identifier of the device under
+    the hub, whichever entry owns it and whether the hub gives the device a
+    coordinator or not; None for any other device, which no other entry can
+    hold, so that the relay keeps no such record of it. The device was found
+    on the network when the search offered it, by the address the hub lists
+    it with, in this setup of the hub entry.
+    """
+    device_id, listing = child.info.device_id, coordinator.listing
+    shown = (listing.shown or {}).values()
+    return {
+        "model": child.info.model,
+        "kind": child.info.kind,
+        "general": child.general,
+        "held": (paired := coordinator.coordinators.get(device_id)) is not None
+        and paired.held,
+        "elsewhere": device_id in listing.elsewhere,
+        "waiting": device_id in listing.waiting,
+        "shown": None
+        if child.info.kind not in LENSED_KINDS
+        else any(
+            device.id in shown
+            for device in dr.async_get(coordinator.hass).async_get_devices(
+                identifiers={
+                    (DOMAIN, link_identifier(coordinator.identifier, device_id))
+                }
+            )
+        ),
+        "found_on_network": child.listed_mac in search.offered,
+    }
+
+
+def _search_diagnostics(search: TapoKasaSearchState) -> dict[str, Any]:
+    """Return the counts of the search of the cameras a hub lists."""
+    return {
+        "waiting": search.waiting,
+        "found": search.found,
+        "others": search.others,
+        "last_search": None
+        if search.last_search is None
+        else search.last_search.isoformat(),
+        "swept": search.swept,
+    }
+
+
 def _hub_diagnostics(
     coordinator: TapoKasaCoordinator, triggers: TapoKasaTriggerPoller | None
 ) -> dict[str, Any] | None:
-    """Return the state of the lists, the devices and the trigger poller of a hub.
+    """Return the state of the lists, the devices, the poller and the search of a hub.
 
     Each device the hub lists is told by its model and kind alone, with
-    whether another entry holds it. Any other device has no list and gives
-    None.
+    whether another entry owns it, whether the hub leaves it to another hub
+    or waits for an earlier listing of it to go, whether the latest relay
+    showed it, for a camera or a doorbell, and whether the search of the
+    network offered it. Any other device has no list and gives None.
     """
-    if (state := coordinator.device.list_state) is None:
+    if (
+        not isinstance(coordinator, TapoKasaHubCoordinator)
+        or (state := coordinator.device.list_state) is None
+    ):
         return None
+    search = coordinator.config_entry.runtime_data.search
+    # Only a hub reads lists, and its setup always starts the search of the
+    # cameras it lists and the poller of the trigger logs of its devices.
+    assert search is not None and triggers is not None
     return {
         "child_list": asdict(state),
         "general_list": None
@@ -242,38 +321,41 @@ def _hub_diagnostics(
         else asdict(general) | {"refused": coordinator.device.general_refused},
         "skipped": _skipped(coordinator),
         "paired": [
-            {
-                "model": child.info.model,
-                "kind": child.info.kind,
-                "general": child.general,
-                "held": coordinator.held(child),
-            }
-            for child in coordinator.device.children
+            _paired(coordinator, child, search) for child in coordinator.device.children
         ],
-        "trigger_poller": None
-        if triggers is None
-        else {
+        "trigger_poller": {
             "delay": triggers.delay,
             "last_cycle": triggers.last_cycle,
             "batching": triggers.batching,
         },
+        "camera_search": _search_diagnostics(search),
     }
 
 
 def _pairing_diagnostics(
     coordinator: TapoKasaCoordinator, triggers: TapoKasaTriggerPoller | None
 ) -> dict[str, Any] | None:
-    """Return how the hub lists a device paired with it.
+    """Return how the hub lists a device paired with it, and how it is registered.
 
-    A device reached directly has no hub and gives None.
+    The key of the registry device is the hardware address of the product,
+    or the link identifier of the device under the hub for a product known
+    by no address of its own. A device reached directly has no hub and gives
+    None.
     """
     if coordinator.hub is None:
         return None
+    # Only a hub pairs devices, and its setup always starts the poller of
+    # their trigger logs.
+    assert triggers is not None
     device = coordinator.device
     return {
         "entry": _masked(device.entry),
         "general": device.general,
-        "armed": None if triggers is None else triggers.armed(device.info.device_id),
+        "armed": triggers.armed(device.info.device_id),
+        "held": coordinator.held,
+        "key": "address" if coordinator.identifier != coordinator.link else "scoped",
+        "linked": (registered := coordinator.async_device_entry()) is not None
+        and registered.via_device_id is not None,
     }
 
 
@@ -283,7 +365,9 @@ def _device_diagnostics(
     """Return the identity, the refresh state and the last answers of a device.
 
     Each answer is masked on its own, so that a read named like a masked
-    member, such as the one of the time zone, keeps its other settings.
+    member, such as the one of the time zone, keeps its other settings. The
+    link of the registry device to a hub is told for the device reached
+    directly alone, the pairing block telling it for a paired device.
     """
     info = (device := coordinator.device).info
     return {
@@ -313,6 +397,10 @@ def _device_diagnostics(
         },
         "hub": _hub_diagnostics(coordinator, triggers),
         "pairing": _pairing_diagnostics(coordinator, triggers),
+        "hub_link": None
+        if coordinator.hub is not None
+        else (registered := coordinator.async_device_entry()) is not None
+        and async_linking_entry(coordinator.hass, registered) is not None,
         "snapshot": {
             key: _masked(result) for key, result in coordinator.data.values.items()
         },

@@ -366,8 +366,10 @@ class OnvifWire:
             )
         if (event := self._holds.pop(operation, None)) is not None:
             self.waiting.add(operation)
-            await event.wait()
-            self.waiting.discard(operation)
+            try:
+                await event.wait()
+            finally:
+                self.waiting.discard(operation)
         token = {
             _local(item.tag): (item.text or "").strip()
             for block in headers

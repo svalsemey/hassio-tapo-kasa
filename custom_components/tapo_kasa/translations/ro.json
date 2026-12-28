@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "Starea cardului SD",
+        "name": "Starea spațiului de stocare",
         "state": {
           "normal": "Normal",
           "no_card": "Fără card"
         }
       },
       "sd_card_total_space": {
-        "name": "Spațiul total al cardului SD"
+        "name": "Spațiul total de stocare"
       },
       "sd_card_free_space": {
-        "name": "Spațiul liber al cardului SD"
+        "name": "Spațiul liber de stocare"
       },
       "sd_card_usage": {
-        "name": "Utilizarea cardului SD"
+        "name": "Utilizarea spațiului de stocare"
       },
       "oldest_recording": {
         "name": "Cea mai veche înregistrare"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "Dispozitivul {device} reprezintă intrarea sa de configurare și nu poate fi șters separat: șterge în schimb intrarea de configurare"
     },
+    "remove_listed_root_device": {
+      "message": "Dispozitivul {device} apare în lista hubului {hub}: disociază-l de hub în aplicația Tapo, apoi șterge intrarea sa de configurare"
+    },
     "remove_paired_device": {
       "message": "Dispozitivul {device} este încă asociat cu hubul {hub}: disociază-l cu butonul său Disociază dispozitivul sau în aplicația Tapo, iar apoi va dispărea singur din Home Assistant sau va putea fi șters"
     },
     "remove_paired_camera": {
-      "message": "Dispozitivul {device} este încă asociat cu hubul {hub}: disociază-l de hub în aplicația Tapo, iar apoi va dispărea singur din Home Assistant sau va putea fi șters"
+      "message": "Dispozitivul {device} este încă asociat cu hubul {hub}: disociază-l de hub în aplicația Tapo, iar apoi rămâne în Home Assistant, unde poate fi șters sau configurat separat"
     },
     "remove_listed_camera": {
-      "message": "Hubul {hub} încă listează dispozitivul {device}: elimină-l din hub în aplicația Tapo, iar apoi va dispărea singur din Home Assistant sau va putea fi șters"
+      "message": "Dispozitivul {device} apare încă în lista hubului {hub}: elimină-l din hub în aplicația Tapo, iar apoi rămâne în Home Assistant, unde poate fi șters sau configurat separat"
+    },
+    "missing_unique_id": {
+      "message": "Această intrare de configurare nu are un ID unic după care să-și numească dispozitivul: șterge-o și adaugă din nou dispozitivul"
+    },
+    "relayed_by_hub": {
+      "message": "Hubul {hub} comunică cu acest dispozitiv prin propria legătură radio, așa că dispozitivul nu poate fi accesat în rețea: este afișat prin hubul {hub} până când se alătură din nou rețelei"
+    },
+    "unexpected_device": {
+      "message": "Dispozitivul de la această adresă nu este cel al acestei intrări: reconfigurează intrarea cu noua adresă a dispozitivului ei"
+    },
+    "record_unreadable": {
+      "message": "Lista salvată a camerelor și soneriilor hubului nu a putut fi citită: verifică discul și permisiunile dosarului de configurare, apoi încearcă din nou"
     },
     "quick_response_unknown": {
       "message": "Răspunsul rapid nu mai există pe sonerie"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "Contul tău TP-Link",
-        "description": "Home Assistant controlează dispozitivul de la {host} direct în rețeaua ta locală, cu **contul TP-Link** în care este înregistrat dispozitivul: cel cu care te autentifici în aplicația Tapo. Dispozitivul nu acceptă niciun alt cont în acest scop, de aceea contul TP-Link este cerut mai întâi: cu el, Home Assistant identifică dispozitivul, află ce oferă și apoi îi gestionează setările, comenzile, imaginile și înregistrările. Este necesară doar parola. Aceasta este trimisă numai dispozitivului, niciodată în cloudul TP-Link.\n\nCompatibilitatea cu terțe părți trebuie activată în aplicația Tapo, la Eu > Servicii terțe > Compatibilitate cu terțe părți (Eu > Tapo Lab în versiunile mai vechi ale aplicației).\n\nPentru o cameră cu video în direct, pasul următor cere un al doilea cont, separat: **contul camerei**.",
+        "description": "Home Assistant controlează dispozitivul de la {host} direct în rețeaua ta locală, cu **contul TP-Link** în care este înregistrat dispozitivul: cel cu care te autentifici în aplicația Tapo. Dispozitivul nu acceptă niciun alt cont în acest scop, de aceea contul TP-Link este cerut mai întâi: cu el, Home Assistant identifică dispozitivul, află ce oferă și apoi îi gestionează setările, comenzile, imaginile și înregistrările. Este necesară doar parola. Aceasta este trimisă numai dispozitivului, niciodată în cloudul TP-Link.\n\nCompatibilitatea cu terțe părți trebuie activată în aplicația Tapo, la Eu > Servicii terțe > Compatibilitate cu terțe părți (Eu > Tapo Lab în versiunile mai vechi ale aplicației).\n\nPentru o cameră sau o sonerie alimentată de la rețeaua electrică ți se va cere apoi un al doilea cont, separat: **contul camerei**.",
         "data": {
           "password": "Parola"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "Contul tău TP-Link",
-        "description": "Dispozitivul de la {host} se autentifică cu contul TP-Link în care este înregistrat. Datele de autentificare sunt trimise doar dispozitivului, niciodată în cloud.",
+        "description": "Home Assistant se autentifică la dispozitivul de la {host} cu **contul TP-Link** în care este înregistrat dispozitivul: cel cu care te autentifici în aplicația Tapo. Datele de autentificare sunt trimise doar dispozitivului, niciodată în cloud.",
         "data": {
           "username": "E-mail",
           "password": "Parola"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "Dispozitiv TP-Link descoperit",
-        "description": "Dorești să configurezi {name} ({host})? Vei introduce apoi contul tău TP-Link și, pentru o cameră cu video în direct, contul camerei."
+        "description": "Dorești să configurezi {name} ({host})? Vei introduce apoi contul tău TP-Link și, pentru o cameră sau o sonerie alimentată de la rețeaua electrică, contul camerei."
       },
       "discovery_confirm_hub": {
         "title": "Dispozitiv TP-Link descoperit",
-        "description": "Dorești să configurezi {name} ({host}) separat? Este accesibil și prin {hub}: odată adăugat aici, este accesat direct, cu tot ce oferă, iar {hub} nu îl mai afișează. Vei introduce apoi contul tău TP-Link și, pentru o cameră cu video în direct, contul camerei."
+        "description": "Dispozitivul {name} apare în lista hubului {hub} și răspunde și în rețeaua ta, la {host}. Configurează-l separat pentru a beneficia de tot ce oferă, inclusiv de fluxurile video și de evenimente dacă este alimentat de la rețeaua electrică: rămâne un singur dispozitiv în Home Assistant, asociat cu {hub}, care continuă să îi adauge ceea ce doar {hub} furnizează. Înainte de a continua, activează compatibilitatea cu terțe părți în aplicația Tapo, la Eu > Servicii terțe > Compatibilitate cu terțe părți (Eu > Tapo Lab în versiunile mai vechi ale aplicației) și, dacă este alimentat de la rețeaua electrică (o cameră sau o sonerie alimentată de la baterie nu are un cont al camerei), creează contul camerei folosit de fluxurile și detectările sale, în setările sale, la Setări avansate > Contul camerei. Vei introduce apoi contul tău TP-Link și, dacă este alimentat de la rețeaua electrică, acest cont al camerei."
+      },
+      "older_login": {
+        "title": "Verifică mai întâi dispozitivul",
+        "description": "{name} ({host}) acceptă autentificările în felul dispozitivelor și al versiunilor de firmware mai vechi: primește parola ta TP-Link, într-o formă care poate fi reutilizată, înainte de a fi dovedit că este dispozitivul tău, iar un alt dispozitiv din rețeaua ta ar putea răspunde în locul lui. Înainte de a continua, verifică în aplicația Tapo că {host} este adresa IP a dispozitivului tău și actualizează-i acolo firmware-ul, dacă este oferită o actualizare. Dacă nu este adresa dispozitivului tău, închide această fereastră."
       },
       "hub_confirm": {
         "title": "Dispozitiv TP-Link descoperit",
-        "description": "Dorești să configurezi {name} ({host}) separat? Este accesibil și prin {hub}: odată adăugat aici, este accesat direct, cu tot ce oferă, iar {hub} nu îl mai afișează."
+        "description": "Dispozitivul {name} ({host}) apare și în lista hubului {hub}. Configurat separat, este accesat direct, cu tot ce oferă, și rămâne un singur dispozitiv în Home Assistant, asociat cu {hub}, care continuă să îi adauge ceea ce doar {hub} furnizează. Dorești să continui și să îl configurezi separat?"
       },
       "reauth_confirm": {
         "title": "Reautentificare",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "Adresa de e-mail a contului tău TP-Link, scrisă exact ca în aplicația Tapo.",
-          "password": "Parola actuală a contului tău TP-Link."
+          "password": "Parola actuală a contului tău TP-Link, nu cea a contului camerei."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Completează atât numele de utilizator, cât și parola, sau lasă-le pe amândouă necompletate",
       "invalid_auth": "Dispozitivul a refuzat datele de autentificare. Verifică dacă sunt cele ale contului tău TP-Link, nu ale contului camerei, și, pentru o cameră, o sonerie sau un hub, dacă este activată compatibilitatea cu terțe părți în aplicația Tapo",
       "invalid_host": "Introdu o adresă IP sau un nume de gazdă valid",
-      "invalid_stream_auth": "Dispozitivul a refuzat contul camerei, verifică numele de utilizator și parola",
+      "invalid_stream_auth": "Dispozitivul a refuzat contul camerei, verifică numele de utilizator și parola: sunt cele create la Setări avansate > Contul camerei, nu cele ale contului tău TP-Link",
       "login_scheme": "Dispozitivul a trecut la o altă metodă de autentificare, de exemplu după o actualizare de firmware, și a refuzat autentificarea și cu aceasta. Asigură-te că integrarea este actualizată, apoi introdu din nou adresa dispozitivului pentru ca acesta să fie identificat din nou",
       "third_party_compatibility": "Dispozitivul respinge aplicațiile locale. În aplicația Tapo, cu dispozitivul online, activează Compatibilitatea cu terțe părți din Eu > Servicii terțe sau, dacă este deja activată, dezactiveaz-o și activeaz-o din nou, apoi încearcă din nou. Repornește dispozitivul dacă refuză în continuare",
       "unsupported_device": "Dispozitivul sau metoda sa de autentificare nu este acceptată"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} și-a schimbat metoda de autentificare",
-      "description": "{name} și-a schimbat modul în care acceptă autentificările, de exemplu după o actualizare de firmware, iar Home Assistant nu s-a putut autentifica prin noua metodă. Actualizează integrarea, reconfigureaz-o pentru a te asigura că adresa dispozitivului este în continuare corectă și verifică contul în aplicația Tapo. Această problemă dispare la următoarea autentificare reușită."
+      "description": "{name} și-a schimbat modul în care acceptă autentificările, de exemplu după o actualizare de firmware, iar Home Assistant nu s-a putut autentifica prin noua metodă. Actualizează integrarea, reconfigureaz-o pentru a te asigura că adresa dispozitivului este în continuare corectă și verifică contul tău TP-Link în aplicația Tapo. Această problemă dispare la următoarea autentificare reușită."
     },
     "third_party_compatibility": {
       "title": "{name} refuză autentificarea Home Assistant",
       "description": "{name} refuză autentificarea aplicațiilor locale. În aplicația Tapo, deschide pagina Servicii terțe și activează Compatibilitatea cu terțe părți; dacă este deja activată, dezactiveaz-o și activeaz-o din nou. Această problemă dispare la următoarea autentificare reușită."
     },
     "sd_card": {
-      "title": "Cardul SD al dispozitivului {name} necesită atenție",
-      "description": "{name} raportează o problemă cu cardul său SD, așa că înregistrările sale s-ar putea să nu fie salvate. Verifică cardul în aplicația Tapo, apoi formatează-l sau înlocuiește-l. Această problemă dispare imediat ce cardul funcționează din nou corect."
+      "title": "Spațiul de stocare al dispozitivului {name} necesită atenție",
+      "description": "{name} raportează o problemă cu cardul său SD sau cu spațiul său de stocare integrat, așa că înregistrările sale s-ar putea să nu fie salvate. Verifică spațiul de stocare în aplicația Tapo. Dacă este un card SD, formatează-l sau înlocuiește-l. Această problemă dispare imediat ce spațiul de stocare funcționează din nou corect."
     },
     "device_locked": {
       "title": "{name} a suspendat autentificările",

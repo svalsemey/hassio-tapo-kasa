@@ -30,13 +30,17 @@ from custom_components.tapo_kasa.client import (
 )
 from custom_components.tapo_kasa.client.mpegts import talk_header, talk_packets
 from custom_components.tapo_kasa.const import DOMAIN
+from custom_components.tapo_kasa.coordinator import entry_key
 from custom_components.tapo_kasa.media_source import TapoKasaMediaSource
 from custom_components.tapo_kasa.media_view import (
     TapoKasaRecordingView,
+    async_erase_recordings,
     async_remove_recordings,
 )
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from homeassistant.components.media_player import (
@@ -45,12 +49,20 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.components.media_source import URI_SCHEME, async_browse_media
 from homeassistant.components.media_source.const import DATA_MEDIA_SOURCE_PLATFORMS
-from homeassistant.const import Platform
+from homeassistant.const import CONF_DEVICE_ID, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 
-from .conftest import ENTRY_ID, setup_integration
+from .conftest import (
+    ENTRY_ID,
+    HUB_CAMERA_ID,
+    HUB_FIXTURE,
+    advance,
+    async_add_own_entry,
+    missed_refresh,
+    setup_integration,
+)
 from .fake_device import FakeDevice
 from .wire_media import (
     JPEG,
@@ -61,6 +73,13 @@ from .wire_media import (
     MediaWire,
     device_clock,
 )
+from .wire_passthrough import PassthroughWire
+
+# Fixed id of a config entry of the domain other than the test entry, and
+# synthetic identifiers of registry devices no fixture holds.
+OTHER_ENTRY_ID: Final = "01KTAPOKASATESTENTRY000002"
+OTHER_IDENTIFIER: Final = "00:00:5e:00:53:e1"
+FOREIGN_IDENTIFIER: Final = "00:00:5e:00:53:e2"
 
 # Device id the simulated camera reached directly reports.
 CAMERA_ID: Final = "1d038b0f0aa8b83c000bd14fa192791c66895e3a"
@@ -84,8 +103,8 @@ NO_METHOD: Final = -40106
 # A-law audio the device sends in its recording, a synthetic ramp.
 AUDIO: Final = bytes(range(256)) * 2
 
-# Script of the ffmpeg binary: it records its arguments, fails or hangs when
-# asked, and otherwise writes its inputs joined together as the output.
+# Script of the ffmpeg binary: it records its arguments, fails, hangs or waits
+# for a file when asked, and otherwise writes its inputs joined together as the output.
 FAKE_FFMPEG: Final = """#!{python}
 import json, os, pathlib, sys, time
 args = sys.argv[1:]
@@ -97,6 +116,8 @@ if mode == "fail":
     raise SystemExit(1)
 if mode == "hang":
     time.sleep(30)
+while mode == "held" and not pathlib.Path(os.environ["FAKE_FFMPEG_LOG"] + ".go").exists():
+    time.sleep(0.01)
 inputs = [pathlib.Path(args[i + 1]).read_bytes() for i, a in enumerate(args) if a == "-i"]
 pathlib.Path(args[-1]).write_bytes(b"|".join([b"MP4", *inputs]))
 """
@@ -110,7 +131,8 @@ def video(start: int, end: int, **extra: object) -> JsonObject:
 def camera_id(hass: HomeAssistant) -> str:
     """Return the device registry id of the camera, which the URLs hold."""
     device = dr.async_get(hass).async_get_device_by_identifier(
-        (DOMAIN, ENTRY_ID), ENTRY_ID
+        (DOMAIN, entry_key(hass.config_entries.async_get_known_entry(ENTRY_ID))),
+        ENTRY_ID,
     )
     assert device is not None
     return device.id
@@ -186,11 +208,13 @@ def media_requests(media_wire: MediaWire) -> list[JsonObject]:
     ]
 
 
-async def device_state(hass: HomeAssistant) -> media_view._DeviceState:
-    """Return the turns of the camera the view keeps."""
+async def device_state(
+    hass: HomeAssistant, device_id: str = CAMERA_ID
+) -> media_view._DeviceState:
+    """Return the turns of a camera the view keeps, the root one by default."""
     source = await hass.data[DATA_MEDIA_SOURCE_PLATFORMS].async_get_platform(DOMAIN)
     assert isinstance(source, TapoKasaMediaSource)
-    return source._view._devices[ENTRY_ID, CAMERA_ID]
+    return source._view._devices[ENTRY_ID, device_id]
 
 
 def production_tasks(kind: str) -> int:
@@ -200,10 +224,11 @@ def production_tasks(kind: str) -> int:
     )
 
 
-async def browse_day(hass: HomeAssistant) -> None:
-    """Browse the day of the recordings in the media source."""
+async def browse_day(hass: HomeAssistant, device_id: str | None = None) -> None:
+    """Browse the day of the recordings of a camera, the root one by default."""
     await async_browse_media(
-        hass, f"{URI_SCHEME}{DOMAIN}/{ENTRY_ID}/{camera_id(hass)}/20260310"
+        hass,
+        f"{URI_SCHEME}{DOMAIN}/{ENTRY_ID}/{device_id or camera_id(hass)}/20260310",
     )
 
 
@@ -501,6 +526,50 @@ async def test_device_clock_kept(
     assert len(fake_device.requests("getClockStatus")) == reads + 2
 
 
+async def test_clock_of_another_device_never_measured(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that the clock of the camera that took the address judges no recording.
+
+    A camera of the same account takes the login, with a clock on time, while
+    the clock of the camera of the entry runs an hour behind. Its clock is not
+    read, before a refresh meets it nor after, so that no offset of it is kept
+    for the camera of the entry: once that one answers again, a recording it is
+    still writing is refused, which the other clock would tell long closed.
+    """
+    client = await hass_client()
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+
+    async def status_unread() -> int:
+        """Return the status of a recording not listed, the clock being left alone."""
+        reads = len(fake_device.requests("getClockStatus"))
+        response = await client.get(url(hass, EIGHT, NINE))
+        assert len(fake_device.requests("getClockStatus")) == reads
+        return response.status
+
+    with fake_device.displaced():
+        camera_wire.expire()
+        assert await status_unread() == HTTPStatus.NOT_FOUND
+        await coordinator.async_refresh()
+        assert coordinator.displaced
+        assert await status_unread() == HTTPStatus.SERVICE_UNAVAILABLE
+
+    camera_wire.expire()
+    fake_device.set("getClockStatus", device_clock(-3600))
+    end = int(time.time()) - 3600 - 30
+    listed(fake_device, end - 60, end)
+    await coordinator.async_refresh()
+    response = await client.get(url(hass, end - 60, end))
+
+    assert response.status == HTTPStatus.CONFLICT
+    assert media_requests(media_wire) == []
+
+
 @pytest.mark.parametrize(
     ("answer", "reason"),
     [
@@ -705,9 +774,110 @@ async def test_media_closed(
     init_integration: MockConfigEntry,
 ) -> None:
     """Test that a media service closed meanwhile gives 503."""
-    await init_integration.runtime_data.media.async_close()
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    await coordinator.media.async_close()
     response = await (await hass_client()).get(url(hass, EIGHT, EIGHT_ONE))
     assert response.status == HTTPStatus.SERVICE_UNAVAILABLE
+
+
+async def test_another_device_at_the_address(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that the recordings of the camera that took the address are never served.
+
+    A camera of the same account accepts the credentials of the entry, so that
+    only its identity tells it from the camera of the entry: from the refresh
+    that meets it to the one that reaches the camera again, no recording is
+    listed, produced or kept, whatever number of refreshes nothing answered in
+    between.
+    """
+    client = await hass_client()
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+
+    async def check_refused() -> None:
+        """Check that the recordings are neither listed nor produced."""
+        with pytest.raises(BrowseError) as raised:
+            await browse_day(hass)
+        assert raised.value.translation_key == "unexpected_device"
+        for extension in ("mp4", "jpg"):
+            response = await client.get(url(hass, EIGHT, EIGHT_ONE, extension))
+            assert response.status == HTTPStatus.SERVICE_UNAVAILABLE
+        assert media_requests(media_wire) == []
+        assert not (folder := cache(hass, ENTRY_ID)).exists() or folder_empty(folder)
+        assert fake_device.requests("searchVideoOfDay") == []
+
+    with fake_device.displaced():
+        await coordinator.async_refresh()
+        await check_refused()
+        with missed_refresh(coordinator):
+            await coordinator.async_refresh()
+            await check_refused()
+        await coordinator.async_refresh()
+        await check_refused()
+    with missed_refresh(coordinator):
+        await coordinator.async_refresh()
+    await check_refused()
+
+    await coordinator.async_refresh()
+    await browse_day(hass)
+    response = await client.get(url(hass, EIGHT, EIGHT_ONE))
+    assert response.status == HTTPStatus.OK
+
+
+async def test_recordings_of_a_camera_that_missed_refreshes(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a camera whose refreshes failed serves its recordings nonetheless.
+
+    Nothing tells that another device answers in its place, and the media
+    service may answer while the control channel does not.
+    """
+    client = await hass_client()
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    with missed_refresh(coordinator):
+        for _ in range(2):
+            await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+
+    await browse_day(hass)
+    response = await client.get(url(hass, EIGHT, EIGHT_ONE))
+    assert response.status == HTTPStatus.OK
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_another_hub_at_the_address(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that a camera gives no recording while another hub answers for its own.
+
+    The hub is the device reached directly, so that its refreshes tell what
+    the media service of the cameras paired with it would be asked for.
+    """
+    coordinators = init_integration.runtime_data.coordinators
+    camera = coordinators[HUB_CAMERA_ID]
+    device = dr.async_get(hass).async_get(camera.device_id or "")
+    assert device is not None
+    client = await hass_client()
+    address = url(hass, EIGHT, EIGHT_ONE, "jpg", device_id=device.id)
+
+    with fake_device.displaced():
+        await coordinators[init_integration.data[CONF_DEVICE_ID]].async_refresh()
+        response = await client.get(address)
+        with pytest.raises(BrowseError) as raised:
+            await browse_day(hass, device.id)
+    assert response.status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert raised.value.translation_key == "unexpected_device"
+    assert media_requests(media_wire) == []
 
 
 @pytest.mark.parametrize(
@@ -800,8 +970,7 @@ async def test_remove_recordings(
 ) -> None:
     """Test that the cache of a config entry is deleted, and the device asked again.
 
-    A recording the device no longer lists is then not found, as after its
-    memory card was formatted.
+    A recording the device no longer lists is then not found.
     """
     client = await hass_client()
     for extension in ("jpg", "mp4"):
@@ -839,6 +1008,122 @@ async def test_browse_after_unload(
         await listing
     assert raised.value.translation_domain == DOMAIN
     assert raised.value.translation_key == "media_closed"
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_taken_by_its_own_entry_meanwhile(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    aioclient_mock: AiohttpClientMocker,
+    fake_device: FakeDevice,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+) -> None:
+    """Test the requests that wait for a camera while its own entry takes it over.
+
+    The hub let the camera go when their turn comes: a download gives 503 and
+    a listing its translated error, and neither opens a session through the
+    hub.
+    """
+    fake_device.children[HUB_CAMERA_ID].set("getClockStatus", device_clock())
+    camera = init_integration.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert (device_id := camera.device_id) is not None
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=True
+    )
+    client = await hass_client()
+    state = await device_state(hass, HUB_CAMERA_ID)
+    async with state.lock:
+        download = asyncio.create_task(
+            client.get(url(hass, EIGHT, EIGHT_ONE, device_id=device_id))
+        )
+        listing = asyncio.create_task(browse_day(hass, device_id))
+        await wait_for(lambda: state.urgent == 2)
+        assert await hass.config_entries.async_setup(own.entry.entry_id)
+        await hass.async_block_till_done()
+        assert not camera.kept
+    assert (await download).status == HTTPStatus.SERVICE_UNAVAILABLE
+    with pytest.raises(BrowseError) as raised:
+        await listing
+    assert raised.value.translation_domain == DOMAIN
+    assert raised.value.translation_key == "request_failed"
+    assert media_wire.dials == []
+
+
+async def test_located_by_registry_id(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a recording device is found by the registry id its coordinator keeps.
+
+    The id names the device whatever identifiers its registry device
+    carries, and a device of the domain that belongs to another entry names
+    nothing under the entry.
+    """
+    device_id = camera_id(hass)
+    runtime = init_integration.runtime_data
+    located = (init_integration, runtime.coordinators[runtime.device.info.device_id])
+    assert media_view.locate_device(hass, ENTRY_ID, device_id) == located
+
+    device_registry.async_update_device(
+        device_id, new_identifiers={(DOMAIN, OTHER_IDENTIFIER)}
+    )
+    assert media_view.locate_device(hass, ENTRY_ID, device_id) == located
+
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=OTHER_ENTRY_ID,
+    )
+    other.add_to_hass(hass)
+    foreign = device_registry.async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={(DOMAIN, FOREIGN_IDENTIFIER)}
+    )
+    assert media_view.locate_device(hass, ENTRY_ID, foreign.id) is None
+    assert media_view.locate_device(hass, other.entry_id, foreign.id) is None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_held_camera_not_located(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    fake_device: FakeDevice,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a hub never serves a camera another entry owns.
+
+    Once the entry of its own of the camera is set up, the relays of the
+    hub keep a coordinator of the camera that reads nothing, and the
+    registry id of the device names the camera under the entry of its own
+    only. That stays so while the device goes back to the hub, as when the
+    entry of its own is removed, until the hub replaces that coordinator.
+    """
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=True
+    )
+    await hass.config_entries.async_setup(own.entry.entry_id)
+    # The relay that sees the owner change lets the coordinator of the hub
+    # go, and the next one gives the camera its held coordinator.
+    for _ in range(2):
+        await advance(hass, freezer)
+    held = init_integration.runtime_data.coordinators[HUB_CAMERA_ID]
+    runtime = own.entry.runtime_data
+    root = runtime.coordinators[runtime.device.info.device_id]
+    assert held.held
+    assert media_view.has_recordings(held.device.info)
+    assert (device_id := held.device_id) is not None
+    assert media_view.locate_device(hass, ENTRY_ID, device_id) is None
+    assert media_view.locate_device(hass, own.entry.entry_id, device_id) == (
+        own.entry,
+        root,
+    )
+
+    device_registry.async_update_device(device_id, new_config_entry_id=ENTRY_ID)
+
+    assert media_view.locate_device(hass, ENTRY_ID, device_id) is None
+    assert media_view.locate_device(hass, own.entry.entry_id, device_id) is None
 
 
 @pytest.mark.parametrize(
@@ -943,6 +1228,75 @@ async def test_unload_during_download(
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert (await recording).status == HTTPStatus.SERVICE_UNAVAILABLE
     assert list(cache(hass, ENTRY_ID).iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("extension", "converting"), [("mp4", False), ("mp4", True), ("jpg", False)]
+)
+@pytest.mark.parametrize("erased", [True, False])
+async def test_erased_during_production(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    media_wire: MediaWire,
+    monkeypatch: pytest.MonkeyPatch,
+    ffmpeg_log: Path,
+    extension: str,
+    converting: bool,
+    erased: bool,
+) -> None:
+    """Test a file whose recording is erased while it is downloaded or converted.
+
+    The file is neither served nor kept, unless the recordings erased are
+    those of another device. A request made after the erase is served what the
+    device still lists.
+    """
+    client, file = await hass_client(), url(hass, EIGHT, EIGHT_ONE, extension)
+    if converting:
+        monkeypatch.setenv("FAKE_FFMPEG_MODE", "held")
+    else:
+        media_wire.scripts["download"] = (
+            slow_script if extension == "jpg" else paused_script
+        )(release := asyncio.Event())
+    request = asyncio.create_task(client.get(file))
+    await wait_for(
+        Path(f"{ffmpeg_log}.pid").exists
+        if converting
+        else lambda: bool(media_requests(media_wire))
+    )
+
+    await async_erase_recordings(hass, [camera_id(hass) if erased else "other", None])
+    if converting:
+        Path(f"{ffmpeg_log}.go").touch()
+    else:
+        release.set()
+
+    assert (await request).status == (HTTPStatus.NOT_FOUND if erased else HTTPStatus.OK)
+    assert folder_empty(cache(hass, ENTRY_ID)) is erased
+    assert (await client.get(file)).status == HTTPStatus.OK
+    assert not folder_empty(cache(hass, ENTRY_ID))
+
+
+@pytest.mark.parametrize("extension", ["mp4", "jpg"])
+async def test_erased_during_the_search(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    fake_device: FakeDevice,
+    extension: str,
+) -> None:
+    """Test a file whose recording is erased while the device searches its day.
+
+    The list of the day may have been read before the erase: what the device
+    then gives of the recording is neither served nor kept.
+    """
+    release = fake_device.gate("searchVideoOfDay")
+    request = asyncio.create_task(
+        (await hass_client()).get(url(hass, EIGHT, EIGHT_ONE, extension))
+    )
+    await wait_for(lambda: bool(fake_device.held))
+    await async_erase_recordings(hass, [camera_id(hass)])
+    release.set()
+    assert (await request).status == HTTPStatus.NOT_FOUND
+    assert folder_empty(cache(hass, ENTRY_ID))
 
 
 async def test_cancelled_request(

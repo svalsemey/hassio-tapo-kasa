@@ -4,7 +4,8 @@ The test reports are written by hand in the JUnit format pytest writes, with
 the properties the replay test records. They cover the rows read from a
 report, the Markdown summary and table of failures, and the issue of the
 nightly failures, maintained through a runner fake of the GitHub command line
-that logs each command and its standard input.
+that logs each command and its standard input. The workflow itself is read, so
+that no job of the nightly run fails without a word in that issue.
 """
 
 from collections.abc import Sequence
@@ -17,6 +18,7 @@ from typing import Final
 from unittest.mock import patch
 
 import pytest
+import yaml
 
 from . import report
 from .report import ISSUE_TITLE, LABEL, NO_OUTCOME, Result, Row
@@ -26,12 +28,23 @@ PASSED: Final = "test_replay[smart/H100(EU)_1.0_1.5.5]"
 FAILED: Final = "test_replay[smartcam/C100_4.0_1.3.14]"
 BROKEN: Final = "test_replay[smart/child/T310(EU)_1.0_1.5.0 behind hub_h100]"
 
+# Workflow of the nightly run, and its job that maintains the issue.
+WORKFLOW: Final = (
+    Path(__file__).parents[2] / ".github" / "workflows" / "conformance.yml"
+)
+REPORT_JOB: Final = "report"
+
 # Variables of a workflow run that name it.
 RUN_ENVIRONMENT: Final = {
     "GITHUB_SERVER_URL": "https://github.com",
     "GITHUB_REPOSITORY": "owner/repository",
     "GITHUB_RUN_ID": "42",
 }
+
+# Results of the jobs of a nightly run: all succeeded, and the replay alone
+# failed.
+SUCCEEDED: Final = {"replay": Result.SUCCESS, "histories": Result.SUCCESS}
+FAILED_REPLAY: Final = SUCCEEDED | {"replay": Result.FAILURE}
 
 # Command that lists the open issue of the nightly failures.
 LIST: Final = (
@@ -259,7 +272,7 @@ def test_failures(junit: Path, tmp_path: Path) -> None:
 def test_issue_closed_after_a_success() -> None:
     """Test that a success closes the open issue."""
     runner = Runner("12")
-    assert report.issue(Result.SUCCESS, "", runner) == "Closed issue 12"
+    assert report.issue(SUCCEEDED, "", runner) == "Closed issue 12"
     assert runner.commands == [
         (LIST, None),
         (
@@ -269,7 +282,7 @@ def test_issue_closed_after_a_success() -> None:
                 "close",
                 "12",
                 "--comment",
-                "The nightly replay reaches every expected outcome again.",
+                "Every job of the nightly run succeeds again.",
             ),
             None,
         ),
@@ -279,7 +292,7 @@ def test_issue_closed_after_a_success() -> None:
 def test_issue_left_alone_after_a_success() -> None:
     """Test that a success without an open issue does nothing more."""
     runner = Runner()
-    assert report.issue(Result.SUCCESS, "", runner) == "No open issue to close"
+    assert report.issue(SUCCEEDED, "", runner) == "No open issue to close"
     assert runner.commands == [(LIST, None)]
 
 
@@ -288,12 +301,12 @@ def test_issue_commented_after_a_failure(monkeypatch: pytest.MonkeyPatch) -> Non
     for name, value in RUN_ENVIRONMENT.items():
         monkeypatch.setenv(name, value)
     runner = Runner("12")
-    assert report.issue(Result.FAILURE, "| table |", runner) == "Commented on issue 12"
+    assert report.issue(FAILED_REPLAY, "| table |", runner) == "Commented on issue 12"
     assert runner.commands == [
         (LIST, None),
         (
             ("gh", "issue", "comment", "12", "--body-file", "-"),
-            "The nightly replay failed.\n"
+            "Jobs of the nightly run that failed: replay (failure).\n"
             "[Workflow run](https://github.com/owner/repository/actions/runs/42)\n"
             "\n| table |",
         ),
@@ -311,7 +324,7 @@ def test_issue_opened_after_a_failure(
         monkeypatch.setenv(name, value)
     monkeypatch.delenv(missing)
     runner = Runner()
-    assert report.issue(Result.FAILURE, "| table |", runner) == "Opened the issue"
+    assert report.issue(FAILED_REPLAY, "| table |", runner) == "Opened the issue"
     assert runner.commands == [
         (LIST, None),
         (
@@ -340,9 +353,47 @@ def test_issue_opened_after_a_failure(
                 "--body-file",
                 "-",
             ),
-            "The nightly replay failed.\n\n| table |",
+            "Jobs of the nightly run that failed: replay (failure).\n\n| table |",
         ),
     ]
+
+
+def test_issue_names_every_job_that_failed() -> None:
+    """Test that a job cut by its time limit is a failure, told without a table."""
+    runner = Runner("12")
+    assert (
+        report.issue(
+            {
+                "replay": Result.SUCCESS,
+                "properties": Result.FAILURE,
+                "histories": Result.CANCELLED,
+            },
+            "\n",
+            runner,
+        )
+        == "Commented on issue 12"
+    )
+    assert runner.commands[-1][1] == (
+        "Jobs of the nightly run that failed: properties (failure), "
+        "histories (cancelled)."
+    )
+
+
+def test_issue_covers_every_job_of_the_workflow() -> None:
+    """Test that the workflow gives the issue the result of each of its other jobs."""
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    job, step = jobs[REPORT_JOB], jobs[REPORT_JOB]["steps"][-1]
+    assert job["needs"] == [name for name in jobs if name != REPORT_JOB]
+    assert {
+        argument
+        for argument in step["run"].split()
+        if argument.startswith('"') and "=" in argument
+    } == {f'"{name}=${name.upper()}"' for name in job["needs"]}
+    assert {
+        name.lower(): value
+        for name, value in step["env"].items()
+        if name.lower() in job["needs"]
+    } == {name: f"${{{{ needs.{name}.result }}}}" for name in job["needs"]}
 
 
 def test_run() -> None:
@@ -383,23 +434,35 @@ def test_main_without_a_report(
     assert capsys.readouterr().out == "The replay did not run: no test report.\n"
 
 
-@pytest.mark.parametrize("result", list(Result))
+@pytest.mark.parametrize("result", Result)
 def test_main_maintains_the_issue(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], result: Result
 ) -> None:
     """Test that the command line hands the table of its standard input to the issue."""
     monkeypatch.setattr(sys, "stdin", StringIO("| table |"))
     runner = Runner("7")
-    assert report.main(["issue", result.value], runner) == 0
+    assert report.main(["issue", "replay=success", f"histories={result}"], runner) == 0
     assert capsys.readouterr().out == (
         "Closed issue 7\n" if result is Result.SUCCESS else "Commented on issue 7\n"
     )
-    assert runner.commands[-1][1] in (None, "The nightly replay failed.\n\n| table |")
+    assert runner.commands[-1][1] == (
+        None
+        if result is Result.SUCCESS
+        else f"Jobs of the nightly run that failed: histories ({result}).\n\n| table |"
+    )
 
 
 @pytest.mark.parametrize(
     "arguments",
-    [[], ["summary"], ["issue"], ["issue", "cancelled"], ["other", "x"]],
+    [
+        [],
+        ["summary"],
+        ["issue"],
+        ["issue", "cancelled"],
+        ["issue", "=success"],
+        ["issue", "replay=success", "histories=late"],
+        ["other", "x"],
+    ],
 )
 def test_main_usage(capsys: pytest.CaptureFixture[str], arguments: list[str]) -> None:
     """Test that unknown arguments print the usage."""

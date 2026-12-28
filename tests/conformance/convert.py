@@ -25,9 +25,10 @@ of the dumps gets the device of each entry of its child list from the child
 dump its model, region, hardware and firmware name, and a child dump is also
 replayed behind a hub of our own fixtures, which then lists that one device.
 The dumps carry the identifiers of the session they were recorded in, which
-do not match from one dump to another: every child gets a new identifier,
-written in the lists of its hub and in its own identity, and its hub as its
-parent. Every content returned is a copy of its own, so that a dump that
+do not match from one dump to another, and MAC addresses that are blanked
+or shared: every child gets a new identifier and a MAC address derived from
+it, written in the lists of its hub and in its own identity, and its hub as
+its parent. Every content returned is a copy of its own, so that a dump that
 answers for several entries shares no state between them.
 """
 
@@ -170,6 +171,12 @@ DISCOVERED_FAMILY: Final = "device_type"
 # Identifier of the n-th child of a replayed hub, from 1: forty hexadecimal
 # digits like a real one, which no device of the corpus has.
 CHILD_ID: Final = "C0{:038X}"
+
+# MAC address of the n-th child of a replayed hub, from 1: a documentation
+# address of RFC 7042 whose last byte is the number of the child, so that no
+# two children of a hub share one, whatever the dumps hold, and none is the
+# address of a real device.
+CHILD_MAC: Final = "00-00-5E-00-53-{:02X}"
 
 # Entries a hub of the dumps lists per page, as real hubs do.
 HUB_PAGE: Final = 10
@@ -393,10 +400,24 @@ def _identifier(table: JsonObject, dialect: TapoKasaDialect) -> str:
     return _text(_at(table, IDENTITY[dialect]), DEVICE_ID[dialect]) or ""
 
 
+def child_mac(child_id: str) -> str:
+    """Return the MAC address of a child of a replayed hub, from its identifier.
+
+    The identifier ends with the number of the child, which the last byte
+    of the address holds.
+    """
+    return CHILD_MAC.format(int(child_id, 16) % 0x100)
+
+
 def _rename(content: JsonObject, child_id: str, hub_id: str) -> JsonObject:
-    """Give a converted child a new identifier and its hub as parent, in place."""
+    """Give a converted child a new identifier, its MAC address and its hub as parent.
+
+    The identity is changed in place; a device without identity is left as
+    it is.
+    """
     if (found := identity(content)) is not None:
         found[DEVICE_ID[TapoKasaDialect(content["dialect"])]] = child_id
+        found["mac"] = child_mac(child_id)
         if PARENT_ID in found:
             found[PARENT_ID] = hub_id
     return content
@@ -525,7 +546,7 @@ class Corpus:
         for entry in _items(as_object(table[CHILD_LIST[dialect]]).get(CHILD_LIST_KEY)):
             if isinstance(old := entry.get("device_id"), str):
                 child_id = renamed.setdefault(old, CHILD_ID.format(len(renamed) + 1))
-                entry["device_id"] = child_id
+                entry |= {"device_id": child_id, "mac": child_mac(child_id)}
                 children[child_id] = self._listed(entry, child_id, hub_id)
         for entry in _items(
             as_object(table.get(COMPONENT_LIST[dialect])).get(COMPONENT_LIST_KEY)
@@ -569,7 +590,12 @@ class Corpus:
         hub["responses"] |= {
             CHILD_LIST[dialect]: {
                 CHILD_LIST_KEY: [
-                    {**deepcopy(entry), "device_id": child_id, PARENT_ID: hub_id}
+                    {
+                        **deepcopy(entry),
+                        "device_id": child_id,
+                        "mac": child_mac(child_id),
+                        PARENT_ID: hub_id,
+                    }
                 ],
                 "start_index": 0,
                 "sum": 1,

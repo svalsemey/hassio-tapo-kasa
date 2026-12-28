@@ -1122,8 +1122,10 @@ async def test_alarm_triggers(
     assert [
         (entry.unique_id, entry.translation_key)
         for entry in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
-        if entry.unique_id.startswith(f"{ENTRY_ID}_alarm_trigger_")
-    ] == [(f"{ENTRY_ID}_alarm_trigger_motion", "alarm_trigger_motion")]
+        if entry.unique_id.startswith(f"{mock_config_entry.unique_id}_alarm_trigger_")
+    ] == [
+        (f"{mock_config_entry.unique_id}_alarm_trigger_motion", "alarm_trigger_motion")
+    ]
     assert hass.states.get(ALARM_ON_MOTION).name == (
         "Living room camera Alarm on motion detection"
     )
@@ -1180,7 +1182,9 @@ async def test_doorbell_ring(
     """
     entry = entity_registry.async_get(SECOND_RING)
     assert entry is not None
-    assert entry.unique_id == f"{ENTRY_ID}_doorbell_ring_{format_mac(SECOND_DOORBELL)}"
+    assert entry.unique_id == (
+        f"{init_integration.unique_id}_doorbell_ring_{format_mac(SECOND_DOORBELL)}"
+    )
 
     def answer(params: JsonObject) -> JsonObject:
         """Answer the settings of a doorbell, the second one silenced once written."""

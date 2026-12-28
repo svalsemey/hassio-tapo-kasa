@@ -9,7 +9,10 @@ property test then takes the number of examples of the profile, which a test
 that fixes its own number escapes, the nightly run included.
 
 Both rules are read from the syntax of the test modules, so that a property
-test cannot drop out of the nightly run unnoticed.
+test cannot drop out of the nightly run unnoticed. The histories of a hub
+entry, whose processes take too much memory to share a runner, are left out of
+that job for one with a runner per set of hubs, whose list is held to the one
+of the test.
 
 The workflow of every change fails when a module of the integration is not
 covered in full, branches included. Its check is taken from the workflow
@@ -19,9 +22,16 @@ cannot come back unnoticed.
 Every constant of the integration and of the suite is declared final in the
 bare form and takes its type from its value, so that the two forms of the
 annotation never mix.
+
+The integration names the arguments of the Home Assistant actions by the
+enums of their components. Home Assistant deprecates, one release after
+another, the constants these enums replace, and its warning asks the user to
+report the integration.
 """
 
 import ast
+from enum import EnumType
+from importlib import import_module
 import json
 from pathlib import Path
 import subprocess
@@ -31,6 +41,8 @@ from typing import Final
 from custom_components import tapo_kasa
 import pytest
 import yaml
+
+from . import test_hub_machine
 
 # Test modules of the suite, those of the conformance replay included.
 MODULES: Final = sorted(Path(__file__).parent.rglob("test_*.py"))
@@ -48,6 +60,11 @@ SOURCES: Final = sorted(
 # Annotation of a constant, which takes no type in brackets.
 FINAL: Final = "Final"
 
+# Package of the Home Assistant components, and the end of the name of the enum
+# of the arguments of the actions of one.
+COMPONENTS: Final = "homeassistant.components."
+ARGUMENTS: Final = "ServiceArgument"
+
 # Workflow of every change, the step of its tests job that checks the
 # coverage of each module, and the marks around the script that step passes
 # to Python on its standard input.
@@ -55,6 +72,14 @@ WORKFLOW: Final = ROOT / ".github" / "workflows" / "validate.yml"
 COVERAGE_STEP: Final = "Check the coverage of each module"
 SCRIPT_START: Final = "<<'PY'\n"
 SCRIPT_END: Final = "\nPY"
+
+# Workflow of the nightly run, and the test its job of the property tests
+# leaves to the job that plays each set of hubs on a runner of its own.
+NIGHTLY_WORKFLOW: Final = ROOT / ".github" / "workflows" / "conformance.yml"
+HISTORIES: Final = (
+    "tests/test_hub_machine.py::"
+    f"{test_hub_machine.test_random_histories_of_a_hub_entry.__name__}"
+)
 
 # Directory of the integration as the coverage report names its modules.
 PACKAGE: Final = "custom_components/tapo_kasa/"
@@ -105,6 +130,25 @@ def _bracketed_finals(tree: ast.Module) -> list[int]:
     ]
 
 
+def _constant_arguments(tree: ast.Module) -> list[str]:
+    """Return the constants imported from a component whose enum names the argument."""
+    return [
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        and node.module is not None
+        and node.module.startswith(COMPONENTS)
+        for module in [import_module(node.module)]
+        for alias in node.names
+        if alias.name.startswith("ATTR_")
+        and any(
+            getattr(module, alias.name) in [*enum]
+            for name, enum in vars(module).items()
+            if isinstance(enum, EnumType) and name.endswith(ARGUMENTS)
+        )
+    ]
+
+
 def _coverage_check() -> str:
     """Return the script by which the workflow checks the coverage of each module."""
     jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
@@ -136,6 +180,19 @@ def test_profiles_decide_the_examples(module: Path) -> None:
         for call in _calls(_tree(module), SETTINGS)
         if any(keyword.arg == EXAMPLES for keyword in call.keywords)
     ] == []
+
+
+def test_nightly_run_plays_every_hub() -> None:
+    """Test that the histories one nightly job leaves out are all played by the other."""
+    jobs = yaml.safe_load(NIGHTLY_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    selected, played = (
+        jobs[job]["steps"][-1]["run"].split() for job in ("properties", "histories")
+    )
+
+    assert selected[selected.index("--deselect") + 1] == HISTORIES
+    assert played[-1] == f'"{HISTORIES}[$HUB]"'
+    assert jobs["histories"]["strategy"]["matrix"]["hub"] == [*test_hub_machine.HUBS]
+    assert jobs["histories"]["if"] == jobs["properties"]["if"]
 
 
 def test_selection_is_read_from_the_syntax() -> None:
@@ -185,6 +242,27 @@ def test_bracketed_final_is_found() -> None:
             "D: ClassVar[int] = 4\n"
         )
     ) == [2, 3]
+
+
+def test_action_arguments_come_from_their_enum() -> None:
+    """Test that the integration imports no constant an enum of the arguments replaces."""
+    assert [
+        f"{source.relative_to(ROOT)}: {name}"
+        for source in sorted(Path(tapo_kasa.__file__).parent.rglob("*.py"))
+        for name in _constant_arguments(_tree(source))
+    ] == []
+
+
+def test_constant_argument_is_found() -> None:
+    """Test that the rule on the arguments leaves the other names of a component."""
+    assert _constant_arguments(
+        ast.parse(
+            "from homeassistant.components.select import ATTR_OPTION, SelectEntity\n"
+            "from homeassistant.components.sensor import ATTR_STATE_CLASS\n"
+            "from homeassistant.const import ATTR_ENTITY_ID\n"
+            "from .const import DOMAIN\n"
+        )
+    ) == ["ATTR_OPTION"]
 
 
 @pytest.mark.parametrize(

@@ -68,6 +68,18 @@ Thank you for your interest in improving Tapo / Kasa for Home Assistant.
 - Branch coverage stays at 100% for every module of the integration: the
   validation workflow fails as soon as one module has a line or a branch that
   no test runs.
+- Four workflows run the tests on a schedule, further than for a pull request:
+
+  | Workflow | When | What it runs | On a failure |
+  |---|---|---|---|
+  | `validate.yml` | Every night | The checks of a pull request, and every fault at every step | The run fails |
+  | `conformance.yml` | Every night, and before each release for the replay | The replay of answers captured from real devices, the property tests with many more examples, and the random histories of a hub entry | One issue is opened, or updated |
+  | `flaky.yml` | Every night | The whole suite in three random orders, and fifty repetitions of the modules that depend the most on tasks, time and the registries | The run fails |
+  | `mutation.yml` | Every week | Mutation testing of the client | The run fails when a mutant has no verdict, and an issue is opened, or updated, when a module loses more than two points |
+
+  A test that compares snapshots cannot be repeated, since a snapshot is named
+  after the id of its test: deselect it by name in `flaky.yml` when its module
+  joins the repeated ones.
 
 ## Documentation
 

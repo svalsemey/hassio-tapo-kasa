@@ -516,7 +516,11 @@ detection sensor listens (`async_listen`) and after the entry setup has
 added the entities (`async_start`), so that the state sent at subscription
 reaches all of them. It runs as a background task of the entry
 (`_async_run`), which ends with the entry unload or the stop of Home
-Assistant. Disabling every detection sensor of the entry cancels it.
+Assistant. Disabling every detection sensor of the entry cancels it. None is
+held either while another device answers at the address of the entry: the one
+held is given up without being cancelled, since that device is sent nothing,
+its failures and its repair issue are forgotten, and a new one is created once
+the device itself answers.
 
 **Loop** (`_async_serve`):
 
@@ -722,8 +726,10 @@ the entry setup registers the host of the entry when the entry holds at
 least one doorbell coordinator (`TapoKasaDeviceKind.DOORBELL`, a device
 family containing `DOORBELL`): a doorbell reached directly, or a hub with
 paired doorbells. A doorbell the hub lists apart from its child list does
-not count, since the hub relays nothing to it, and a doorbell that another
-entry of the integration holds has no coordinator in the entry of the hub.
+not count, since the hub relays nothing to it, and neither does a doorbell
+that another entry of the integration owns: the coordinator the entry of the
+hub keeps for it is held, reads nothing and fires nothing (see
+[camera-hubs.md](../devices/camera-hubs.md#one-device-per-product)).
 The registration follows the devices of the entry (`SIGNAL_NEW_DEVICE`): it
 is made when the first doorbell comes, and withdrawn when the last one
 leaves or the entry unloads. A failure to
@@ -733,19 +739,24 @@ only.
 
 **Dispatch** (`_async_ring`): when the device is or pairs a single doorbell
 and the entry holds it, the ring is sent at once on the dispatcher signal
-`tapo_kasa_ring_<device identifier>` (`ring_signal`). Otherwise, with
+`tapo_kasa_ring_<scope>` (`ring_signal`). Otherwise, with
 several doorbells behind a hub, whichever entry holds each, every doorbell
 the entry holds is read at once (`_async_attribute`: `async_refresh`, one
 after the other since they share the hub's connection, even within the
 cooldown of a refresh asked for just before), and the one whose last alarm
 reports a ring fires it, which its entity tells back on the signal
-`tapo_kasa_ring_fired_<device identifier>` (`ring_fired_signal`): the ring
+`tapo_kasa_ring_fired_<scope>` (`ring_fired_signal`): the ring
 of a doorbell another entry holds fires none of them, and that entry learns
 it from the last alarm of its doorbell at its next refresh. One round of
 reads runs at a time per entry, and the announcements that arrive during it
 have the doorbells read once more when it ends (`_async_read`). A datagram
 arriving while the entry unloads, or once its last doorbell left, is
-dropped.
+dropped. The scope (`TapoKasaCoordinator.scope`) names the doorbell within
+its entry: the entry id for a device reached directly,
+`<entry id>-<16 hexadecimal digits>` for a device of a hub. The two entries
+of a doorbell reached both ways therefore have signals of their own, and a
+press fires one event, from the entry that owns the doorbell (see
+[doorbells.md](../devices/doorbells.md#doorbell-with-an-entry-of-its-own-and-a-hub)).
 
 **Lost rings.** When a round fires no ring, while every doorbell the device
 is or pairs is held by the entry, was read by a refresh that succeeded and

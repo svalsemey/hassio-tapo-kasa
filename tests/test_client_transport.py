@@ -60,7 +60,7 @@ from pytest_homeassistant.test_util.aiohttp import (
 from yarl import URL
 
 from .conftest import logged
-from .strategies import DECODED_VALUES
+from .strategies import DECODED_VALUES, FINITE_VALUES
 
 # Connection and account of the synthetic device the transports are built for.
 CONNECTION: Final = TapoKasaConnection(
@@ -112,6 +112,12 @@ class EchoTransport(TapoKasaTransport):
         """Return the request as the answer."""
         return request
 
+    @property
+    @override
+    def opened(self) -> object | None:
+        """Return no session, since the transport opens none."""
+        return None
+
     @override
     def reset(self) -> None:
         """Count the reset."""
@@ -126,12 +132,13 @@ def registry() -> Generator[dict[TapoKasaEncryption, type[TapoKasaTransport]]]:
 
 
 def test_base_class_is_abstract() -> None:
-    """Test that the base class leaves its two operations to the transports.
+    """Test that the base class leaves its session to the transports.
 
-    An abstract class cannot be instantiated until both are defined.
+    An abstract class cannot be instantiated until its two operations and the
+    session they keep are all defined.
     """
     assert inspect.isabstract(TapoKasaTransport)
-    assert TapoKasaTransport.__abstractmethods__ == {"async_send", "reset"}
+    assert TapoKasaTransport.__abstractmethods__ == {"async_send", "opened", "reset"}
 
 
 async def test_defaults(session: ClientSession) -> None:
@@ -139,7 +146,7 @@ async def test_defaults(session: ClientSession) -> None:
     transport = EchoTransport(session, CONNECTION, CREDENTIALS)
 
     assert transport._session is session
-    assert transport._connection is CONNECTION
+    assert transport.connection is CONNECTION
     assert transport._credentials is CREDENTIALS
     assert transport._timeout == DEFAULT_TIMEOUT
     assert isinstance(transport._lock, asyncio.Lock)
@@ -171,7 +178,7 @@ def test_create_transport(session: ClientSession) -> None:
 
     assert type(transport) is EchoTransport
     assert transport._session is session
-    assert transport._connection is CONNECTION
+    assert transport.connection is CONNECTION
     assert transport._credentials is CREDENTIALS
     assert transport._timeout == 3.5
     assert (
@@ -355,7 +362,7 @@ async def test_login_step_reply_that_cannot_be_used(
             },
             90,
         ),
-        ({"error_code": -40404, "data": {"sec_left": 10**400}}, 86400),
+        ({"error_code": -40404, "data": {"sec_left": 2**64 - 1}}, 86400),
         ({"error_code": 0, "result": "text", "data": {"sec_left": 5}}, 5),
     ],
 )
@@ -369,8 +376,10 @@ async def test_login_step_lockout(
     """Test a lockout wherever a reply tells it, then the silence kept meanwhile.
 
     A lockout of unknown length is raised with the delay the client assumes
-    then, which the silence lasts and the log tells once.
+    then, which the silence lasts and the log tells once, the address of the
+    device at debug level only.
     """
+    caplog.set_level(logging.DEBUG, logger=transport_module.__name__)
     aioclient_mock.post("https://192.0.2.10:443", text=dumps(reply))
     transport = EchoTransport(session, CONNECTION, CREDENTIALS)
 
@@ -403,15 +412,22 @@ async def test_login_step_lockout(
         assert await transport._async_login_step({}, {}) == {"result": {"stok": "t"}}
 
     assert [
-        record.getMessage()
+        (record.levelno, record.getMessage())
         for record in caplog.records
         if record.name == transport_module.__name__
     ] == (
         []
         if seconds
         else [
-            "Device at https://192.0.2.10:443 suspended its logins without telling "
-            "for how long, no login is sent to it for 30 minutes"
+            (
+                logging.WARNING,
+                "A device suspended its logins without telling for how long, no "
+                "login is sent to it for 30 minutes",
+            ),
+            (
+                logging.DEBUG,
+                "Device with suspended logins: https://192.0.2.10:443",
+            ),
         ]
     )
 
@@ -586,7 +602,9 @@ def test_suspend_again(
         bool(first),
         bool(second),
     ]
-    assert len(logged(caplog)) == (not first)
+    assert [record.levelno for record in logged(caplog)] == (
+        [] if first else [logging.WARNING, logging.DEBUG]
+    )
 
 
 def test_suspension_forgotten_once_over(session: ClientSession) -> None:
@@ -938,11 +956,7 @@ def test_envelope_known_answer() -> None:
 
 
 @given(
-    st.recursive(
-        st.none() | st.booleans() | st.integers() | st.text(),
-        lambda children: st.lists(children) | st.dictionaries(st.text(), children),
-        max_leaves=10,
-    ),
+    FINITE_VALUES,
     st.binary(min_size=16, max_size=16),
     st.binary(min_size=16, max_size=16),
 )

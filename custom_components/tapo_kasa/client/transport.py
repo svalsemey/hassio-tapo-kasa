@@ -313,10 +313,12 @@ def suspend(
     """Remember that a device suspended its logins, and return the lockout to raise.
 
     A device that tells no duration is left alone for LOCKOUT_DELAY, which
-    the log tells at warning level since the client assumes it. Such a
-    lockout met while a suspension is remembered, as when one refusal is
-    reported twice or when a request already on its way meets the
-    suspension another one announced, leaves the remembered one as it is.
+    the log tells at warning level since the client assumes it. The address
+    of the device is logged at debug level only: it may be a discovered host
+    that nobody asked to set up. Such a lockout met while a suspension is
+    remembered, as when one refusal is reported twice or when a request
+    already on its way meets the suspension another one announced, leaves
+    the remembered one as it is.
 
     The lockout to raise is the one met when it tells its duration. One
     that tells none gives way to a lockout made of the seconds left and
@@ -332,11 +334,11 @@ def suspend(
                 seconds=known.seconds, code=known.code, method=lockout.method
             )
         _LOGGER.warning(
-            "Device at %s suspended its logins without telling for how long, "
-            "no login is sent to it for %s minutes",
-            origin,
+            "A device suspended its logins without telling for how long, no login "
+            "is sent to it for %s minutes",
             LOCKOUT_DELAY // MINUTE,
         )
+        _LOGGER.debug("Device with suspended logins: %s", origin)
         lockout = TapoKasaLockoutError(
             seconds=LOCKOUT_DELAY, code=lockout.code, method=lockout.method
         )
@@ -362,11 +364,11 @@ def spake_offer(reply: JsonObject) -> JsonObject | None:
 class TapoKasaTransport(ABC):
     """Session with one device, protecting the requests exchanged with it.
 
-    The HTTP session, the connection parameters, the credentials and the time
-    limit of one exchange are kept for the subclasses as _session,
-    _connection, _credentials and _timeout, next to the address of the device
-    as _authority and _origin, to the lock of its exchanges as _lock and to
-    whether its exchanges may reuse a connection as _pooled.
+    The HTTP session, the credentials and the time limit of one exchange are
+    kept for the subclasses as _session, _credentials and _timeout, next to
+    the address of the device as _authority and _origin, to the lock of its
+    exchanges as _lock and to whether its exchanges may reuse a connection as
+    _pooled.
     """
 
     def __init__(
@@ -379,7 +381,9 @@ class TapoKasaTransport(ABC):
     ) -> None:
         """Store what is needed to reach the device, without any traffic."""
         self._session = session
-        self._connection = connection
+        # Parameters known of the device, which those its login proved replace
+        # once the session is told to be the one of the device.
+        self.connection = connection
         self._credentials = credentials
         self._timeout = timeout
         # An IPv6 address only makes a URL between brackets, and the port is
@@ -415,6 +419,24 @@ class TapoKasaTransport(ABC):
 
         Nothing is sent to the device, and repeating the call is harmless.
         """
+
+    @property
+    @abstractmethod
+    def opened(self) -> object | None:
+        """Return the session the next request goes out on, None when it opens one.
+
+        Two sessions are never the same object, so that whoever keeps one can
+        tell whether requests still go out on it.
+        """
+
+    @property
+    def proven(self) -> TapoKasaConnection:
+        """Return the parameters as the login of the session open proved them.
+
+        They are the ones known of the device, unless the login of the scheme
+        tells more than the identification of the device did.
+        """
+        return self.connection
 
     async def async_close(self) -> None:
         """Forget the session for good.

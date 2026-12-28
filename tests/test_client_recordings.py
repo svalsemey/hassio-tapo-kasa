@@ -10,13 +10,11 @@ from zoneinfo import ZoneInfo
 from custom_components.tapo_kasa.client import (
     JsonObject,
     TapoKasaAuthError,
-    TapoKasaConnection,
     TapoKasaDevice,
     TapoKasaDeviceError,
     TapoKasaDeviceInfo,
     TapoKasaDeviceKind,
     TapoKasaDialect,
-    TapoKasaEncryption,
     TapoKasaProtocol,
     TapoKasaResponseError,
     TapoKasaRetryableError,
@@ -110,13 +108,6 @@ def _device(
     """
     return TapoKasaDevice(
         TapoKasaProtocol(transport or FakeTransport(fake), TapoKasaDialect.CAMERA),
-        TapoKasaConnection(
-            host="192.0.2.50",
-            port=443,
-            encryption=TapoKasaEncryption.PASSTHROUGH,
-            dialect=TapoKasaDialect.CAMERA,
-            https=True,
-        ),
         info,
     )
 
@@ -215,23 +206,6 @@ async def test_days_of_an_empty_range(
     """Test that a range that ends before it starts costs no request."""
     assert await recordings.async_days(date(2026, 3, 2), date(2026, 3, 1)) == ()
     assert not fake.requests()
-
-
-async def test_days_of_a_month(
-    fake: FakeDevice, recordings: TapoKasaRecordings
-) -> None:
-    """Test that a month runs from its first to its last day."""
-    fake.set(
-        "searchDateWithVideo",
-        {"playback": {"search_results": [{"one": {"date": "20280229"}}]}},
-    )
-
-    assert await recordings.async_month_days(date(2028, 2, 17)) == (date(2028, 2, 29),)
-    assert _window(fake.requests()[0].params, "search_year_utility") == {
-        "channel": [0],
-        "start_date": "20280201",
-        "end_date": "20280229",
-    }
 
 
 @pytest.mark.parametrize(

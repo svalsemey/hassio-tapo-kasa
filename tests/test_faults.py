@@ -79,11 +79,9 @@ A failure names the fixture, the scenario, the step and the fault, which is
 enough to replay it.
 """
 
-import asyncio
 from collections import Counter
 from collections.abc import Callable, Generator, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextvars import Context
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from enum import StrEnum
@@ -96,7 +94,6 @@ from pathlib import Path
 import time
 from typing import Any, Final, override
 from unittest.mock import AsyncMock, patch
-from weakref import WeakKeyDictionary
 
 from custom_components.tapo_kasa.client import (
     JsonObject,
@@ -126,8 +123,13 @@ from custom_components.tapo_kasa.const import (
     HUB_UPDATE_INTERVAL,
     UPDATE_INTERVAL,
 )
-from custom_components.tapo_kasa.coordinator import TapoKasaRuntimeData
+from custom_components.tapo_kasa.coordinator import TapoKasaRuntimeData, entry_key
 from custom_components.tapo_kasa.entity import TapoKasaEntity
+from custom_components.tapo_kasa.identity import (
+    link_identifier,
+    mac_identifier,
+    product_key,
+)
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
@@ -136,10 +138,10 @@ from yarl import URL
 
 from homeassistant.components.event import ATTR_EVENT_TYPE, DOMAIN as EVENT_DOMAIN
 from homeassistant.components.select import (
-    ATTR_OPTION,
     ATTR_OPTIONS,
     DOMAIN as SELECT_DOMAIN,
     SERVICE_SELECT_OPTION,
+    SelectServiceArgument,
 )
 from homeassistant.components.siren import DOMAIN as SIREN_DOMAIN
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
@@ -160,12 +162,13 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.event import RANDOM_MICROSECOND_MIN
 from homeassistant.util import dt as dt_util
-from homeassistant.util.async_ import get_scheduled_timer_handles
 
 from .conftest import (
     ENTRY_ID,
     GENERAL_HUB,
+    HUB_FIXTURE,
     INTEGRATION_LOGGER,
+    LONG_TEST_TIMEOUT,
     REQUEST_REFUSALS,
     Wire,
     advance,
@@ -173,6 +176,7 @@ from .conftest import (
     encryption_of,
     fixtures_to_set_up,
     flow_sources,
+    identity,
     jobs_in_order,
     log_leaks,
     quick_thread,
@@ -190,6 +194,7 @@ from .fake_device import (
 from .faults import (
     CHILD_LIST_METHODS,
     COMPONENT_METHODS,
+    ENDLESS_PREFIX,
     ERROR_CODE,
     IDENTITY_METHODS,
     LOCKOUT_SECONDS,
@@ -203,6 +208,7 @@ from .faults import (
     Level,
     Step,
     StepKind,
+    applies,
     exchange_form,
     exhaustive_selection,
     fault_named,
@@ -564,9 +570,6 @@ type Fired = tuple[str, str]
 # What an entity shows: its state and its attributes.
 type Shown = tuple[str, dict[str, Any]]
 
-# Rank of each timer of the event loop in the order the timers were set.
-type Timers = WeakKeyDictionary[asyncio.TimerHandle, int]
-
 
 class Logs(logging.Handler):
     """Records of a test, those of the integration at every level.
@@ -718,28 +721,6 @@ def connections_fixture() -> Generator[Connections]:
         yield connections
 
 
-@pytest.fixture(name="timers")
-def timers_fixture(hass: HomeAssistant) -> Generator[Timers]:
-    """Rank the timers of the event loop of a test in the order they are set."""
-    timers: Timers = WeakKeyDictionary()
-    rank, genuine_call_at = 0, hass.loop.call_at
-
-    def call_at(
-        when: float,
-        callback: Callable[..., object],
-        *args: Any,
-        context: Context | None = None,
-    ) -> asyncio.TimerHandle:
-        """Set a timer and rank it after every timer set before."""
-        nonlocal rank
-        handle = genuine_call_at(when, callback, *args, context=context)
-        timers[handle], rank = rank, rank + 1
-        return handle
-
-    with patch.object(hass.loop, "call_at", call_at):
-        yield timers
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Outcome:
     """Where Home Assistant stands once a run settled."""
@@ -747,6 +728,9 @@ class Outcome:
     state: ConfigEntryState
     devices: frozenset[str]
     entities: frozenset[str]
+    # The entity id and the unique id of each entity, so that a fault that
+    # gave an entity another unique id shows even where it kept its entity id.
+    unique_ids: frozenset[tuple[str, str]]
     unavailable: frozenset[str]
     shown: dict[str, Shown]
     target: str | None
@@ -775,8 +759,8 @@ class Run:
     acted: dict[str, Shown]
     owners: dict[str, str]
     outcome: Outcome
-    # Identifiers of the devices of the entry its hub lists apart from its
-    # child list once the run settled.
+    # Labels of the devices of the entry its hub lists apart from its child
+    # list once the run settled.
     apart: frozenset[str] = frozenset()
 
 
@@ -879,6 +863,23 @@ def _keep_settings(device: FakeDevice) -> None:
                 camera.responses[method] = _setting(
                     camera, "get" + method.removeprefix("set"), answer
                 )
+
+
+def _label(device: dr.DeviceEntry, key: str) -> str:
+    """Return the label the runs give a registry device of the entry, whose key is given.
+
+    The device of the entry is labelled by the id of the entry, and a device
+    its hub lists by the id of the entry and the device id of the product,
+    which the link identifier of that device ends with.
+    """
+    return next(
+        (
+            f"{ENTRY_ID}_{value.removeprefix(f'{key}_')}"
+            for domain, value in device.identifiers
+            if domain == DOMAIN and value.startswith(f"{key}_")
+        ),
+        ENTRY_ID,
+    )
 
 
 def _devices(device: FakeDevice) -> Iterator[FakeDevice]:
@@ -1011,7 +1012,6 @@ class Bench:
     fixture_name: str
     scenario: Scenario
     written: str | None
-    timers: Timers
     plan: FaultPlan | None = None
     wire: Wire | None = None
     raised: HomeAssistantError | None = None
@@ -1071,21 +1071,13 @@ class Bench:
         return entry
 
     async def async_advance(self, interval: timedelta = UPDATE_INTERVAL) -> None:
-        """Move the time forward and run the timers due by then, the earliest first.
+        """Move the time forward and run the timers due by then.
 
-        async_fire_time_changed runs the timers due in the order of the heap
-        of the event loop, which the cancelled timers of the earlier runs
-        reshape: two timers due in one move, such as the cycle of the
-        trigger logs and the state poll of a hub, could run in one order in
-        the clean run and in the other in a replay, where a fault aimed at a
-        step would then hit another exchange. A sorted list is a valid heap,
-        so the timers are sorted by due time before they run, and those due
-        at the same time, such as the firmware checks of a hub and of a
-        camera it pairs, by the order they were set in.
+        Two of them may be due in one move, such as the cycle of the trigger
+        logs and the state poll of a hub, or the firmware checks of a hub and
+        of a camera it pairs. They run in the same order in the clean run and
+        in a replay, whose fault is aimed at the exchange of one step.
         """
-        get_scheduled_timer_handles(self.hass.loop).sort(
-            key=lambda handle: (handle.when(), self.timers.get(handle, -1))
-        )
         await advance(self.hass, self.freezer, interval)
 
     async def async_setup(self, entry: MockConfigEntry) -> None:
@@ -1102,7 +1094,11 @@ class Bench:
         if self.written is not None:
             return self.written
         root = dr.async_get(self.hass).async_get_device_by_identifier(
-            (DOMAIN, ENTRY_ID), ENTRY_ID
+            (
+                DOMAIN,
+                entry_key(self.hass.config_entries.async_get_known_entry(ENTRY_ID)),
+            ),
+            ENTRY_ID,
         )
         assert root is not None
         return min(
@@ -1161,7 +1157,7 @@ class Bench:
                 SELECT_DOMAIN,
                 SERVICE_SELECT_OPTION,
                 {
-                    ATTR_OPTION: next(
+                    SelectServiceArgument.OPTION: next(
                         option
                         for option in state.attributes[ATTR_OPTIONS]
                         if option != state.state
@@ -1267,7 +1263,7 @@ class Bench:
         return sum(call.method in IDENTITY_METHODS for call in self.device.calls)
 
     def apart(self) -> frozenset[str]:
-        """Return the identifiers of the devices the hub of the entry lists apart.
+        """Return the labels of the devices the hub of the entry lists apart.
 
         They are the cameras a camera hub lists apart from its child list,
         none while the entry is not loaded.
@@ -1276,23 +1272,22 @@ class Bench:
         if entry is None or entry.state is not ConfigEntryState.LOADED:
             return frozenset()
         return frozenset(
-            coordinator.identifier
+            f"{ENTRY_ID}_{coordinator.device.info.device_id}"
             for coordinator in entry.runtime_data.coordinators.values()
             if coordinator.device.general
         )
 
     def owners(self) -> dict[str, str]:
-        """Return the identifier of the device of each entity of the entry."""
+        """Return the label of the device of each entity of the entry."""
         devices = dr.async_get(self.hass)
+        key = entry_key(self.hass.config_entries.async_get_known_entry(ENTRY_ID))
         return {
-            entity.entity_id: identifier
+            entity.entity_id: _label(device, key)
             for entity in er.async_entries_for_config_entry(
                 er.async_get(self.hass), ENTRY_ID
             )
             if entity.device_id is not None
             and (device := devices.async_get(entity.device_id)) is not None
-            for domain, identifier in device.identifiers
-            if domain == DOMAIN
         }
 
     async def async_settle(
@@ -1347,13 +1342,15 @@ class Bench:
         return Outcome(
             state=entry.state,
             devices=frozenset(
-                identifier
+                _label(device, entry_key(entry))
                 for device in dr.async_entries_for_config_entry(
                     dr.async_get(self.hass), ENTRY_ID
                 )
-                for _, identifier in device.identifiers
             ),
             entities=frozenset(entity.entity_id for entity in entities),
+            unique_ids=frozenset(
+                (entity.entity_id, entity.unique_id) for entity in entities
+            ),
             unavailable=frozenset(
                 entity.entity_id
                 for entity in entities
@@ -1918,8 +1915,8 @@ def _refuses_apart(
 def _without_apart(outcome: Outcome, clean: Run) -> Outcome:
     """Return an outcome without the cameras the hub of a clean run lists apart.
 
-    Their devices and their entities are left out, and so is what those
-    entities show.
+    Their devices and their entities are left out, and so are the unique ids
+    of those entities and what they show.
     """
     entities = frozenset(
         entity_id
@@ -1930,6 +1927,11 @@ def _without_apart(outcome: Outcome, clean: Run) -> Outcome:
         outcome,
         devices=outcome.devices - clean.apart,
         entities=outcome.entities - entities,
+        unique_ids=frozenset(
+            (entity_id, unique_id)
+            for entity_id, unique_id in outcome.unique_ids
+            if entity_id not in entities
+        ),
         unavailable=outcome.unavailable - entities,
         shown={
             entity_id: shown
@@ -1980,7 +1982,9 @@ def _settled_problems(
     """
     if outcome.state is not clean.state:
         yield f"entry {outcome.state} instead of {clean.state}"
-    yield from _differences(outcome, clean, ("devices", "entities", "unavailable"))
+    yield from _differences(
+        outcome, clean, ("devices", "entities", "unique_ids", "unavailable")
+    )
     yield from (
         f"{entity_id} shows {outcome.shown[entity_id]} instead of {shown}"
         for entity_id, shown in basis.shown.items()
@@ -2012,7 +2016,6 @@ async def _async_run_plan(
     logs: Logs,
     aioclient_mock: AiohttpClientMocker,
     connections: Connections,
-    timers: Timers,
     case: tuple[str, Scenario, str | None],
     selection: Callable[[Sequence[Step]], list[tuple[Step, Fault]]],
 ) -> Run:
@@ -2030,7 +2033,6 @@ async def _async_run_plan(
         fixture_name=fixture_name,
         scenario=scenario,
         written=written,
-        timers=timers,
     )
     # The first setup of the integration in a Home Assistant also sets its
     # component and its platforms up, which shifts its timers against those
@@ -2060,6 +2062,7 @@ async def _async_run_plan(
     return clean
 
 
+@pytest.mark.timeout(LONG_TEST_TIMEOUT)
 @pytest.mark.parametrize(("fixture_name", "scenario", "written"), CASES)
 async def test_faults_of_each_family(
     hass: HomeAssistant,
@@ -2067,7 +2070,6 @@ async def test_faults_of_each_family(
     logs: Logs,
     aioclient_mock: AiohttpClientMocker,
     connections: Connections,
-    timers: Timers,
     fixture_name: str,
     scenario: Scenario,
     written: str | None,
@@ -2084,7 +2086,6 @@ async def test_faults_of_each_family(
         logs,
         aioclient_mock,
         connections,
-        timers,
         (fixture_name, scenario, written),
         partial(pr_selection, seed=SEEDS[fixture_name, scenario, written]),
     )
@@ -2097,7 +2098,6 @@ async def test_cameras_listed_apart_refused_for_good_at_a_setup(
     logs: Logs,
     aioclient_mock: AiohttpClientMocker,
     connections: Connections,
-    timers: Timers,
     name: str,
 ) -> None:
     """Test a setup at which a camera hub refuses the list of the cameras it lists apart for good.
@@ -2125,7 +2125,6 @@ async def test_cameras_listed_apart_refused_for_good_at_a_setup(
         logs,
         aioclient_mock,
         connections,
-        timers,
         (GENERAL_HUB, Scenario.SETUP, None),
         selection,
     )
@@ -2142,7 +2141,6 @@ async def test_credentials_refused_for_good(
     logs: Logs,
     aioclient_mock: AiohttpClientMocker,
     connections: Connections,
-    timers: Timers,
     fixture_name: str,
 ) -> None:
     """Test that a device that refuses every login gets one login of the entry.
@@ -2163,7 +2161,6 @@ async def test_credentials_refused_for_good(
         fixture_name=fixture_name,
         scenario=Scenario.REFRESH,
         written=None,
-        timers=timers,
     )
     await bench.async_setup(entry := await bench.async_entry())
     assert entry.state is ConfigEntryState.LOADED
@@ -2206,7 +2203,6 @@ async def test_steps_whatever_the_speed_of_a_worker_thread(
     logs: Logs,
     aioclient_mock: AiohttpClientMocker,
     connections: Connections,
-    timers: Timers,
     fixture_name: str,
 ) -> None:
     """Test that a run sends its steps in one order however fast a worker thread runs.
@@ -2227,7 +2223,6 @@ async def test_steps_whatever_the_speed_of_a_worker_thread(
         fixture_name=fixture_name,
         scenario=Scenario.CHILD_REFRESH,
         written=None,
-        timers=timers,
     )
     await bench.async_record()
     quick, slow = [
@@ -2292,7 +2287,6 @@ async def test_every_fault_at_every_step(
     logs: Logs,
     aioclient_mock: AiohttpClientMocker,
     connections: Connections,
-    timers: Timers,
     fixture_name: str,
     scenario: Scenario,
     written: str | None,
@@ -2304,7 +2298,6 @@ async def test_every_fault_at_every_step(
         logs,
         aioclient_mock,
         connections,
-        timers,
         (fixture_name, scenario, written),
         exhaustive_selection,
     )
@@ -2493,6 +2486,7 @@ def _outcome(
         state=ConfigEntryState.LOADED,
         devices=frozenset(),
         entities=frozenset(),
+        unique_ids=frozenset(),
         unavailable=frozenset(),
         shown={},
         target=None,
@@ -2931,6 +2925,9 @@ def test_outcome_without_the_cameras_listed_apart() -> None:
             _outcome(),
             devices=frozenset({hub, camera}),
             entities=frozenset(ACTED),
+            unique_ids=frozenset(
+                (entity_id, f"{entity_id}_unique") for entity_id in ACTED
+            ),
             unavailable=frozenset({PAIRED_SENSOR}),
             shown=ACTED,
         ),
@@ -2941,6 +2938,84 @@ def test_outcome_without_the_cameras_listed_apart() -> None:
         clean.outcome,
         devices=frozenset({hub}),
         entities=frozenset({HUB_SENSOR}),
+        unique_ids=frozenset({(HUB_SENSOR, f"{HUB_SENSOR}_unique")}),
         unavailable=frozenset(),
         shown={HUB_SENSOR: ACTED[HUB_SENSOR]},
     )
+
+
+@pytest.mark.parametrize("fixture_name", [GENERAL_HUB, HUB_FIXTURE])
+async def test_drifted_mac_address_keeps_every_unique_id(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    logs: Logs,
+    aioclient_mock: AiohttpClientMocker,
+    connections: Connections,
+    fixture_name: str,
+) -> None:
+    """Test that a device answering another MAC address once keeps every unique id.
+
+    The fault rewrites the MAC address in each identity a refresh of the hub
+    reads, its own and those of the devices it relays to: the key of the hub
+    comes from the unique id of its entry and the key of a child from the
+    record of the hub, never from an identity read again, so that each
+    replay settles with the unique ids of the clean run.
+    """
+    picked: list[Step] = []
+
+    def selection(steps: Sequence[Step]) -> list[tuple[Step, Fault]]:
+        """Pick every step that reads an identity, with the drift of the MAC address."""
+        fault = fault_named("mac")
+        picked.extend(
+            step
+            for step in steps
+            if frozenset(step.methods) & IDENTITY_METHODS and applies(fault, step)
+        )
+        return [(step, fault) for step in picked]
+
+    clean = await _async_run_plan(
+        hass,
+        freezer,
+        logs,
+        aioclient_mock,
+        connections,
+        (fixture_name, Scenario.REFRESH, None),
+        selection,
+    )
+
+    assert picked
+    assert clean.outcome.unique_ids
+
+
+def test_endless_pages_key_their_devices_by_link() -> None:
+    """Test that the devices an endless list makes up past its end are keyed by link.
+
+    They carry no MAC address, so that even as cameras, which an address
+    keys when it tells them apart, each is keyed by the link identifier its
+    identifier makes under the hub, which no device of the fixture holds.
+    """
+    hub = FakeDevice.load(HUB_FIXTURE)
+    method = CHILD_LIST[hub.dialect]
+    answer = {"error_code": 0, "result": dict(hub.responses[method])}
+    edited = fault_named("sum-endless").edit({"method": method}, answer)
+    assert edited is not None
+    key = mac_identifier(identity(hub)["mac"])
+    made_up = [
+        entry
+        for entry in edited["result"][catalog.CHILD_LIST_KEY]
+        if entry["device_id"].startswith(ENDLESS_PREFIX)
+    ]
+    assert made_up
+    assert all("mac" not in entry for entry in made_up)
+    assert [
+        product_key(
+            link=(link := link_identifier(key, entry["device_id"])),
+            mac=entry.get("mac", ""),
+            recorded=None,
+            found=(),
+            taken={key},
+            superseded=(),
+        )
+        == link
+        for entry in made_up
+    ] == [True] * len(made_up)

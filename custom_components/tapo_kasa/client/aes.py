@@ -255,6 +255,16 @@ class TapoKasaAesTransport(TapoKasaTransport):
                 raise TapoKasaResponseError
             return answer
 
+    @property
+    @override
+    def opened(self) -> object | None:
+        """Return the session kept, None without one or once its lifetime is over."""
+        return (
+            None
+            if (session := self._aes) is None or monotonic() >= session.expiry
+            else session
+        )
+
     @override
     def reset(self) -> None:
         """Forget the session, so that the next request opens a new one."""
@@ -414,5 +424,5 @@ class TapoKasaAesTransport(TapoKasaTransport):
             raise self._failure(reply, _LOGIN)
         if (token := as_text(result.get("token"))) is None:
             raise TapoKasaResponseError
-        _LOGGER.debug("AES session opened with %s", self._connection.host)
+        _LOGGER.debug("AES session opened with %s", self.connection.host)
         return token

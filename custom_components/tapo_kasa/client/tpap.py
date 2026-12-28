@@ -604,6 +604,16 @@ class TapoKasaTpapTransport(TapoKasaTransport):
             else {KEY_ERROR_CODE: CODE_NOT_QUERIED}
         )
 
+    @property
+    @override
+    def opened(self) -> object | None:
+        """Return the session kept, None without one or once its lifetime is over."""
+        return (
+            None
+            if (session := self._channel) is None or monotonic() >= session.deadline
+            else session
+        )
+
     @override
     def reset(self) -> None:
         """Forget the session, so that the next request opens a new one.
@@ -657,7 +667,7 @@ class TapoKasaTpapTransport(TapoKasaTransport):
         if self._username is None:
             reply = await self._async_ask("discover")
             if self._smart:
-                _check_offer(reply, self._connection)
+                _check_offer(reply, self.connection)
             # A device announces the hash type 1 when it expects the account
             # name as an upper-case SHA-256 digest, and nothing, or another
             # type, when it expects an MD5 digest.

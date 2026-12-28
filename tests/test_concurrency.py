@@ -43,7 +43,7 @@ from dataclasses import replace
 from datetime import timedelta
 from http import HTTPStatus
 import re
-from typing import Any, Final, Literal, NamedTuple, override
+from typing import Any, Final, NamedTuple
 from unittest.mock import patch
 
 from aiohttp import ClientSession
@@ -71,10 +71,10 @@ from homeassistant.components.number import (
     SERVICE_SET_VALUE,
 )
 from homeassistant.components.select import (
-    ATTR_OPTION,
     DOMAIN as SELECT_DOMAIN,
     SERVICE_SELECT_NEXT,
     SERVICE_SELECT_OPTION,
+    SelectServiceArgument,
 )
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
@@ -100,6 +100,7 @@ from .conftest import (
     HUB_CAMERA_ID,
     REFUSED,
     TURNS,
+    Gate,
     Wire,
     advance,
     connection_of,
@@ -109,6 +110,7 @@ from .conftest import (
     unexpected_warnings,
     unlocked,
     until_held,
+    until_reached,
 )
 from .fake_device import BATCH, RELAYS, FakeDevice, FakeResponse
 from .wire_aes import AesWire
@@ -304,26 +306,6 @@ def opened_fixture() -> Generator[list[TapoKasaTransport]]:
 
     with patch.object(TapoKasaTransport, "__init__", record):
         yield opened
-
-
-class _Gate(asyncio.Event):
-    """Gate of a simulated device that also tells when a request waits at it.
-
-    A setup logs in before its first request, which may draw a key in an
-    executor thread: a test waits for the request on this event rather than
-    for a number of turns of the event loop.
-    """
-
-    def __init__(self) -> None:
-        """Start closed, without any request waiting."""
-        super().__init__()
-        self.reached = asyncio.Event()
-
-    @override
-    async def wait(self) -> Literal[True]:
-        """Tell that a request waits at the gate, then wait until it opens."""
-        self.reached.set()
-        return await super().wait()
 
 
 def _gated(device: FakeDevice, held: str) -> str:
@@ -522,13 +504,11 @@ async def test_remove_during_setup(
     closed once, and nothing is sent to the device afterwards.
     """
     name = IDENTITY[fake_device.dialect]
-    gate = fake_device.gates[name] = _Gate()
+    gate = fake_device.gates[name] = Gate()
     states = entered_states(mock_config_entry)
     mock_config_entry.add_to_hass(hass)
     setup = hass.async_create_task(hass.config_entries.async_setup(ENTRY_ID))
-    reached = hass.async_create_task(gate.reached.wait())
-    await asyncio.wait((setup, reached), return_when=asyncio.FIRST_COMPLETED)
-    assert reached.done()
+    await until_reached(setup, gate)
 
     removal = hass.async_create_task(hass.config_entries.async_remove(ENTRY_ID))
     await _turns()
@@ -807,7 +787,7 @@ async def test_writes_of_one_settings_object(
             hass.services.async_call(
                 SELECT_DOMAIN,
                 SERVICE_SELECT_OPTION,
-                {ATTR_ENTITY_ID: SIREN_VOLUME, ATTR_OPTION: "high"},
+                {ATTR_ENTITY_ID: SIREN_VOLUME, SelectServiceArgument.OPTION: "high"},
                 blocking=True,
             )
         ),

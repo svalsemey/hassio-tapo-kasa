@@ -17,7 +17,7 @@ described in [camera-hubs.md](camera-hubs.md), and this document only points
 out where they differ when a child of the smart dialect is paired with them.
 The Tapo H110 IR hub is described in [ir-hubs.md](ir-hubs.md).
 
-**Status: Supported.** Version 0.0.1 of the integration sets up an H100, a
+**Status: Supported.** Version 0.0.3 of the integration sets up an H100, a
 KH100 or the sub-GHz side of an H110 from its address, whichever of AES,
 KLAP or TPAP its firmware uses, and gives the hub and every sub-GHz child it
 relays for entities of their own (see
@@ -111,9 +111,9 @@ Transport by firmware, as announced in `mgt_encrypt_schm.encrypt_type`:
 | KH100 1.2.3 (EU), 1.5.6 (UK) | `AES` | AES secure passthrough over HTTP on port 80 |
 | H100 1.5.23 (AU), 1.6.1 | `KLAP` | KLAP version 2 on port 80 |
 | KH100 1.5.12 (EU), 1.7.5 (UK) | `KLAP` | KLAP version 2 on port 80 |
-| H100 1.7.10 (newest firmware seen) | `KLAP`, with a TPAP block where announced | KLAP version 2 on port 80; TPAP on port 80 without TLS (`tls` 0) where announced (Unconfirmed: that this firmware speaks TPAP) |
+| H100 1.7.10 (newest firmware seen) | `TPAP`, or `KLAP` | TPAP without TLS (`tls` 0), with the account password (Unconfirmed: its port, 80 expected, and the password form and channel cipher it asks for, see [../protocols/tpap.md](../protocols/tpap.md#unconfirmed-points)); KLAP version 2 on port 80 |
 | H110 (sensor and IR hub), most firmware | not known (Unconfirmed) | KLAP version 2 on port 80 |
-| H110 1.5.4 | not known (Unconfirmed) | Unconfirmed: TPAP on port 80, whose login asks for the account password unchanged (`passwd_id` 4, see [../protocols/tpap.md](../protocols/tpap.md)) |
+| H110 1.5.4 | not known (Unconfirmed) | TPAP: the hub answers the TPAP discover request on port 80 with an offer, and its login asks for the account password unchanged (`passwd_id` 4, see [../protocols/tpap.md](../protocols/tpap.md#extra_crypt)). Unconfirmed: the port that offer names, 80 expected, and whether this firmware also takes KLAP |
 
 A firmware update can move a hub from AES to KLAP or TPAP: the transport
 stored with a configuration must be identified again when the stored one
@@ -164,11 +164,13 @@ The H500 adds `sv` 1, `connect_type` `wired` and `product_name`
 
 Recent firmware (seen on H100 1.7.10) answers HTTP 403 to `handshake1` of
 KLAP when the "Third-Party Compatibility" setting of the Tapo app is off.
-Unconfirmed: that switching on two-factor authentication for the account
-turns the setting off as well, and that switching the setting off and on
-again in the app restores local access; a hub observed through both changes
-would confirm them. A client should translate HTTP 403 on `handshake1` into
-a message that names this setting.
+Switching the setting off and on again in the app restored local access on
+H100 hubs with firmware 1.7.10, also where the app already showed it on. The
+setting was found turned off once, while two-factor authentication was being
+enabled for the account (see
+[../protocols/transports.md](../protocols/transports.md#the-account-of-the-owner)).
+A client should translate HTTP 403 on `handshake1` into a message that names
+this setting.
 
 The integration does so. HTTP 403 on `handshake1` or `handshake2` of a new
 session is the compatibility refusal: the configuration flow shows the error
@@ -202,8 +204,10 @@ Other signs that the scheme of a hub changed:
   not a compatibility refusal: a new handshake follows.
 
 Unconfirmed: the details of the TPAP login of an H100 on firmware 1.7.10
-(the `pake` list and the password form it asks for); its discover answer
-and a TPAP login would confirm them.
+(the port and the `pake` list of its offer, the password form and the
+channel cipher it asks for), and the password form and the channel cipher a
+KH100 on 1.8.0 asks for; a discover answer and a TPAP login of each would
+confirm them.
 
 How the integration identifies the scheme of a hub, before it asks for the
 account and again whenever the stored scheme stops working (after a
@@ -233,10 +237,9 @@ firmware update, for example):
   TLS mode other than 0 or 1) is refused as unsupported. The `dac` and
   `noc` flags of an offer take no part in the choice: a KH100 on firmware
   1.8.0 offers `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}` and is
-  driven over SPAKE2+ with the account password. The password form `passwd_id`
-  4 is taken (Unconfirmed: that an H110 on 1.5.4 asks for it); the other
-  forms follow
-  [../protocols/tpap.md](../protocols/tpap.md).
+  driven over SPAKE2+ with the account password. The password form
+  `passwd_id` 4, which an H110 on 1.5.4 asks for, is taken; the other forms
+  follow [../protocols/tpap.md](../protocols/tpap.md).
 - An entry whose hub refuses its stored scheme, or announces another, is
   identified again at setup (a hub that names TPAP, or turns local
   applications away, is asked the TPAP discover request alone first), and
@@ -1403,7 +1406,7 @@ As built, the integration follows this plan with these values:
 | Bare firmware text | A T310 reported `fw_ver` `1.5.0` without the build part. | Parse the version from the leading `x.y.z`. |
 | Unknown valve states | `trv_states` gained values such as `device_error` and `shutdown`; a low battery appears as `low_battery` in the same list. | Map known values, ignore and log unknown ones; never make the valve unavailable because of its state list. |
 | Battery members | `at_low_battery` on most sensors, `is_low` on S210 and S220, `battery_percentage` only on T300, T315, KE100, KE110, S210, S220, and missing at times from the list on KH100 1.5.6 for a KE100. | Create a battery entity only for the members the child reports. |
-| HTTP 403 on KLAP `handshake1` | "Third-Party Compatibility" off in the Tapo app (H100 1.7.10), or (Unconfirmed) switched off by two-factor authentication. | Translate into a message that names the setting. |
+| HTTP 403 on KLAP `handshake1` | "Third-Party Compatibility" off in the Tapo app, or to be switched off and on again there (H100 1.7.10); it was found turned off once, while two-factor authentication was being enabled for the account. | Translate into a message that names the setting. |
 | Old firmware | AES secure passthrough over HTTP before KLAP. | Support both transports, chosen from the discovery answer and kept with the configuration. |
 | Matter firmware | `matter` 3 listed. Unconfirmed: a hub also bridged to Matter keeps answering the local API. | Nothing; do not expose `get_matter_setup_info` outside diagnostics, masked. |
 
@@ -1468,7 +1471,7 @@ are the same smart children as on an H100. What differs for those children:
 | Inner methods for a sensor | smart names (`get_trigger_logs`, `set_device_info`, ...) | the same smart names |
 | Button trigger logs | work | `sum` 0 on H200 1.6.1 with S200B 1.13.0 whatever the presses; `get_double_click_info` and other guesses answered −1001 (the double-press entity of a button only appears once `get_double_click_info` answers) |
 | Child count in identity | none | `getDeviceInfo` `child_num`, which disagrees with the list both ways; Unconfirmed: it counts cameras and doorbells only (see [camera-hubs.md](camera-hubs.md#child-list-and-count)). As built, it is used nowhere and never compared with the list |
-| Empty answers | a present, empty list with `sum` 0 means no children | a present, empty list with `sum` 0 means no children too; an answer with `start_index` 0 and `sum` 0 and no list member, which every H500 gives whatever is attached and an H200 without children gives on firmware 1.7.5 and 1.7.7, tells nothing of the children (see [camera-hubs.md](camera-hubs.md#answers-without-a-list)) |
+| Empty answers | a present, empty list with `sum` 0 means no children | a present, empty list with `sum` 0 means no children too; an answer with `start_index` 0 and `sum` 0 and no list member, which an H500 gives whatever cameras are attached, but for one on firmware 1.3.18 that listed its T100 sensor, and an H200 without children gives on firmware 1.7.5 and 1.7.7, tells nothing of the children (see [camera-hubs.md](camera-hubs.md#answers-without-a-list)) |
 | Components of the children | `{"id", "ver_code"}` | `{"id", "ver_code"}` for smart children and `{"name", "version"}` for cameras, mixed in one answer |
 | Reads refused by every child | `get_device_time`, `get_device_usage` (except S210 and S220), `get_auto_update_info`, `qs_component_nego` answer −1001 | the same four answer −1001 |
 | Connections | | An H200 on firmware 1.7.5 closes its HTTP connection right after each answer, although the answer announces `Connection: keep-alive`; every request of the camera dialect goes on a connection of its own, closed once the answer is read (see [camera-hubs.md](camera-hubs.md#refresh-constraints-of-children)) |
@@ -1487,14 +1490,14 @@ still relays to its children by `device_id`; a relayed read sent to such a
 hub would confirm it.
 As built, a child list answered without its list member adds and removes no
 child, and a list present and empty is read in full, whatever `child_num`
-says: sub-GHz children an H500 might list are adopted from the first list
+says: the sub-GHz children an H500 lists are adopted from the first list
 read in full that holds them.
 
 ## What the integration does today
 
 **Status of the H100 and KH100: Supported**, and of the sub-GHz side of the
 H110 (its infrared side is described in [ir-hubs.md](ir-hubs.md)). Each
-line below was checked in the code of version 0.0.1.
+line below was checked in the code of version 0.0.3.
 
 | Feature | Status | Where | Behaviour |
 |---|---|---|---|
@@ -1505,7 +1508,7 @@ line below was checked in the code of version 0.0.1.
 | TPAP of the smart dialect | Partially implemented | `custom_components/tapo_kasa/client/tpap.py` | `pake` 2 (account password) only, cipher suite 1 and `aes_128_ccm` only; of the password forms of [../protocols/tpap.md](../protocols/tpap.md), the one without `extra_crypt` and `password_shadow` with `passwd_id` 2, 4 and 5 are taken, the others (`passwd_id` 1 and 3, `password_authkey`, `password_sha_with_salt`) are refused as unsupported. |
 | Configuration flow | Implemented | `custom_components/tapo_kasa/config_flow.py` | Address, then the account. Errors: `invalid_auth`, `account_locked` (with the minutes left), `third_party_compatibility`, `login_scheme`, `unsupported_device`, `cannot_connect`. When only the HTTP requests identified the hub, the account step does not show the model, which is unknown until the login. |
 | Kind | Implemented | `custom_components/tapo_kasa/client/device.py`, `device_kind` | A family ending in `HUB` is `TapoKasaDeviceKind.HUB` in either dialect. |
-| Children | Implemented | `custom_components/tapo_kasa/client/device.py`, `async_read_children`; `custom_components/tapo_kasa/coordinator.py` | Paged lists, children added and removed while the entry runs (see [Paging](#paging)); each child is a device of its own, linked to the hub with `via_device`. At most 64 children without a registry entry get one per entry within one day, in the order of the list; the others wait until earlier ones leave that window, which is logged as a warning when the wait starts and at info level when it ends. |
+| Children | Implemented | `custom_components/tapo_kasa/client/device.py`, `async_read_children`; `custom_components/tapo_kasa/hub.py` | Paged lists, children added and removed while the entry runs (see [Paging](#paging)); each child is a device of its own, linked to the hub with `via_device_id` (see [Device registry](#device-registry)). At most 64 children that Home Assistant has no device for get one per entry within one day, in the order of the list; the others wait until earlier ones leave that window, which is logged as a warning when the wait starts and at info level when it ends. |
 | Availability of children | Implemented | `custom_components/tapo_kasa/client/device.py`, `_reachable` | A boolean `online` member wins; otherwise a child is out of reach when its `status` is `offline`, and an unknown `status` counts as within reach (logged once). Each change is logged at info level. The entities of a child out of reach are unavailable; a child whose hub fails is unavailable too. |
 | Siren | Implemented | `custom_components/tapo_kasa/siren.py`, `SMART_SIRENS` | See [Siren](#siren). |
 | Status LED | Implemented | `custom_components/tapo_kasa/select.py` | Select `led_mode` (`always`, `never`, `night_mode`); the whole object is read again right before `set_led_info`. |
@@ -1514,8 +1517,8 @@ line below was checked in the code of version 0.0.1.
 | Events of the children | Implemented | `custom_components/tapo_kasa/hub_events.py`; `custom_components/tapo_kasa/client/triggers.py`; `custom_components/tapo_kasa/event.py` | See [Reading the log](#reading-the-log-without-losing-or-repeating-events). |
 | Firmware | Implemented | `custom_components/tapo_kasa/update.py` | See [Firmware](#firmware-of-the-hub-and-of-its-children). |
 | Restart | Implemented | `custom_components/tapo_kasa/button.py` | `device_reboot` `{"delay": 1}`, sent once. |
-| Repair issues | Implemented | `custom_components/tapo_kasa/issues.py` | `third_party_compatibility`, `login_scheme`, `device_locked` (with the minutes left) and `device_unreachable` (the hub unreachable for two hours, not raised for its children), each with the id `<issue>_<entry id>` and deleted with the entry. |
-| Diagnostics | Implemented | `custom_components/tapo_kasa/diagnostics.py` | Per device: identity, components, coordinator state (`online`, `last_update_success`, `last_exception` as a class name, failures, interval), held-back reads (`backoff`, with `retry_in` rounded), the last answers masked; for a hub, the state of the child list, the `skipped` entries (category and model only) and the trigger poller (pause, last cycle, batching); for a child, its list entry masked and whether its log is armed. Masked among others: `device_id`, `parent_device_id`, `original_device_id`, `temp_sensor_device_id`, `eventId`, `mac`, `subg_phyid`, `ssid`, `ip`, `nickname`, `lastOnboardingTimestamp`, `setup_code`, `setup_payload`, the location and the time zone. |
+| Repair issues | Implemented | `custom_components/tapo_kasa/issues.py` | `third_party_compatibility`, `login_scheme`, `device_locked` (with the minutes left) and `device_unreachable` (the hub unreachable for two hours, not raised for its children), each with the id `<issue>_<entry id>` and deleted with the entry (see [Repairs](../integration/architecture.md#repairs)). |
+| Diagnostics | Implemented | `custom_components/tapo_kasa/diagnostics.py` | Per device: identity, components, coordinator state (`online`, `last_update_success`, `last_exception` as a class name, failures, interval), held-back reads (`backoff`, with `retry_in` rounded), the last answers masked; for a hub, the state of the child list, the `skipped` entries (category and model only), what each listed device is (`paired`), the trigger poller (pause, last cycle, batching) and the search of the network of the hub (`camera_search`); for a child, its list entry masked and whether its log is armed. Masked among others: `device_id`, `parent_device_id`, `original_device_id`, `temp_sensor_device_id`, `eventId`, `mac`, `subg_phyid`, `ssid`, `ip`, `nickname`, `lastOnboardingTimestamp`, `setup_code`, `setup_payload`, the location and the time zone. |
 | Rename | Not implemented | | `set_device_info` `{"nickname"}` is not sent. |
 | Siren history (`alarm_logs`) | Not implemented | | Its read is not known. |
 | Wi-Fi scan, Matter setup codes | Not implemented | | `get_wireless_scan_info` and `get_matter_setup_info` are never sent. |
@@ -1525,16 +1528,31 @@ line below was checked in the code of version 0.0.1.
 
 ### Device registry
 
-The hub is a device of its own, identified by its config entry (each
-child by the entry and its `device_id`, so that two entries never share
-a device): MAC connection from `mac`, `model` from `model`, `sw_version`
-from `fw_ver`, `hw_version` from `hw_ver`, and its name from the decoded `nickname` (the
-model when there is none), cut to 128 characters. A change of name, model or
-version while the entry runs updates the registry. Each sub-GHz child is a
-device linked to the hub through `via_device`, registered without a MAC
-connection: what a child reports as `mac` is no network address. A
-registry device that the hub no longer lists is removed after 3 complete
-lists without it.
+| Field | Hub | Sub-GHz child |
+|---|---|---|
+| Identifier | `(tapo_kasa, <MAC address>)`, the address in lower case with colons, which is also the unique id of the config entry | `(tapo_kasa, <hub MAC address>_<device_id>)`, the `device_id` as the hub lists it |
+| Connection | The MAC address, from `mac` | None: what a child reports as `mac` is no network address |
+| Unique ids of the entities | `<MAC address>_<key>` | `<hub MAC address>_<device_id>_<key>` |
+| `model`, `sw_version`, `hw_version` | `model`, `fw_ver`, `hw_ver` | the same members of its list entry |
+| Name | The decoded `nickname`, the model when there is none, cut to 128 characters | the same |
+| `via_device_id` | None | The hub |
+
+A change of name, model or version while the entry runs updates the
+registry; a name given in Home Assistant always wins.
+
+A child missing from 3 complete lists in a row, or from the first one after
+it was unpaired from Home Assistant, leaves the registry with its entities.
+Home Assistant keeps what the user set on it: when the hub lists it again
+under the same `device_id`, the same device comes back, with its registry
+id, name, area and entity ids. The devices of a hub deleted from Home
+Assistant come back the same way when that hub is added again within 30
+days. A child paired with another hub is a new device, since its identifier
+starts with the address of its hub.
+
+The rules shared with camera hubs, under which a device also moves between
+the entry of a hub and an entry of its own, are in
+[Device registry](../integration/architecture.md#device-registry); a sub-GHz
+child never has an entry of its own.
 
 ### Hub entities
 
@@ -1573,6 +1591,14 @@ it and sends it back with one member changed; two such writes of the same
 object wait for each other, so that neither sets back what the other
 changed.
 
+### Search of the network
+
+The entry of a smart hub runs the same search of the network as that of a
+camera hub (`custom_components/tapo_kasa/discovery.py`, see
+[Camera search](../integration/architecture.md#camera-search)). It has no
+camera to look for, since a smart hub lists none, and therefore sends
+nothing.
+
 ### Options
 
 The option `time_sync` (off by default) sets the hub clock at setup and
@@ -1584,7 +1610,7 @@ every hour (see
 
 - Region codes other than `EU`, `UK` and `AU`.
 - Whether an H100 1.7.10 announcing TPAP still accepts KLAP in every case,
-  and the details of its TPAP login.
+  and the details of its TPAP login (port, password form, channel cipher).
 - Setting the clock of the hub with `set_device_time`.
 - Whether an H100 1.2.3 answers `get_alarm_configure`,
   `get_support_alarm_type_list` and `get_device_load_info`.
@@ -1618,8 +1644,8 @@ every hour (see
   `set_device_info`, `set_temperature_unit`, `get_trigger_logs` with
   `page_size`).
 - Whether a camera hub that answers its child list without any list still
-  relays to its children, and whether an H500 ever lists sub-GHz children
-  there.
+  relays to its children, and whether an H500 lists sub-GHz buttons,
+  switches and valves there as it lists its sensors.
 - The sub-GHz children of the H110 on firmware other than 1.4.4.
 - Whether −40109 also exists on the H100 and KH100.
 - The DHCP host names of the H100, H110 and KH100 (`h1…`, `kh1…`); the
@@ -1632,10 +1658,9 @@ every hour (see
   relayed to a child restarts it.
 - The login identification signs: an HTML page on KLAP `handshake1`, and
   login version 2 for AES over HTTP when discovery does not tell it.
-- The TPAP login of an H100 on firmware 1.7.10.
+- The password form and the channel cipher of the TPAP login of a KH100 on
+  firmware 1.8.0, and the port of the one of an H110 on 1.5.4.
 - The polling limits: requests dropped under about 3 seconds.
-- The two-factor authentication link with Third-Party Compatibility, and
-  the restoring of local access by switching it off and on.
 - The order of `set_alarm_configure` followed at once by `play_alarm`.
 
 ## Related documents

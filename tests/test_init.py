@@ -3,6 +3,7 @@
 import asyncio
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
@@ -11,10 +12,14 @@ import json
 import logging
 from pathlib import Path
 from typing import Any, Final
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from aiohttp import ClientConnectionError
-from custom_components.tapo_kasa import _PLATFORMS
+from custom_components.tapo_kasa import (
+    _PLATFORMS,
+    async_end_removals,
+    async_remove_config_entry_device,
+)
 from custom_components.tapo_kasa.client import (
     KLAP_HTTPS_PORT,
     KLAP_PORT,
@@ -41,20 +46,30 @@ from custom_components.tapo_kasa.const import (
     EVENT_MIN_DELAY,
     HUB_UPDATE_INTERVAL,
 )
-from custom_components.tapo_kasa.coordinator import TapoKasaConfigEntry
+from custom_components.tapo_kasa.coordinator import TapoKasaConfigEntry, entry_key
 from custom_components.tapo_kasa.hub_events import TapoKasaHubEvents
+from custom_components.tapo_kasa.identity import link_identifier
 from custom_components.tapo_kasa.issues import TapoKasaIssue, async_raise_issue
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    MockModule,
+    mock_integration,
+    mock_platform,
+)
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
+from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import (
+    HANDLERS,
+    RELOAD_AFTER_UPDATE_DELAY,
     SOURCE_REAUTH,
     ConfigEntryDisabler,
     ConfigEntryState,
+    ConfigFlow,
 )
 from homeassistant.const import (
     CONF_DEVICE_ID,
@@ -65,11 +80,13 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
 )
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.setup import async_setup_component
 
 from .conftest import (
@@ -88,10 +105,13 @@ from .conftest import (
     advance,
     async_set_up_entities,
     connection_of,
+    encryption_of,
     entered_states,
     entry_data,
     fixtures_to_set_up,
     flow_sources,
+    give_unpair_button,
+    identifier_of,
     logged,
     setup_integration,
     until_held,
@@ -103,6 +123,7 @@ from .fake_device import (
     FakeDevice,
     FakeResponse,
     general_entries,
+    listed_entries,
 )
 from .wire_aes import AesWire
 from .wire_discovery import (
@@ -154,16 +175,24 @@ ICONS: Final = json.loads(
     ).read_text()
 )["entity"]
 
-# Identifiers of the hub and of the camera paired with it, and of a device
-# the entry registered in the past and no longer reports.
-HUB: Final = (DOMAIN, ENTRY_ID)
-HUB_CAMERA: Final = (DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}")
-HUB_SENSOR: Final = (DOMAIN, f"{ENTRY_ID}_{HUB_SENSOR_ID}")
-FORMER_CAMERA: Final = (DOMAIN, f"{ENTRY_ID}_former")
+# Domain of another integration, with an entity on a device of this one.
+GUEST_DOMAIN: Final = "guest"
 
-# Identifier of the registry device of the first camera the camera hub that
-# lists cameras apart from its child list lists that way.
-GARDEN_CAMERA: Final = (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}")
+# Key of the hub of the fixture, the identifier of its registry device.
+HUB_KEY: Final = identifier_of(HUB_FIXTURE)[0]
+
+# Identifiers of the hub and of the devices paired with it: the key of the
+# hub, and the link of each device under the hub, which its registry device
+# carries whatever its key; and the link of a device the entry registered in
+# the past and no longer reports.
+HUB: Final = (DOMAIN, HUB_KEY)
+HUB_CAMERA: Final = (DOMAIN, link_identifier(HUB_KEY, HUB_CAMERA_ID))
+HUB_SENSOR: Final = (DOMAIN, link_identifier(HUB_KEY, HUB_SENSOR_ID))
+FORMER_DEVICE: Final = (DOMAIN, link_identifier(HUB_KEY, "former"))
+
+# Link identifier of the registry device of the first camera the camera hub
+# that lists cameras apart from its child list lists that way.
+GARDEN_CAMERA: Final = (DOMAIN, identifier_of(GENERAL_HUB, GARDEN_APART)[1])
 
 # Texts of the translated exceptions, by translation key.
 MESSAGES: Final = json.loads(
@@ -474,6 +503,7 @@ async def test_remove_entry(
 async def test_devices(
     device_registry: dr.DeviceRegistry,
     fake_device: FakeDevice,
+    fixture_name: str,
     snapshot: SnapshotAssertion,
 ) -> None:
     """Test the devices registered for every device and the devices it pairs.
@@ -483,8 +513,9 @@ async def test_devices(
     with devices of other entries. Every other device has its MAC address.
     """
     devices = dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
+    hub_key = identifier_of(fixture_name)[0]
     sub_ghz = {
-        (DOMAIN, f"{ENTRY_ID}_{child_id}")
+        (DOMAIN, link_identifier(hub_key, child_id))
         for child_id, child in fake_device.children.items()
         if child.dialect is TapoKasaDialect.SMART
     }
@@ -577,28 +608,39 @@ async def test_former_device_removed(
     device_registry: dr.DeviceRegistry,
     mock_config_entry: MockConfigEntry,
 ) -> None:
-    """Test that a device the entry no longer reports leaves the registry.
+    """Test that a device linked to the hub that the entry no longer reports leaves.
 
     It stays until as many complete child lists as the client waits for
     before it removes a child missed it, and the registry is then asked to
-    remove it, not to detach the entry from it.
+    remove it, not to detach the entry from it: its unpair button tells a
+    sub-GHz device, where a camera would keep its device.
     """
     mock_config_entry.add_to_hass(hass)
-    device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={FORMER_CAMERA}
+    hub = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={HUB}
+    )
+    give_unpair_button(
+        hass,
+        device_registry.async_get_or_create(
+            config_entry_id=ENTRY_ID, identifiers={FORMER_DEVICE}, via_device_id=hub.id
+        ),
     )
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
     for _ in range(CHILD_REMOVAL_LISTS - 1):
-        assert device_registry.async_get_devices(identifiers={FORMER_CAMERA})
+        assert device_registry.async_get_devices(identifiers={FORMER_DEVICE})
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
     assert [
         device.identifiers
         for device in dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
-    ] == [{HUB}, {HUB_CAMERA}, {HUB_SENSOR}]
-    assert not device_registry.async_get_devices(identifiers={FORMER_CAMERA})
+    ] == [
+        {HUB},
+        {(DOMAIN, identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)[0]), HUB_CAMERA},
+        {HUB_SENSOR},
+    ]
+    assert not device_registry.async_get_devices(identifiers={FORMER_DEVICE})
     assert "remove_config_entry_id" not in caplog.text
 
 
@@ -612,6 +654,7 @@ async def test_hub_set_up_without_any_list(
     device_registry: dr.DeviceRegistry,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
+    fixture_name: str,
 ) -> None:
     """Test a hub that answers both of its child reads with their counters alone.
 
@@ -635,7 +678,16 @@ async def test_hub_set_up_without_any_list(
     assert [
         device.identifiers
         for device in dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
-    ] == [{HUB}, *({(DOMAIN, f"{ENTRY_ID}_{device_id}")} for device_id in apart)]
+    ] == [
+        {(DOMAIN, mock_config_entry.unique_id)},
+        *(
+            {
+                (DOMAIN, identifier)
+                for identifier in identifier_of(fixture_name, device_id)
+            }
+            for device_id in apart
+        ),
+    ]
     assert [*mock_config_entry.runtime_data.coordinators] == [
         fake_device.device_id,
         *apart,
@@ -958,7 +1010,7 @@ async def test_child_removed_once_its_list_tells_nothing(
     come, until a list read in full holds it again.
     """
     coordinators = init_integration.runtime_data.coordinators
-    device_id = identifier[1].removeprefix(f"{ENTRY_ID}_")
+    device_id = identifier[1].partition("_")[2]
     listing = fake_device.responses[method]
     fake_device.set(method, {"start_index": 0, "sum": 0})
     await advance(hass, freezer)
@@ -980,6 +1032,58 @@ async def test_child_removed_once_its_list_tells_nothing(
 
     assert device_id in coordinators
     assert device_registry.async_get_device_by_identifier(identifier, ENTRY_ID)
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "identifier"),
+    [
+        pytest.param(HUB_FIXTURE, HUB_CAMERA, id="paired"),
+        pytest.param(GENERAL_HUB, GARDEN_CAMERA, id="apart"),
+    ],
+)
+@pytest.mark.parametrize("cut", [True, False], ids=["cut", "missed"])
+async def test_child_removed_before_the_hub_relays_its_list(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    device_registry: dr.DeviceRegistry,
+    init_integration: TapoKasaConfigEntry,
+    fake_device: FakeDevice,
+    identifier: tuple[str, str],
+    cut: bool,
+) -> None:
+    """Test a camera removed by hand right after its hub answers its list.
+
+    The hub answers the list without the camera, or not in full, and still
+    reads something else: what it listed before no longer holds, so the
+    camera leaves at once, with its coordinator.
+    """
+    runtime = init_integration.runtime_data
+    root = runtime.coordinators[runtime.device.info.device_id]
+    device_id = identifier[1].partition("_")[2]
+    camera = device_registry.async_get_device_by_identifier(identifier, ENTRY_ID)
+    apart = runtime.coordinators[device_id].device.general
+    listed = (
+        general_entries(fake_device.responses)
+        if apart
+        else listed_entries(fake_device.responses, fake_device.dialect)
+    )
+    method, path = (
+        (catalog.GENERAL_CAMERAS.method, catalog.GENERAL_LIST_PATH)
+        if apart
+        else (CHILD_LIST[fake_device.dialect], (catalog.CHILD_LIST_KEY,))
+    )
+    kept = [entry for entry in listed if entry["device_id"] != device_id]
+    fake_device.set(
+        method,
+        {"start_index": 0, "sum": len(kept)}
+        | ({} if cut else catalog.nest(*path, value=kept)),
+    )
+    await root.device.async_refresh()
+    assert camera.id in root.listing.shown.values()
+
+    assert (await _async_remove(hass, hass_ws_client, camera))["success"]
+    assert device_id not in runtime.coordinators
+    assert device_registry.async_get(camera.id) is None
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -1015,7 +1119,7 @@ async def test_child_of_hub_without_list_since_setup_removed(
         hass, fake_device, {method: {"start_index": 0, "sum": 0} for method in full}
     )
     former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={FORMER_CAMERA}
+        config_entry_id=ENTRY_ID, identifiers={FORMER_DEVICE}
     )
 
     assert [*init_integration.runtime_data.coordinators] == [fake_device.device_id]
@@ -1103,7 +1207,7 @@ async def test_cameras_listed_apart_out_of_reach_while_their_list_is_refused(
     listing = fake_device.responses[method]
     cameras = {
         entry["device_id"]: device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{entry['device_id']}"), ENTRY_ID
+            (DOMAIN, identifier_of(GENERAL_HUB, entry["device_id"])[1]), ENTRY_ID
         )
         for entry in general_entries(fake_device.responses)
     }
@@ -1196,29 +1300,147 @@ async def test_unlisted_child_removed_without_list_apart(
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
-@pytest.mark.usefixtures("log_hunt")
+@pytest.mark.usefixtures("secret_hunt")
 async def test_unreported_device_removed(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
     device_registry: dr.DeviceRegistry,
     init_integration: TapoKasaConfigEntry,
 ) -> None:
     """Test that a device the entry does not report can be removed by hand.
 
     A device the entry registered in the past and no longer reports has
-    nothing left to drop, and an entry that is not loaded reports no device
-    but the one reached directly.
+    nothing left to drop. While the entry is not loaded, a device still
+    linked to the hub is refused as the hub would refuse it, its link being
+    the last listing known, and can be removed once detached.
     """
     camera = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={FORMER_CAMERA}
+        config_entry_id=ENTRY_ID, identifiers={FORMER_DEVICE}
     )
 
     assert (await _async_remove(hass, hass_ws_client, former))["success"]
     assert device_registry.async_get(former.id) is None
     assert await hass.config_entries.async_unload(ENTRY_ID)
+    _assert_refused(
+        caplog,
+        await _async_remove(hass, hass_ws_client, camera),
+        "remove_paired_camera",
+        device="Garden camera",
+        hub="Hallway hub",
+    )
+    camera = device_registry.async_update_device(camera.id, via_device_id=None)
     assert (await _async_remove(hass, hass_ws_client, camera))["success"]
     assert device_registry.async_get(camera.id) is None
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "identifier", "key", "device"),
+    [
+        pytest.param(
+            HUB_FIXTURE,
+            HUB_CAMERA,
+            "remove_paired_camera",
+            "Garden camera",
+            id="paired_camera",
+        ),
+        pytest.param(
+            HUB_FIXTURE,
+            HUB_SENSOR,
+            "remove_paired_device",
+            "Cellar sensor",
+            id="paired_device",
+        ),
+        pytest.param(
+            GENERAL_HUB,
+            GARDEN_CAMERA,
+            "remove_listed_camera",
+            "Garden camera",
+            id="listed_camera",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("secret_hunt")
+async def test_child_of_a_hub_not_loaded_names_its_device(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    init_integration: TapoKasaConfigEntry,
+    fixture_name: str,
+    identifier: tuple[str, str],
+    key: str,
+    device: str,
+) -> None:
+    """Test that the refusal of a device linked to a hub not loaded names the hub's device.
+
+    The name the user gave the registry device of the hub names the hub,
+    rather than the title of its entry, whichever way the device is linked.
+    Its unpair button tells the sensor, and the record of the hub the camera
+    listed apart.
+    """
+    hub = device_registry.async_get_device_by_identifier(
+        (DOMAIN, identifier_of(fixture_name)[0]), ENTRY_ID
+    )
+    assert hub is not None
+    assert init_integration.title != "Entrance hub"
+    device_registry.async_update_device(hub.id, name_by_user="Entrance hub")
+    child = device_registry.async_get_device_by_identifier(identifier, ENTRY_ID)
+    if identifier == HUB_SENSOR:
+        give_unpair_button(hass, child)
+    assert await hass.config_entries.async_unload(ENTRY_ID)
+
+    _assert_refused(
+        caplog,
+        await _async_remove(hass, hass_ws_client, child),
+        key,
+        device=device,
+        hub="Entrance hub",
+    )
+    assert device_registry.async_get(child.id) is not None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("disabled", [False, True])
+async def test_camera_without_address_of_a_hub_not_loaded(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    disabled: bool,
+) -> None:
+    """Test the refusal of a camera whose hub, not loaded, gives it no MAC address.
+
+    No connection of its registry device tells it is a camera: the button it
+    lacks does, so that the refusal sends the user to the Tapo app rather
+    than to a button only the sensors have.
+    """
+    fake_device.relist(HUB_CAMERA_ID, mac="")
+    await setup_integration(hass, mock_config_entry)
+    camera = mock_config_entry.runtime_data.coordinators[
+        HUB_CAMERA_ID
+    ].async_device_entry()
+    assert camera is not None
+    assert camera.connections == set()
+    if disabled:
+        await hass.config_entries.async_set_disabled_by(
+            ENTRY_ID, ConfigEntryDisabler.USER
+        )
+        await hass.async_block_till_done()
+    else:
+        assert await hass.config_entries.async_unload(ENTRY_ID)
+
+    _assert_refused(
+        caplog,
+        await _async_remove(hass, hass_ws_client, camera),
+        "remove_paired_camera",
+        device="Garden camera",
+        hub=mock_config_entry.title,
+    )
+    assert device_registry.async_get(camera.id) is not None
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -1429,6 +1651,7 @@ async def test_setup_waits_for_suspension_of_unknown_length(
 async def test_device_unreachable_since_setup(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
     issue_registry: ir.IssueRegistry,
     mock_config_entry: MockConfigEntry,
     camera_wire: PassthroughWire,
@@ -1437,7 +1660,8 @@ async def test_device_unreachable_since_setup(
 
     Every attempt extends the same outage, so the repair issue of an
     unreachable device is raised two hours after the first one, and deleted
-    by the setup that reaches the device.
+    by the setup that reaches the device. The device is registered by that
+    setup, never by an attempt that did not connect.
     """
     issue_id = f"device_unreachable_{ENTRY_ID}"
     camera_wire.fail_login(*[ClientConnectionError()] * 1000)
@@ -1451,11 +1675,14 @@ async def test_device_unreachable_since_setup(
     issue = issue_registry.async_get_issue(DOMAIN, issue_id)
     assert issue.translation_key == "device_unreachable"
     assert issue.translation_placeholders == {"name": mock_config_entry.title}
+    assert not [*device_registry.devices]
 
     camera_wire._login_script.clear()
     await advance(hass, freezer, timedelta(minutes=10))
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+    (device,) = device_registry.devices
+    assert (DOMAIN, mock_config_entry.unique_id) in device.identifiers
 
 
 @pytest.mark.parametrize("fixture_name", ["chime_d100c"])
@@ -1541,6 +1768,129 @@ async def test_setup_identifies_device_whose_login_scheme_changed(
         fake_device, TapoKasaEncryption.PASSTHROUGH
     ) | {CONF_CONNECTION: stored}
     assert hass.states.get("switch.living_room_camera_led").state == STATE_ON
+
+
+def _registered(hass: HomeAssistant) -> tuple[set[str], dict[str, str]]:
+    """Return the devices of the entry, and its entities by the id of the registry."""
+    return (
+        {
+            device.id
+            for device in dr.async_entries_for_config_entry(
+                dr.async_get(hass), ENTRY_ID
+            )
+        },
+        {
+            entity.id: entity.entity_id
+            for entity in er.async_entries_for_config_entry(
+                er.async_get(hass), ENTRY_ID
+            )
+        },
+    )
+
+
+def _leased_to_another_hub(fake_device: FakeDevice) -> AbstractContextManager[object]:
+    """Make another hub of the account answer at the address of the hub meanwhile."""
+    other = FakeDevice.load("hub_h200_doorbell")
+    return patch.multiple(
+        fake_device, responses=other.responses, children=other.children
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_setup_reaches_another_hub(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the setup of a hub whose address the network gave to another hub.
+
+    The entry does not take that hub for its own: it keeps its data, its
+    devices and its entities, and tries again until its hub answers there.
+    """
+    await setup_integration(hass, mock_config_entry)
+    data, registered = mock_config_entry.data, _registered(hass)
+
+    with _leased_to_another_hub(fake_device):
+        await hass.config_entries.async_reload(ENTRY_ID)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+        assert mock_config_entry.error_reason_translation_key == "unexpected_device"
+
+    await advance(hass, freezer, timedelta(minutes=1))
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert mock_config_entry.data == data
+    assert _registered(hass) == registered
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_refresh_reaches_another_hub(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a loaded hub whose address the network gives to another hub.
+
+    Its refreshes fail as long as that hub answers in its place, whose list
+    names none of its cameras and sensors: they stay, out of reach.
+    """
+    await setup_integration(hass, mock_config_entry)
+    runtime, registered = mock_config_entry.runtime_data, _registered(hass)
+    root = runtime.coordinators[runtime.device.info.device_id]
+    paired = set(runtime.coordinators)
+
+    with _leased_to_another_hub(fake_device):
+        for _ in range(CHILD_REMOVAL_LISTS + 1):
+            await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+        assert root.last_exception.translation_key == "unexpected_device"
+        assert set(runtime.coordinators) == paired
+        assert not any(
+            coordinator.online
+            for coordinator in runtime.coordinators.values()
+            if coordinator is not root
+        )
+
+    await advance(hass, freezer, timedelta(minutes=10))
+    assert root.last_update_success
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert _registered(hass) == registered
+
+
+async def test_login_renewed_by_another_camera(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    discovery: DiscoveryWire,
+) -> None:
+    """Test a camera at the address of another one, which logs in another way.
+
+    Its login is found as for a camera updated to another scheme, but it is
+    not the camera of the entry, whose stored parameters stay.
+    """
+    camera_wire.spake_only = True
+    discovery.result = CAMERA_SPAKE
+    stored = mock_config_entry.data
+    fake_device.responses["getDeviceInfo"]["device_info"]["basic_info"].update(
+        dev_id="FF" * 20, mac="00-00-5E-00-53-7F"
+    )
+
+    async def offer(*args: Any, **kwargs: Any) -> TapoKasaConnection | None:
+        """Ask the camera for the SPAKE2+ login, which it speaks from then on."""
+        found = await async_probe_spake(*args, **kwargs)
+        aioclient_mock.clear_requests()
+        TpapWire(aioclient_mock, fake_device, host=HOST, password=PASSWORD)
+        return found
+
+    with patch(SPAKE_PROBE, side_effect=offer) as spake:
+        await setup_integration(hass, mock_config_entry)
+
+    spake.assert_awaited_once()
+    assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert mock_config_entry.error_reason_translation_key == "unexpected_device"
+    assert mock_config_entry.data == stored
 
 
 @pytest.mark.parametrize("code", [-40211, -40209])
@@ -1882,6 +2232,83 @@ async def test_spake2p_login_never_confirmed_is_not_stored(
     probe.assert_not_awaited()
     assert mock_config_entry.data[CONF_CONNECTION] == data[CONF_CONNECTION]
     assert issue_registry.async_get_issue(DOMAIN, LOGIN_SCHEME_ISSUE) is None
+
+
+@pytest.mark.parametrize("login_version", [None, 2])
+async def test_setup_stores_the_secure_login(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    login_version: int | None,
+) -> None:
+    """Test a camera whose firmware takes the secure login since it was added.
+
+    The older login keeps the generation of the entry. Once the camera takes
+    the secure login, the entry stores its generation, without identifying the
+    camera again: what later answers in its place and invites the MD5 form of
+    the password, which can be replayed, is never sent it, and the refused
+    login asks for the account again.
+    """
+    camera_wire.secure = False
+    mock_config_entry.add_to_hass(hass)
+    data = mock_config_entry.data | {
+        CONF_CONNECTION: mock_config_entry.data[CONF_CONNECTION]
+        | {"login_version": login_version}
+    }
+    hass.config_entries.async_update_entry(mock_config_entry, data=data)
+    with patch(PROBE) as probe:
+        await hass.config_entries.async_setup(ENTRY_ID)
+        await hass.async_block_till_done()
+        assert mock_config_entry.state is ConfigEntryState.LOADED
+        assert mock_config_entry.data == data
+
+        camera_wire.secure = True
+        await hass.config_entries.async_reload(ENTRY_ID)
+        await hass.async_block_till_done()
+    probe.assert_not_called()
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert mock_config_entry.data == data | {
+        CONF_CONNECTION: data[CONF_CONNECTION] | {"login_version": SECURE_GENERATION}
+    }
+
+    camera_wire.secure = False
+    camera_wire.logins.clear()
+    await hass.config_entries.async_reload(ENTRY_ID)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert flow_sources(hass) == [SOURCE_REAUTH]
+    assert camera_wire.logins
+    assert not any("hashed" in login for login in camera_wire.logins)
+
+
+async def test_setup_leaves_an_entry_moved_meanwhile(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+) -> None:
+    """Test an entry given another address and port while it connects to its device.
+
+    What the flow that moved it stored stays, for the setup that follows.
+    """
+    mock_config_entry.add_to_hass(hass)
+    data = mock_config_entry.data
+    gate = fake_device.gate("getDeviceInfo")
+    setup = hass.async_create_task(hass.config_entries.async_setup(ENTRY_ID))
+    while not camera_wire.requests:
+        await asyncio.sleep(0)
+    moved = data | {
+        CONF_HOST: "192.0.2.77",
+        CONF_CONNECTION: data[CONF_CONNECTION] | {CONF_PORT: FORWARDED_PORT},
+    }
+    hass.config_entries.async_update_entry(mock_config_entry, data=moved)
+
+    gate.set()
+    await setup
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert mock_config_entry.data == moved
 
 
 @pytest.mark.parametrize("announced", WEAK_ANNOUNCEMENTS)
@@ -2452,3 +2879,563 @@ def _trigger_log_reads(device: FakeDevice) -> int:
     return sum(
         len(child.requests("get_trigger_logs")) for child in device.children.values()
     )
+
+
+# Config entry of a camera reached directly next to the hub, its MAC address
+# and its title, all synthetic.
+OWN_ENTRY_ID: Final = "01KTAPOKASATESTENTRY000002"
+OWN_MAC: Final = "02:00:00:00:53:40"
+OWN_TITLE: Final = "Porch camera"
+
+
+def _own_entry(hass: HomeAssistant, **kwargs: Any) -> MockConfigEntry:
+    """Add the config entry of a camera reached directly, without setting it up."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=OWN_ENTRY_ID,
+        unique_id=OWN_MAC,
+        title=OWN_TITLE,
+        data={
+            CONF_HOST: "192.0.2.43",
+            CONF_KIND: TapoKasaDeviceKind.CAMERA,
+            CONF_DEVICE_ID: "5E7E" * 10,
+        },
+        **kwargs,
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _hub_root(hass: HomeAssistant, entry: MockConfigEntry) -> dr.DeviceEntry:
+    """Return the registry device of the hub of an entry."""
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, entry_key(entry)), entry.entry_id
+    )
+    assert device is not None
+    return device
+
+
+async def _refusal(
+    hass: HomeAssistant, entry: MockConfigEntry, device: dr.DeviceEntry
+) -> HomeAssistantError:
+    """Return the error by which the deletion of a device of an entry is refused."""
+    with pytest.raises(HomeAssistantError) as raised:
+        await async_remove_config_entry_device(hass, entry, device)
+    return raised.value
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_device_standing_for_another_entry_kept(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test the deletion of a device of the hub entry that another entry stands for.
+
+    The device carries the key of an entry reached directly, which would
+    get a new device: the deletion is refused with the name of that device.
+    """
+    await setup_integration(hass, mock_config_entry)
+    _own_entry(hass)
+    device = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, OWN_MAC)}, name="Porch"
+    )
+
+    refusal = await _refusal(hass, mock_config_entry, device)
+
+    assert refusal.translation_key == "remove_root_device"
+    assert refusal.translation_placeholders == {"device": "Porch"}
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("linked", [False, True], ids=["alone", "listed"])
+async def test_own_device_kept(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    linked: bool,
+) -> None:
+    """Test the deletion of the device of an entry reached directly.
+
+    The entry stands for the device, which is removed with the entry: the
+    deletion is refused, and while the device is linked to a hub, the
+    refusal names the hub and tells to detach the device from it first.
+    """
+    await setup_integration(hass, mock_config_entry)
+    entry = _own_entry(hass)
+    hub = _hub_root(hass, mock_config_entry)
+    device = device_registry.async_get_or_create(
+        config_entry_id=OWN_ENTRY_ID,
+        identifiers={(DOMAIN, OWN_MAC)},
+        via_device_id=hub.id if linked else None,
+    )
+
+    refusal = await _refusal(hass, entry, device)
+
+    assert (refusal.translation_key, refusal.translation_placeholders) == (
+        ("remove_listed_root_device", {"device": OWN_TITLE, "hub": hub.name})
+        if linked
+        else ("remove_root_device", {"device": OWN_TITLE})
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_hand_back_refused_by_a_device_known_the_same_way(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test the removal of an entry whose device the hub cannot take back.
+
+    The hub holds another device known by the same MAC address: the
+    refusal is warned about, and the device leaves with the entry.
+    """
+    await setup_integration(hass, mock_config_entry)
+    _own_entry(hass)
+    connection = (dr.CONNECTION_NETWORK_MAC, OWN_MAC)
+    device = device_registry.async_get_or_create(
+        config_entry_id=OWN_ENTRY_ID,
+        identifiers={(DOMAIN, OWN_MAC)},
+        connections={connection},
+        via_device_id=_hub_root(hass, mock_config_entry).id,
+    )
+    device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, connections={connection}, name="Porch"
+    )
+
+    assert await hass.config_entries.async_remove(OWN_ENTRY_ID)
+
+    assert device_registry.async_get(device.id) is None
+    assert (
+        f"Could not hand {OWN_TITLE} back to "
+        f"{_hub_root(hass, mock_config_entry).name}, so its device leaves with its "
+        "entry"
+    ) in caplog.text
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_entry_enabled_again_frees_its_disabled_entities(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test an entry enabled again while its device stayed disabled with it.
+
+    The entities the disable of the device kept disabled, here one of the
+    hub, are enabled with the device, and their entry is not reloaded for
+    it.
+    """
+    await setup_integration(hass, mock_config_entry)
+    _own_entry(hass, disabled_by=ConfigEntryDisabler.USER)
+    device = device_registry.async_get_or_create(
+        config_entry_id=OWN_ENTRY_ID,
+        identifiers={(DOMAIN, OWN_MAC)},
+        disabled_by=dr.DeviceEntryDisabler.CONFIG_ENTRY,
+    )
+    entity = entity_registry.async_get_or_create(
+        SWITCH_DOMAIN,
+        DOMAIN,
+        f"{OWN_MAC}_led",
+        config_entry=mock_config_entry,
+        device_id=device.id,
+        disabled_by=er.RegistryEntryDisabler.DEVICE,
+    )
+
+    with patch(
+        f"custom_components.{DOMAIN}.async_setup_entry",
+        AsyncMock(side_effect=ConfigEntryNotReady),
+    ):
+        await hass.config_entries.async_set_disabled_by(OWN_ENTRY_ID, None)
+        await hass.async_block_till_done()
+
+        with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+            await advance(
+                hass, freezer, timedelta(seconds=RELOAD_AFTER_UPDATE_DELAY + 1)
+            )
+
+    reload.assert_not_called()
+    enabled = entity_registry.async_get(entity.entity_id)
+    assert (enabled.id, enabled.config_entry_id, enabled.disabled_by) == (
+        entity.id,
+        ENTRY_ID,
+        None,
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_enable_cut_short(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test an entry set up as enabled while its devices are still disabled with it.
+
+    Home Assistant leaves them so when it stopped before it stored their
+    enable: the setup enables them, with their entities, and reloads nothing.
+    A device the user disabled stays disabled.
+    """
+    await setup_integration(hass, mock_config_entry)
+    before = {
+        entity.id: (entity.entity_id, entity.disabled_by)
+        for entity in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
+    }
+    sensor = device_registry.async_get_device_by_identifier(HUB_SENSOR, ENTRY_ID)
+    device_registry.async_update_device(
+        sensor.id, disabled_by=dr.DeviceEntryDisabler.USER
+    )
+    await hass.config_entries.async_set_disabled_by(ENTRY_ID, ConfigEntryDisabler.USER)
+    # The entry as Home Assistant reads it back, with registries that never
+    # heard of the enable.
+    object.__setattr__(mock_config_entry, "disabled_by", None)
+    assert {
+        device.disabled_by
+        for device in dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
+        if device.id != sensor.id
+    } == {dr.DeviceEntryDisabler.CONFIG_ENTRY}
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        assert await hass.config_entries.async_setup(ENTRY_ID)
+        await advance(hass, freezer, timedelta(seconds=RELOAD_AFTER_UPDATE_DELAY + 1))
+
+    reload.assert_not_called()
+    assert {
+        device.id: device.disabled_by
+        for device in dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
+        if device.disabled_by is not None
+    } == {sensor.id: dr.DeviceEntryDisabler.USER}
+    assert {
+        entity.id: (entity.entity_id, entity.disabled_by)
+        for entity in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
+        if entity.device_id != sensor.id
+    } == {
+        registry_id: kept
+        for registry_id, kept in before.items()
+        if entity_registry.entities.get_entry(registry_id).device_id != sensor.id
+    }
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_former_device_removed_beside_another_entry(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    init_integration: TapoKasaConfigEntry,
+) -> None:
+    """Test that a device nothing stands for is removed, whatever the other entries."""
+    _own_entry(hass)
+    former = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={FORMER_DEVICE}
+    )
+
+    assert await async_remove_config_entry_device(hass, init_integration, former)
+
+
+async def _guest_entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Load the entry of another integration, which Home Assistant can reload."""
+    mock_integration(
+        hass,
+        MockModule(
+            GUEST_DOMAIN,
+            async_setup_entry=AsyncMock(return_value=None),
+            async_unload_entry=AsyncMock(return_value=None),
+        ),
+    )
+    mock_platform(hass, f"{GUEST_DOMAIN}.config_flow", None)
+    guest = MockConfigEntry(domain=GUEST_DOMAIN)
+    guest.add_to_hass(hass)
+    with patch.dict(HANDLERS, {GUEST_DOMAIN: ConfigFlow}):
+        assert await hass.config_entries.async_setup(guest.entry_id)
+    return guest
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("removal", ["device", "entry", "unstored_entry"])
+async def test_disabled_device_removed_with_entities_of_another_entry(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: TapoKasaConfigEntry,
+    removal: str,
+) -> None:
+    """Test that a disabled device deleted alone or with its entry reloads no hub.
+
+    Home Assistant may have stopped before it stored the removal of the entry
+    in full, which the integration ends as it is set up.
+
+    Home Assistant enables the entity of the hub as the device goes, and that
+    of another integration, whose entry alone it reloads: that integration
+    does not sort its entities out by itself.
+    """
+    other = _own_entry(hass)
+    guest = await _guest_entry(hass)
+    former = device_registry.async_get_or_create(
+        config_entry_id=OWN_ENTRY_ID, identifiers={FORMER_DEVICE}
+    )
+    before = [
+        entity_registry.async_get_or_create(
+            SWITCH_DOMAIN,
+            entry.domain,
+            "left",
+            config_entry=entry,
+            device_id=former.id,
+        )
+        for entry in (init_integration, guest)
+    ]
+    device_registry.async_update_device(
+        former.id, disabled_by=dr.DeviceEntryDisabler.USER
+    )
+    assert {
+        entity_registry.async_get(entity.entity_id).disabled_by for entity in before
+    } == {er.RegistryEntryDisabler.DEVICE}
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        match removal:
+            case "device":
+                assert await async_remove_config_entry_device(
+                    hass, other, device_registry.async_get(former.id)
+                )
+                device_registry.async_remove_device(former.id)
+            case "entry":
+                await hass.config_entries.async_remove(OWN_ENTRY_ID)
+            case _:
+                del hass.config_entries._entries[OWN_ENTRY_ID]
+                await async_end_removals(hass)
+        await advance(hass, freezer, timedelta(seconds=RELOAD_AFTER_UPDATE_DELAY + 1))
+
+    assert reload.call_args_list == [call(guest.entry_id)]
+    assert device_registry.async_get(former.id) is None
+    for entity in before:
+        freed = entity_registry.async_get(entity.entity_id)
+        assert (freed.id, freed.config_entry_id) == (entity.id, entity.config_entry_id)
+        assert freed.device_id is freed.disabled_by is None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_removal_ended_beside_a_hub_without_unique_id(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry, fake_device: FakeDevice
+) -> None:
+    """Test a removal a power cut interrupted, with a hub whose storage was edited.
+
+    Nothing tells which devices that hub would know, so it gets none, and the
+    failure of its own setup alone tells what it lacks.
+    """
+    former = MockConfigEntry(domain=DOMAIN, entry_id=OWN_ENTRY_ID, unique_id=OWN_MAC)
+    former.add_to_hass(hass)
+    device = device_registry.async_get_or_create(
+        config_entry_id=OWN_ENTRY_ID, identifiers={FORMER_DEVICE, (DOMAIN, OWN_MAC)}
+    )
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=None,
+        data=entry_data(fake_device, encryption_of(fake_device)),
+    ).add_to_hass(hass)
+    del hass.config_entries._entries[OWN_ENTRY_ID]
+
+    await async_end_removals(hass)
+
+    assert device_registry.async_get(device.id) is None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_unstored_removal_ended_before_the_entries_are_set_up(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a start after Home Assistant stopped as it removed the entry of a camera.
+
+    The registries still hold what the entry had. The hub the camera is linked
+    to has its device and its entity before the entry of the hub is set up,
+    and nothing of another integration whose entry is gone as well changed. That
+    integration gives its device identifiers of any number of parts.
+    """
+    mock_config_entry.add_to_hass(hass)
+    root = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, HUB_KEY)}
+    )
+    guest = MockConfigEntry(domain=GUEST_DOMAIN)
+    guest.add_to_hass(hass)
+    devices, entities = [], []
+    for entry, identifiers, link in (
+        (_own_entry(hass), {(DOMAIN, OWN_MAC)}, {"via_device_id": root.id}),
+        (guest, {(GUEST_DOMAIN,), (GUEST_DOMAIN, "a", "b")}, {}),
+    ):
+        devices.append(
+            device_registry.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers=identifiers,
+                **link,
+            )
+        )
+        entities.append(
+            entity_registry.async_get_or_create(
+                SWITCH_DOMAIN,
+                entry.domain,
+                f"{OWN_MAC}_led",
+                config_entry=entry,
+                device_id=devices[-1].id,
+            )
+        )
+        del hass.config_entries._entries[entry.entry_id]
+    owners: list[list[str | None]] = []
+
+    async def async_set_up(_: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
+        """Note the entries that own what the entries gone had."""
+        owners.extend(
+            [registry.async_get(item).config_entry_id for item in items]
+            for registry, items in (
+                (device_registry, [device.id for device in devices]),
+                (entity_registry, [entity.entity_id for entity in entities]),
+            )
+        )
+
+    with patch(f"custom_components.{DOMAIN}.async_setup_entry", async_set_up):
+        assert await async_setup_component(hass, DOMAIN, {})
+        await hass.async_block_till_done()
+
+    assert owners == [[ENTRY_ID, guest.entry_id]] * 2
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_entries_removed_at_once_from_a_disabled_device(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: TapoKasaConfigEntry,
+) -> None:
+    """Test that an entity on a disabled device goes with its entry, removed meanwhile."""
+    other = _own_entry(hass)
+    former = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={FORMER_DEVICE}
+    )
+    entity_id = entity_registry.async_get_or_create(
+        SWITCH_DOMAIN, DOMAIN, "left", config_entry=other, device_id=former.id
+    ).entity_id
+    device_registry.async_update_device(
+        former.id, disabled_by=dr.DeviceEntryDisabler.USER
+    )
+    removed = asyncio.Event()
+
+    async def async_remove_slowly(_: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
+        """Remove the recordings of an entry, those of the other one once told."""
+        if entry is other:
+            await removed.wait()
+
+    with patch(
+        f"custom_components.{DOMAIN}.async_remove_recordings", async_remove_slowly
+    ):
+        removal = hass.async_create_task(
+            hass.config_entries.async_remove(other.entry_id), eager_start=True
+        )
+        await hass.config_entries.async_remove(ENTRY_ID)
+        assert entity_registry.async_get(entity_id) is None
+        removed.set()
+        await removal
+
+    assert device_registry.async_get(former.id) is None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_absent_from_the_record_not_removed(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    init_integration: TapoKasaConfigEntry,
+) -> None:
+    """Test a camera linked to a hub not loaded whose record does not hold it.
+
+    It has no button to unpair it, which tells that it is no sub-GHz device,
+    whether or not the hub lists it with a MAC address.
+    """
+    root = _hub_root(hass, init_integration)
+    assert await hass.config_entries.async_unload(ENTRY_ID)
+    camera, nameless, sensor = (
+        device_registry.async_get_or_create(
+            config_entry_id=ENTRY_ID,
+            identifiers={(DOMAIN, link_identifier(HUB_KEY, device_id))},
+            connections=connections,
+            via_device_id=root.id,
+        )
+        for device_id, connections in (
+            ("camera", {(dr.CONNECTION_NETWORK_MAC, OWN_MAC)}),
+            ("nameless", set()),
+            ("sensor", set()),
+        )
+    )
+    give_unpair_button(hass, sensor)
+
+    assert [
+        (await _refusal(hass, init_integration, device)).translation_key
+        for device in (camera, nameless, sensor)
+    ] == ["remove_paired_camera", "remove_paired_camera", "remove_paired_device"]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_deletion_overtaken_by_the_list_of_the_hub(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    init_integration: TapoKasaConfigEntry,
+    fake_device: FakeDevice,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test a camera the hub lists again while its deletion waits for its media session.
+
+    The list was cut short, so the user could delete the camera. The hub
+    reads it in full meanwhile and shows the camera again: the deletion is
+    refused after all, and the entities of the camera are those it had, none
+    of which stays with the coordinator let go.
+    """
+    runtime = init_integration.runtime_data
+    former = runtime.coordinators[HUB_CAMERA_ID]
+    root = runtime.coordinators[runtime.device.info.device_id]
+    camera = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    entities = {
+        entity.id: entity.entity_id
+        for entity in er.async_entries_for_device(entity_registry, camera.id)
+    }
+    assert entities
+    name = CHILD_LIST[fake_device.dialect]
+    fake_device.missing.add(name)
+    await root.async_refresh()
+    leaving, left = asyncio.Event(), asyncio.Event()
+
+    async def async_leave_slowly(_device_id: str) -> None:
+        """Leave the media session of the camera once told."""
+        leaving.set()
+        await left.wait()
+
+    with patch.object(root.media, "async_forget", async_leave_slowly):
+        deletion = hass.async_create_task(
+            _refusal(hass, init_integration, camera), eager_start=True
+        )
+        await leaving.wait()
+        fake_device.missing.discard(name)
+        await root.async_refresh()
+        left.set()
+        assert (await deletion).translation_key == "remove_paired_camera"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert HUB_CAMERA_ID in runtime.coordinators
+    assert {
+        entity.id: entity.entity_id
+        for entity in er.async_entries_for_device(entity_registry, camera.id)
+    } == entities
+    assert STATE_UNAVAILABLE not in {
+        state.state
+        for entity_id in entities.values()
+        if entity_id.startswith(f"{SWITCH_DOMAIN}.")
+        and (state := hass.states.get(entity_id)) is not None
+    }
+    assert not [
+        entity_id
+        for platform in async_get_platforms(hass, DOMAIN)
+        for entity_id, entity in platform.entities.items()
+        if entity.coordinator is former
+    ]
+    assert "does not generate unique IDs" not in caplog.text

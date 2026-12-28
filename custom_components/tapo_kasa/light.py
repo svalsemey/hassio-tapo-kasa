@@ -27,10 +27,10 @@ from dataclasses import dataclass
 from typing import Any, Final, override
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
     ColorMode,
     LightEntity,
     LightEntityDescription,
+    LightServiceArgument,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -289,7 +289,7 @@ class TapoKasaLight(TapoKasaEntity, LightEntity):
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Light the lamp, at the brightness asked for when one is."""
-        await self._async_switch(True, kwargs.get(ATTR_BRIGHTNESS))
+        await self._async_switch(True, kwargs.get(LightServiceArgument.BRIGHTNESS))
 
     @override
     async def async_turn_off(self, **_kwargs: Any) -> None:

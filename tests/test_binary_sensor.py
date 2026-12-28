@@ -1186,13 +1186,11 @@ def test_value_functions_are_total(value: Any) -> None:
 def test_warning_outside_comfort(deviation: float) -> None:
     """Test that only a deviation from the comfort range is a warning.
 
-    NaN, the infinities and an integer too large for a float, which the JSON
-    parser takes, are no deviation.
+    NaN and the infinities, which the JSON parser takes, are no deviation.
     """
     assert _value_fn("temperature_warning")(deviation) is (deviation != 0)
     assert _value_fn("temperature_warning")(float("nan")) is None
     assert _value_fn("temperature_warning")(float("-inf")) is None
-    assert _value_fn("temperature_warning")(10**400) is None
 
 
 @given(st.integers())

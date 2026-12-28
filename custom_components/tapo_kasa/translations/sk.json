@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "Stav SD karty",
+        "name": "Stav úložiska",
         "state": {
           "normal": "Normálny",
           "no_card": "Bez karty"
         }
       },
       "sd_card_total_space": {
-        "name": "Celková kapacita SD karty"
+        "name": "Celková kapacita úložiska"
       },
       "sd_card_free_space": {
-        "name": "Voľné miesto na SD karte"
+        "name": "Voľné miesto v úložisku"
       },
       "sd_card_usage": {
-        "name": "Využitie SD karty"
+        "name": "Využitie úložiska"
       },
       "oldest_recording": {
         "name": "Najstarší záznam"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "Zariadenie {device} predstavuje svoju položku konfigurácie a nemožno ho odstrániť samostatne: odstráňte namiesto toho položku konfigurácie"
     },
+    "remove_listed_root_device": {
+      "message": "Zariadenie {device} je v zozname hubu {hub}: odpojte ho od hubu v aplikácii Tapo a potom odstráňte jeho položku konfigurácie"
+    },
     "remove_paired_device": {
       "message": "Zariadenie {device} je stále spárované s hubom {hub}: zrušte spárovanie tlačidlom Zrušiť spárovanie zariadenia alebo v aplikácii Tapo, potom samo zmizne z Home Assistant alebo ho bude možné odstrániť"
     },
     "remove_paired_camera": {
-      "message": "Zariadenie {device} je stále spárované s hubom {hub}: zrušte jeho spárovanie s hubom v aplikácii Tapo, potom samo zmizne z Home Assistant alebo ho bude možné odstrániť"
+      "message": "Zariadenie {device} je stále spárované s hubom {hub}: zrušte jeho spárovanie s hubom v aplikácii Tapo, potom zostane v Home Assistant, kde ho možno odstrániť alebo nastaviť samostatne"
     },
     "remove_listed_camera": {
-      "message": "Hub {hub} stále uvádza zariadenie {device}: odoberte ho z hubu v aplikácii Tapo, potom samo zmizne z Home Assistant alebo ho bude možné odstrániť"
+      "message": "Zariadenie {device} je stále v zozname hubu {hub}: odoberte ho z hubu v aplikácii Tapo, potom zostane v Home Assistant, kde ho možno odstrániť alebo nastaviť samostatne"
+    },
+    "missing_unique_id": {
+      "message": "Táto položka konfigurácie nemá jedinečné ID, podľa ktorého by sa pomenovalo jej zariadenie: odstráňte ju a pridajte zariadenie znova"
+    },
+    "relayed_by_hub": {
+      "message": "Hub {hub} komunikuje s týmto zariadením cez vlastné rádiové spojenie, takže zariadenie nie je dostupné v sieti: zobrazuje sa prostredníctvom hubu {hub}, kým sa znova nepripojí k sieti"
+    },
+    "unexpected_device": {
+      "message": "Zariadenie na tejto adrese nie je zariadením tejto položky: položku znova nakonfigurujte s novou adresou jej zariadenia"
+    },
+    "record_unreadable": {
+      "message": "Uložený zoznam kamier a zvončekov hubu sa nepodarilo načítať: skontrolujte disk a oprávnenia konfiguračného priečinka a skúste to znova"
     },
     "quick_response_unknown": {
       "message": "Rýchla odpoveď už v zvončeku neexistuje"
@@ -929,7 +944,7 @@
       },
       "cloud_password": {
         "title": "Váš účet TP-Link",
-        "description": "Home Assistant ovláda zariadenie na adrese {host} priamo vo vašej miestnej sieti pomocou **účtu TP-Link**, ku ktorému je zariadenie zaregistrované, teda toho, ktorým sa prihlasujete do aplikácie Tapo. Zariadenie na to neprijíma žiadny iný účet, a preto sa tento účet zadáva ako prvý: vďaka nemu Home Assistant zariadenie identifikuje, zistí, čo ponúka, a potom spravuje jeho nastavenia, ovládacie prvky, snímky a záznamy. Potrebné je iba heslo. Odosiela sa výhradne do zariadenia, nikdy do cloudu TP-Link.\n\nV aplikácii Tapo musí byť povolená kompatibilita s produktmi tretích strán, v ponuke Ja > Služby tretích strán > Kompatibilita s produktmi tretích strán (Ja > Tapo Lab v starších verziách aplikácie).\n\nKamera so živým videom si potom v ďalšom kroku vyžiada druhý, samostatný účet: svoj **účet kamery**.",
+        "description": "Home Assistant ovláda zariadenie na adrese {host} priamo vo vašej miestnej sieti pomocou **účtu TP-Link**, ku ktorému je zariadenie zaregistrované, teda toho, ktorým sa prihlasujete do aplikácie Tapo. Zariadenie na to neprijíma žiadny iný účet, a preto sa tento účet zadáva ako prvý: vďaka nemu Home Assistant zariadenie identifikuje, zistí, čo ponúka, a potom spravuje jeho nastavenia, ovládacie prvky, snímky a záznamy. Potrebné je iba heslo. Odosiela sa výhradne do zariadenia, nikdy do cloudu TP-Link.\n\nV aplikácii Tapo musí byť povolená kompatibilita s produktmi tretích strán, v ponuke Ja > Služby tretích strán > Kompatibilita s produktmi tretích strán (Ja > Tapo Lab v starších verziách aplikácie).\n\nPri kamere alebo zvončeku napájaných z elektrickej siete budete potom požiadaní o druhý, samostatný účet: **účet kamery**.",
         "data": {
           "password": "Heslo"
         },
@@ -939,7 +954,7 @@
       },
       "account": {
         "title": "Váš účet TP-Link",
-        "description": "Zariadenie na adrese {host} sa prihlasuje pomocou účtu TP-Link, ku ktorému je zaregistrované. Prihlasovacie údaje sa odosielajú iba do zariadenia, nikdy do cloudu.",
+        "description": "Home Assistant sa prihlasuje do zariadenia na adrese {host} pomocou **účtu TP-Link**, ku ktorému je zariadenie zaregistrované, teda toho, ktorým sa prihlasujete do aplikácie Tapo. Prihlasovacie údaje sa odosielajú iba do zariadenia, nikdy do cloudu.",
         "data": {
           "username": "E-mail",
           "password": "Heslo"
@@ -963,15 +978,19 @@
       },
       "discovery_confirm": {
         "title": "Nájdené zariadenie TP-Link",
-        "description": "Chcete nastaviť {name} ({host})? Potom zadáte svoj účet TP-Link a pri kamere so živým videom aj jej účet kamery."
+        "description": "Chcete nastaviť {name} ({host})? Potom zadáte svoj účet TP-Link a pri kamere alebo zvončeku napájaných z elektrickej siete aj účet kamery."
       },
       "discovery_confirm_hub": {
         "title": "Nájdené zariadenie TP-Link",
-        "description": "Chcete nastaviť {name} ({host}) samostatne? Zariadenie je dostupné aj cez {hub}: po pridaní tu bude ovládané priamo, so všetkým, čo ponúka, a {hub} ho už nebude zobrazovať. Potom zadáte svoj účet TP-Link a pri kamere so živým videom aj jej účet kamery."
+        "description": "Zariadenie {name} je v zozname hubu {hub} a odpovedá aj vo vašej sieti na adrese {host}. Nastavte ho samostatne, aby ste získali všetko, čo ponúka, vrátane jeho streamov videa a udalostí, ak je napájané z elektrickej siete: zostane jedným zariadením v Home Assistant, prepojeným s hubom {hub}, ktorý ho bude naďalej dopĺňať o to, čo poskytuje iba {hub}. Skôr než budete pokračovať, zapnite v aplikácii Tapo kompatibilitu s produktmi tretích strán v ponuke Ja > Služby tretích strán > Kompatibilita s produktmi tretích strán (Ja > Tapo Lab v starších verziách aplikácie) a ak je zariadenie napájané z elektrickej siete (kamera alebo zvonček napájané z batérie účet kamery nemajú), vytvorte účet kamery, ktorý používajú jeho streamy a detekcie, v jeho nastaveniach v časti Rozšírené nastavenia > Účet kamery. Potom zadáte svoj účet TP-Link a ak je zariadenie napájané z elektrickej siete, aj tento účet kamery."
+      },
+      "older_login": {
+        "title": "Najprv zariadenie overte",
+        "description": "Zariadenie {name} ({host}) prijíma prihlásenia spôsobom starších zariadení a firmvéru: dostane vaše heslo TP-Link v podobe, ktorú možno znova použiť, skôr než preukáže, že je to vaše zariadenie, a namiesto neho by mohlo odpovedať iné zariadenie vo vašej sieti. Skôr než budete pokračovať, skontrolujte v aplikácii Tapo, že {host} je IP adresa vášho zariadenia, a ak sa ponúka aktualizácia jeho firmvéru, nainštalujte ju tam. Ak to nie je adresa vášho zariadenia, zatvorte toto okno."
       },
       "hub_confirm": {
         "title": "Nájdené zariadenie TP-Link",
-        "description": "Chcete nastaviť {name} ({host}) samostatne? Zariadenie je dostupné aj cez {hub}: po pridaní tu bude ovládané priamo, so všetkým, čo ponúka, a {hub} ho už nebude zobrazovať."
+        "description": "Zariadenie {name} ({host}) je aj v zozname hubu {hub}. Nastavené samostatne je ovládané priamo, so všetkým, čo ponúka, a zostane jedným zariadením v Home Assistant, prepojeným s hubom {hub}, ktorý ho bude naďalej dopĺňať o to, čo poskytuje iba {hub}. Chcete pokračovať a nastaviť ho samostatne?"
       },
       "reauth_confirm": {
         "title": "Opätovné overenie",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "E-mailová adresa vášho účtu TP-Link, zapísaná presne ako v aplikácii Tapo.",
-          "password": "Aktuálne heslo vášho účtu TP-Link."
+          "password": "Aktuálne heslo vášho účtu TP-Link, nie heslo účtu kamery."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Vyplňte používateľské meno aj heslo, alebo nechajte obe polia prázdne",
       "invalid_auth": "Zariadenie odmietlo prihlasovacie údaje. Skontrolujte, či ide o údaje vášho účtu TP-Link, nie účtu kamery, a pri kamere, zvončeku alebo hube aj to, či je v aplikácii Tapo povolená kompatibilita s produktmi tretích strán",
       "invalid_host": "Zadajte platnú IP adresu alebo názov hostiteľa",
-      "invalid_stream_auth": "Zariadenie odmietlo účet kamery, skontrolujte jeho používateľské meno a heslo",
+      "invalid_stream_auth": "Zariadenie odmietlo účet kamery, skontrolujte jeho používateľské meno a heslo: sú to údaje vytvorené v časti Rozšírené nastavenia > Účet kamery, nie údaje vášho účtu TP-Link",
       "login_scheme": "Zariadenie prešlo na iný spôsob prihlasovania, napríklad po aktualizácii firmvéru, a odmietlo prihlásenie aj týmto spôsobom. Uistite sa, že integrácia je aktuálna, a potom znova zadajte adresu zariadenia, aby bolo znova identifikované",
       "third_party_compatibility": "Zariadenie odmieta miestne aplikácie. V aplikácii Tapo, keď je zariadenie online, zapnite kompatibilitu s produktmi tretích strán v ponuke Ja > Služby tretích strán, alebo ju vypnite a znova zapnite, ak už zapnutá je, a potom to skúste znova. Ak zariadenie stále odmieta, reštartujte ho",
       "unsupported_device": "Zariadenie alebo jeho spôsob prihlasovania nie je podporovaný"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "Zariadenie {name} zmenilo spôsob prihlasovania",
-      "description": "Zariadenie {name} zmenilo spôsob, akým prijíma prihlásenia, napríklad po aktualizácii firmvéru, a Home Assistant sa novým spôsobom nemohol prihlásiť. Aktualizujte integráciu, znova ju nakonfigurujte, aby ste sa uistili, že adresa zariadenia je stále správna, a skontrolujte účet v aplikácii Tapo. Tento problém zmizne pri ďalšom úspešnom prihlásení."
+      "description": "Zariadenie {name} zmenilo spôsob, akým prijíma prihlásenia, napríklad po aktualizácii firmvéru, a Home Assistant sa novým spôsobom nemohol prihlásiť. Aktualizujte integráciu, znova ju nakonfigurujte, aby ste sa uistili, že adresa zariadenia je stále správna, a skontrolujte svoj účet TP-Link v aplikácii Tapo. Tento problém zmizne pri ďalšom úspešnom prihlásení."
     },
     "third_party_compatibility": {
       "title": "Zariadenie {name} odmieta prihlásenie Home Assistant",
       "description": "Zariadenie {name} odmieta prihlásenie miestnych aplikácií. V aplikácii Tapo otvorte stránku Služby tretích strán a zapnite kompatibilitu s produktmi tretích strán; ak už zapnutá je, vypnite ju a znova zapnite. Tento problém zmizne pri ďalšom úspešnom prihlásení."
     },
     "sd_card": {
-      "title": "SD karta zariadenia {name} vyžaduje pozornosť",
-      "description": "Zariadenie {name} hlási problém so svojou SD kartou, takže jeho záznamy sa nemusia ukladať. Skontrolujte kartu v aplikácii Tapo a potom ju naformátujte alebo vymeňte. Tento problém zmizne, hneď ako bude karta opäť v poriadku."
+      "title": "Úložisko zariadenia {name} vyžaduje pozornosť",
+      "description": "Zariadenie {name} hlási problém so svojou SD kartou alebo vstavaným úložiskom, takže jeho záznamy sa nemusia ukladať. Skontrolujte úložisko v aplikácii Tapo. Ak ide o SD kartu, naformátujte ju alebo ju vymeňte. Tento problém zmizne, hneď ako bude úložisko opäť v poriadku."
     },
     "device_locked": {
       "title": "Zariadenie {name} pozastavilo prihlasovanie",

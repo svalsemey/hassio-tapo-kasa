@@ -67,6 +67,17 @@ class TapoKasaRefusedError(TapoKasaConnectionError):
     _text = "Connection refused by the device"
 
 
+class TapoKasaOtherDeviceError(TapoKasaConnectionError):
+    """Report an address at which another device answers than the one expected.
+
+    The network gave the address of the device to another one, which takes
+    the same credentials when both belong to one account. The device itself
+    is out of reach, and nothing the other one answers is about it.
+    """
+
+    _text = "Another device answers at the address of the device"
+
+
 class TapoKasaTimeoutError(TapoKasaConnectionError, TimeoutError):
     """Report a device that did not answer within the time limit.
 
@@ -194,13 +205,15 @@ class TapoKasaChildOfflineError(TapoKasaDeviceError):
 
 
 class TapoKasaDroppedError(TapoKasaError):
-    """Report a slow read dropped without any traffic, its turn coming too late.
+    """Report a query dropped without any traffic.
 
-    Nothing was asked of the device: the reads stay due for the next refresh,
-    and the error tells neither that the device answers nor that it fails.
+    The turn of a slow read came too late, or the connection was closed
+    before the turn of the query. Nothing was asked of the device: the reads
+    stay due for the next refresh, and the error tells neither that the
+    device answers nor that it fails.
     """
 
-    _text = "Read left for a later turn of the connection"
+    _text = "Request dropped before it was sent"
 
 
 class TapoKasaCompatibilityError(TapoKasaError):

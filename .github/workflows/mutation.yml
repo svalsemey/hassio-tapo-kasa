@@ -4,8 +4,8 @@ name: Mutation
 # [tool.mutmut] in pyproject.toml. It runs on a copy of the checkout, since
 # mutmut writes its mutants next to the sources, and never on pull requests.
 # The score of each module goes to the job summary; a score that drops by
-# more than two points from the previous run opens or updates the issue
-# labelled mutation.
+# more than two points from the previous weekly run opens or updates the
+# issue labelled mutation, and a mutant left without verdict fails the run.
 
 on:
   schedule:
@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 300
     permissions:
       contents: read
+      actions: read
     outputs:
       dropped: ${{ steps.score.outputs.dropped }}
     steps:
@@ -37,83 +38,119 @@ jobs:
         run: pip install -r requirements_mutation.txt
       - name: Copy the checkout
         run: cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/mutation"
-      - name: Restore the scores of the previous run
-        uses: actions/cache/restore@v5
-        with:
-          path: ${{ runner.temp }}/scores.json
-          key: mutation-scores-${{ github.run_id }}
-          restore-keys: mutation-scores-
-      - name: Run mutmut
-        working-directory: ${{ runner.temp }}/mutation
-        run: mutmut run --max-children "$(nproc)"
-      - name: Score each module
-        id: score
+      # A cache is dropped after a week without use, the very interval of the
+      # scheduled runs: the scores are an artifact of the run instead. Only
+      # the scheduled runs count, which no pull request can start.
+      - name: Fetch the scores of the previous weekly run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          runs="$(gh run list --workflow mutation.yml --event schedule --status completed --limit 8 --json databaseId --jq '.[].databaseId')"
+          for run in $runs; do
+            if gh run download "$run" --name scores --dir "$RUNNER_TEMP/previous"; then
+              exit 0
+            fi
+          done
+          echo "::notice::No earlier scores: this run compares with none"
+      # The ci profile of Hypothesis draws the same examples at every run, so
+      # that a score only moves with the code or the tests. The time limit of
+      # the step leaves the job the time to score the mutants already run.
+      - name: Run the mutants
+        id: mutants
+        timeout-minutes: 285
         working-directory: ${{ runner.temp }}/mutation
         env:
-          SCORES: ${{ runner.temp }}/scores.json
+          HYPOTHESIS_PROFILE: ci
+        run: mutmut run --max-children "$(nproc)"
+      # A module gets a score once each of its mutants has a verdict.
+      - name: Score each module
+        id: score
+        if: always() && steps.mutants.outcome != 'skipped'
+        working-directory: ${{ runner.temp }}/mutation
         run: |
-          mutmut results --all true > "$RUNNER_TEMP/results.txt"
-          python - "$RUNNER_TEMP/results.txt" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          mutmut results --all true > "$RUNNER_TEMP/verdicts.txt"
+          python - "$RUNNER_TEMP/verdicts.txt" "$RUNNER_TEMP/previous/scores.json" "$RUNNER_TEMP/scores.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           import os
           import sys
           from collections import Counter, defaultdict
           from pathlib import Path
 
-          # Statuses that count as a mutant the tests detected, and statuses
-          # left out of the score: mutants strict typing rejects, skipped or
-          # never checked ones.
+          # Statuses that count as a mutant the tests detected, statuses left
+          # out of the score, those of the mutants strict typing rejects and
+          # of the skipped ones, and the status of a mutant without verdict.
           detected = {"killed", "timeout", "segfault"}
-          excluded = {"caught by type check", "skipped", "not checked"}
+          excluded = {"caught by type check", "skipped"}
+          pending = "not checked"
           # Points a module may lose before the run reports a drop.
           tolerance = 2.0
 
-          counts = defaultdict(Counter)
-          for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
-              name, separator, status = line.strip().rpartition(": ")
-              if not separator:
-                  continue
-              parts = name.split(".")
-              module = ".".join(
-                  parts[: next(i for i, part in enumerate(parts) if part.startswith("x"))]
-              )
-              counts[module][status] += 1
+          verdicts_path, previous_path, scores_path = map(Path, sys.argv[1:])
 
+          counts = defaultdict(Counter)
+          for line in verdicts_path.read_text(encoding="utf-8").splitlines():
+              name, separator, status = line.strip().rpartition(": ")
+              if separator:
+                  counts[name.partition("__mutmut_")[0].rpartition(".")[0]][status] += 1
+
+          previous = (
+              json.loads(previous_path.read_text(encoding="utf-8"))
+              if previous_path.is_file()
+              else {}
+          )
           scores = {}
           print("## Mutation score of the client", "", sep="\n")
-          print("| Module | Score | Detected | Survived | No tests | Suspicious | Excluded |")
-          print("|---|---|---|---|---|---|---|")
+          print(
+              "| Module | Score (%) | Previous score (%) | Detected | Survived "
+              "| No tests | Suspicious | Excluded | Without verdict |"
+          )
+          print("|---|---|---|---|---|---|---|---|---|")
           for module, found in sorted(counts.items()):
-              scored = sum(n for status, n in found.items() if status not in excluded)
+              left_out = sum(found[status] for status in excluded)
+              scored = found.total() - left_out - found[pending]
               hits = sum(found[status] for status in detected)
-              scores[module] = round(100 * hits / scored, 1) if scored else 100.0
+              if not found[pending]:
+                  scores[module] = round(100 * hits / scored, 1) if scored else 100.0
               print(
-                  f"| {module} | {scores[module]} % | {hits} | {found['survived']} "
-                  f"| {found['no tests']} | {found['suspicious']} "
-                  f"| {sum(found[status] for status in excluded)} |"
+                  f"| {module} | {scores.get(module, '-')} | {previous.get(module, '-')} "
+                  f"| {hits} | {found['survived']} | {found['no tests']} "
+                  f"| {found['suspicious']} | {left_out} | {found[pending]} |"
               )
+          scores_path.write_text(json.dumps(scores), encoding="utf-8")
 
-          path = Path(os.environ["SCORES"])
-          previous = json.loads(path.read_text()) if path.is_file() else {}
-          dropped = [
+          dropped = "; ".join(
               f"{module}: {previous[module]} % to {score} %"
-              for module, score in sorted(scores.items())
+              for module, score in scores.items()
               if module in previous and previous[module] - score > tolerance
-          ]
-          path.write_text(json.dumps(scores))
+          )
+          mutants = sum(found.total() for found in counts.values())
+          missing = sum(found[pending] for found in counts.values())
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"dropped={'; '.join(dropped)}\n")
+              output.write(f"dropped={dropped}\nmutants={mutants}\nmissing={missing}\n")
           PY
-      - name: Save the scores of this run
-        uses: actions/cache/save@v5
+      - name: Keep the scores of this run
+        if: always() && steps.score.outcome == 'success'
+        uses: actions/upload-artifact@v7
         with:
+          name: scores
           path: ${{ runner.temp }}/scores.json
-          key: mutation-scores-${{ github.run_id }}
+          if-no-files-found: error
+      - name: Fail on a mutant without verdict
+        if: >-
+          always() && steps.score.outcome == 'success' &&
+          (steps.score.outputs.mutants == '0' || steps.score.outputs.missing != '0')
+        env:
+          MUTANTS: ${{ steps.score.outputs.mutants }}
+          MISSING: ${{ steps.score.outputs.missing }}
+        run: |
+          echo "::error::$MISSING of $MUTANTS mutants have no verdict"
+          exit 1
 
   report:
     name: Report a drop of the score
     needs: mutation
-    if: needs.mutation.outputs.dropped != ''
+    if: ${{ !cancelled() && needs.mutation.outputs.dropped != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -17,6 +17,9 @@ the session it grants is not encrypted and its requests travel as they are,
 protected by TLS alone. Which of the two a device speaks is decided at every
 login, from its first answer, so a login never takes more than two requests.
 That matters because a device counts them and suspends logins after too many.
+The MD5 form can be replayed, so a device that opened a session with the
+challenge is known for that login from then on, whatever generation it was
+identified with, and what later answers in its place is never sent that form.
 
 In an encrypted session a request is wrapped in an envelope, numbered by a
 counter that starts where the device said, and signed by a tag computed over
@@ -46,7 +49,7 @@ answer while they announce that they keep it.
 """
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from itertools import count
 import logging
@@ -269,6 +272,32 @@ class TapoKasaPassthroughTransport(TapoKasaTransport):
         """
         return self._media_hash
 
+    @property
+    @override
+    def opened(self) -> object | None:
+        """Return the session kept, which lasts until the device forgets it."""
+        return self._channel
+
+    @property
+    @override
+    def proven(self) -> TapoKasaConnection:
+        """Return the parameters, at the secure generation in an encrypted session.
+
+        Only the challenge opens such a session, whatever generation the
+        device was identified with: its firmware may have been updated since,
+        or its identification may have told none.
+        """
+        return (
+            self.connection
+            if (channel := self._channel) is None or channel.cipher is None
+            else replace(
+                self.connection,
+                login_version=max(
+                    self.connection.login_version or 0, SECURE_GENERATION
+                ),
+            )
+        )
+
     @override
     def reset(self) -> None:
         """Forget the session, so that the next request logs in again."""
@@ -362,7 +391,8 @@ class TapoKasaPassthroughTransport(TapoKasaTransport):
         an invitation to send the MD5 form of the password on older firmware.
         That form can be replayed, so it is never sent to a device known to
         speak the secure login, by the generation recorded when the device
-        was identified or by the schemes its reply lists.
+        was identified or opened an earlier session, or by the schemes its
+        reply lists.
         """
         username, password = self._credentials.username, self._credentials.password
         account: JsonObject = {
@@ -383,7 +413,7 @@ class TapoKasaPassthroughTransport(TapoKasaTransport):
             return await self._async_secure_login(account, cnonce, nonce, confirm)
         if (
             code == CODE_SESSION_EXPIRED
-            and (self._connection.login_version or 0) < SECURE_GENERATION
+            and self.connection.exposes_password
             and _SECURE_LOGIN
             not in (
                 schemes if isinstance(schemes := data.get("encrypt_type"), list) else ()

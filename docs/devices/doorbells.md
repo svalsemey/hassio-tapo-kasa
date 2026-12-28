@@ -25,7 +25,7 @@ H500) in [camera-hubs.md](camera-hubs.md).
 ## Models
 
 The table lists the doorbell models this documentation has data about. The
-status is the one of the integration at version 0.0.1.
+status is the one of the integration at version 0.0.3.
 
 | Model | Power | Reached | Live video (RTSP) and ONVIF | Status |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ A doorbell is identified like a camera (see
   `hw_version` and `sw_version`.
 
 In the integration, `custom_components/tapo_kasa/client/probe.py` lists
-`SMART.TAPODOORBELL` in `_CAMERA_FAMILIES`, so a doorbell is always driven
+`SMART.TAPODOORBELL` in `CAMERA_FAMILIES`, so a doorbell is always driven
 in the camera dialect. `device_kind()` in
 `custom_components/tapo_kasa/client/device.py` returns
 `TapoKasaDeviceKind.DOORBELL` for any camera dialect family that contains
@@ -242,8 +242,9 @@ once, as soon as possible, whatever reached Home Assistant first.
 while that entry holds doorbells: a doorbell reached directly, or a camera
 hub (H200, H500) with doorbell children. A doorbell a hub lists apart from
 its child list does not count, since the hub relays nothing to it, and
-neither does a doorbell that has a config entry of its own, which the entry
-of the hub leaves to it (see
+neither does a doorbell another entry owns, such as one that has a config
+entry of its own: the entry of the hub only holds a place for it, reads
+nothing of it and fires nothing (see
 [camera-hubs.md](camera-hubs.md#one-device-per-product)). Since a hub pairs
 and unpairs doorbells, and leaves them to their own entries or takes them
 back, while the entry runs, the registration follows them: it is made when
@@ -251,10 +252,11 @@ the first doorbell comes and withdrawn when the last one leaves or the entry
 unloads. When the port cannot be bound (another program holds it) or
 the host cannot be resolved, the setup does not fail: a warning is logged
 once, however many entries meet the same failure ("Doorbell rings cannot be
-received on UDP port 20005, they are only learned when the doorbells are
-read"), rings are then learned from the last alarm only, and the next
-change of the devices of the entry tries again. The listener stops when Home
-Assistant stops, and rings that arrive while the entry is not loaded are
+received on UDP port 20005, they may come late or be missed"), and the next
+change of the devices of the entry tries again. Meanwhile a ring is only
+learned from the last alarm its doorbell reports at a refresh, and is missed
+when another alarm followed it before that refresh. The listener stops when
+Home Assistant stops, and rings that arrive while the entry is not loaded are
 dropped.
 
 Since the announcement is a limited broadcast, the system hands each
@@ -289,7 +291,36 @@ report it"). Nothing is logged when a doorbell another entry holds may be
 the one that rang.
 
 The ring is passed on through the dispatcher signal
-`f"{DOMAIN}_ring_{{}}"` formatted with the identifier of the doorbell.
+`tapo_kasa_ring_<scope>` (`ring_signal`), and a ring entity that fires the
+ring its last alarm reports tells it back through
+`tapo_kasa_ring_fired_<scope>` (`ring_fired_signal`), from which the reads
+that follow an announcement of a hub learn which doorbell rang. The scope
+(`entry_scope` in `custom_components/tapo_kasa/issues.py`) is the id of the
+config entry for a doorbell reached directly, and
+`<entry id>-<16 hexadecimal digits>` for a doorbell of a hub, the digits
+being the first ones of the SHA-256 of `<entry id>_<device_id>`. It names
+the doorbell within its entry, never the product, so a signal meant for the
+entry of the doorbell never reaches the entity of the hub, nor the reverse.
+
+### Doorbell with an entry of its own and a hub
+
+A doorbell paired with an H200, or listed apart by an H500, can also have a
+config entry of its own. It is one device in Home Assistant, and one entry
+owns it at a time: one press fires one event, on the ring entity the owner
+provides (see
+[camera-hubs.md](camera-hubs.md#which-entry-owns-the-device)).
+
+| Owner of the doorbell | Who fires the press | How the press is learned |
+|---|---|---|
+| Its own entry | The ring entity of its own entry | The datagram the doorbell sends itself, at once, and its last alarm at each refresh of its own entry. A datagram the hub sends for it comes from the address of the hub: it reaches the entry of the hub alone, which reads the other doorbells it holds, if any, and fires nothing for this one |
+| The hub that pairs it, because it has no entry of its own, a disabled one, or one the hub has taken over from (see [camera-hubs.md](camera-hubs.md#relayed-takeover)) | The ring entity of the entry of the hub | The datagram of the hub and the last alarm relayed by it, as in the table above |
+| The hub that lists it apart | None: the hub relays nothing to it, and the device has no ring entity from that entry | – |
+
+Whichever entry provides it, the ring entity has the unique id
+`<device key>_doorbell` and keeps its registry entry, so the automations
+that use it keep working when the owner changes (see
+[../integration/architecture.md](../integration/architecture.md#entities-through-a-change-of-provider)).
+The last alarm the new owner reads first is history and fires nothing.
 
 ### Event entity
 
@@ -338,7 +369,8 @@ Limitations:
   minutes later on a battery doorbell (see
   [cameras/power.md](cameras/power.md)), and later still after failed
   refreshes; the `alarm_time` attribute of the event tells when the press
-  happened.
+  happened. The doorbell keeps a single last alarm: a press followed by an
+  alarm of another type, such as `motion`, before that refresh is missed.
 - A Home Assistant installation that cannot receive UDP datagrams from the
   doorbell (another network segment or VLAN without a relay of the
   broadcast, a container without host networking) gets presses from the
@@ -611,13 +643,17 @@ child doorbell is reported as described in
 
 A doorbell an H500 attaches, such as a TD21, is not in its child list: the
 hub lists it apart, with `getGeneralDeviceList`, and it keeps its own
-address on the LAN (Unconfirmed: H500 on firmware 1.3.20). The
-integration makes it a device of the hub's entry with three settings as
-binary sensors and no ring, still or control, since the hub relays nothing
-to it; a doorbell that has a config entry of its own, reached directly, is
-shown by that entry alone, which reads it and fires its rings (see
+address on the LAN (Unconfirmed: H500 on firmware 1.3.20). The entry of the
+hub gives its device three settings as binary sensors and no ring, still or
+control, since the hub relays nothing to it. A config entry of its own,
+reached directly, adds everything else to the same device: that entry reads
+the doorbell and fires its rings, while the entities that only the hub can
+provide stay (see
 [camera-hubs.md](camera-hubs.md#cameras-listed-apart-getgeneraldevicelist)
-and [camera-hubs.md](camera-hubs.md#one-device-per-product)).
+and [camera-hubs.md](camera-hubs.md#one-device-per-product)). The entry of
+the hub looks for such a doorbell on the network and offers it as a
+discovered device, its host already filled in (see
+[camera-hubs.md](camera-hubs.md#cameras-found-on-the-network)).
 
 ### Hybrid doorbells
 
@@ -662,7 +698,7 @@ A doorbell gets the entities of a camera, kept when the doorbell answers
 the matching read (see [cameras/README.md](cameras/README.md) and the
 documents next to it), plus the doorbell entities. The table sums up what
 matters for a doorbell; the status is the one of the integration at
-version 0.0.1.
+version 0.0.3.
 
 | Feature | Platform and key | Mains powered doorbell | Battery doorbell or hub child | Status |
 |---|---|---|---|---|

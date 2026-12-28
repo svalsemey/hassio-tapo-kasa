@@ -10,7 +10,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c1:00')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -33,7 +33,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_speaker',
+    'unique_id': '02:00:00:00:c1:00_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -68,7 +68,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -91,7 +91,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 281653>,
     'translation_key': 'music_player',
-    'unique_id': '01KTAPOKASATESTENTRY000001_music_player',
+    'unique_id': '02:00:00:00:c2:25_music_player',
     'unit_of_measurement': None,
   })
 # ---
@@ -129,7 +129,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -152,7 +152,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_speaker',
+    'unique_id': '02:00:00:00:c2:25_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -183,7 +183,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -206,7 +206,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_speaker',
+    'unique_id': '02:00:00:00:c2:46_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -237,7 +237,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d2:25')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -260,7 +260,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_speaker',
+    'unique_id': '02:00:00:00:d2:25_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -291,7 +291,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_802D2F3325F8A1F69C83DD4972D9FF8BCE079977')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00_802D2F3325F8A1F69C83DD4972D9FF8BCE079977'), ('tapo_kasa', '02:00:00:00:c4:20')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -314,7 +314,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_802D2F3325F8A1F69C83DD4972D9FF8BCE079977_speaker',
+    'unique_id': '02:00:00:00:c4:20_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -345,7 +345,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843'), ('tapo_kasa', '02:00:00:00:d2:32')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -368,7 +368,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843_speaker',
+    'unique_id': '02:00:00:00:d2:32_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -399,7 +399,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5'), ('tapo_kasa', '02:00:00:00:d2:31')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -422,7 +422,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5_speaker',
+    'unique_id': '02:00:00:00:d2:31_speaker',
     'unit_of_measurement': None,
   })
 # ---
@@ -453,7 +453,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_24647CBFEECC1DF8F4EF783035DEA244DBE195BA')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01_24647CBFEECC1DF8F4EF783035DEA244DBE195BA'), ('tapo_kasa', '02:00:00:00:c1:20')]>,
     'disabled_by': None,
     'domain': 'media_player',
     'entity_category': None,
@@ -476,7 +476,7 @@
     'suggested_object_id': None,
     'supported_features': <MediaPlayerEntityFeature: 1185284>,
     'translation_key': 'speaker',
-    'unique_id': '01KTAPOKASATESTENTRY000001_24647CBFEECC1DF8F4EF783035DEA244DBE195BA_speaker',
+    'unique_id': '02:00:00:00:c1:20_speaker',
     'unit_of_measurement': None,
   })
 # ---

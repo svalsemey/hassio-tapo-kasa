@@ -110,6 +110,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaDroppedError,
     TapoKasaError,
     TapoKasaMethodError,
+    TapoKasaOtherDeviceError,
     TapoKasaResponseError,
     TapoKasaRetryableError,
     TapoKasaSessionLostError,
@@ -130,6 +131,7 @@ from custom_components.tapo_kasa.client.models import (
     TapoKasaEncryption,
     TapoKasaListState,
     TapoKasaPriority,
+    TapoKasaQuery,
     TapoKasaRequest,
     TapoKasaTriggerLog,
     TapoKasaTriggerPage,
@@ -165,10 +167,13 @@ from .conftest import (
     UNKNOWN_CODE,
     apart_refusals,
     connection_of,
+    credentials_of,
+    encryption_of,
     list_bare_addresses,
     logged,
     logged_text,
     unlocked,
+    wire_of,
 )
 from .fake_device import (
     BATCH,
@@ -215,6 +220,12 @@ CHIME_CONNECTION: Final = TapoKasaConnection(
 CREDENTIALS: Final = TapoKasaCredentials(
     username="admin", password="synthetic-password"
 )
+
+# Method that reads the identity of a device, in each dialect.
+IDENTITY_READS: Final = {
+    TapoKasaDialect.CAMERA: DEVICE_INFO.method,
+    TapoKasaDialect.SMART: SMART_INFO.method,
+}
 
 # MAC addresses of the doorbells paired with the chime of the fixture, as the
 # chime lists them, and of a doorbell paired later.
@@ -1009,7 +1020,7 @@ async def test_connect_camera(connect: Callable[..., Any]) -> None:
     assert device.entry is None
     assert device.list_state is None
     assert device.backoff == {}
-    assert device.connection is wire.connection
+    assert device.connection == replace(wire.connection, login_version=3)
     assert device.protocol.transport.media_hash is not None
     assert wire.granted == 1
     assert len(wire.requests) == 1
@@ -1821,6 +1832,237 @@ async def test_identity_answered_without_identity(
         await device.async_refresh()
 
     assert device.info == info
+
+
+@pytest.mark.parametrize(
+    ("members", "other"),
+    [
+        ({"dev_id": "FF" * 20, "mac": "00-00-5E-00-53-7F"}, True),
+        ({"dev_id": "FF" * 20, "mac": None}, True),
+        ({"dev_id": None, "mac": "00-00-5E-00-53-7F"}, True),
+        ({"dev_id": "FF" * 20}, False),
+        ({"mac": "00-00-5E-00-53-7F"}, False),
+        ({"dev_id": None, "mac": None}, False),
+    ],
+    ids=["both", "identifier_alone", "mac_alone", "reset", "other_radio", "untold"],
+)
+async def test_refresh_reaches_another_device(
+    connect: Callable[..., Any], members: JsonObject, other: bool
+) -> None:
+    """Test a device whose address the network gave to another one meanwhile.
+
+    The refresh fails, and nothing the other device answers is kept. An
+    identity with the identifier or the MAC address of the device, or with
+    neither, is its own.
+    """
+    wire, device = await connect()
+    before, snapshot = device.info, await device.async_refresh()
+    _basic_info(wire.device).update(members)
+    wire.device.set("getLedStatus", nest("led", "config", "enabled", value="other"))
+
+    if other:
+        with pytest.raises(TapoKasaOtherDeviceError):
+            await device.async_refresh()
+        assert device.info == before
+        assert device.snapshot.values == snapshot.values
+    else:
+        kept = await device.async_refresh()
+        assert kept.get(LED, "led", "config", "enabled") == "other"
+
+
+@pytest.mark.parametrize("told", [False, True], ids=["unread", "refreshed"])
+@pytest.mark.parametrize(
+    ("source", "read", "write", "params"),
+    [
+        pytest.param(
+            "camera_c225",
+            "getLedStatus",
+            "setLedStatus",
+            nest("led", "config", value={"enabled": "off"}),
+            id="passthrough",
+        ),
+        *(
+            pytest.param(
+                source, "get_led_info", "set_led_info", {"led_rule": "never"}, id=scheme
+            )
+            for source, scheme in (
+                ("hub_h100", "aes"),
+                ("hub_h100_klap", "klap"),
+                ("hub_h100_tpap", "tpap"),
+            )
+        ),
+    ],
+)
+async def test_write_never_reaches_another_device(
+    aioclient_mock: AiohttpClientMocker,
+    session: ClientSession,
+    source: str,
+    read: str,
+    write: str,
+    params: JsonObject,
+    told: bool,
+) -> None:
+    """Test the writes to a device whose address the network gave to another one.
+
+    The other device takes the login of the same account, and knows no session
+    of the device: each write first reads which device answers, whether a
+    refresh or another read opened the session, and never goes out. Once the
+    device answers again, a write goes out after one such read, and the next
+    ones on the same session without any, as those that follow a refresh that
+    opened the session and read the identity itself.
+    """
+    fake = FakeDevice.load(source)
+    encryption = encryption_of(fake)
+    wire = wire_of(aioclient_mock, fake, encryption)
+    device = await async_connect(
+        session,
+        connection_of(encryption, fake.dialect),
+        credentials_of(encryption, fake.dialect),
+    )
+    identifier = "dev_id" if "dev_id" in (info := fake.identity) else "device_id"
+    own = {key: info[key] for key in (identifier, "mac")}
+    info.update({identifier: "FF" * 20, "mac": "00-00-5E-00-53-7F"})
+    wire.expire()
+    if told:
+        with pytest.raises(TapoKasaOtherDeviceError):
+            await device.async_refresh()
+
+    await device.async_call(read)
+    for _ in range(2):
+        with pytest.raises(TapoKasaOtherDeviceError):
+            await device.async_call(write, params)
+    assert fake.requests(write) == []
+
+    info.update(own)
+    wire.expire()
+    reads = len(fake.requests(IDENTITY_READS[fake.dialect]))
+    for _ in range(2):
+        await device.async_call(write, params)
+    assert len(fake.requests(write)) == 2
+    assert len(fake.requests(IDENTITY_READS[fake.dialect])) == reads + 1
+
+    wire.expire()
+    await device.async_refresh()
+    reads = len(fake.requests(IDENTITY_READS[fake.dialect]))
+    await device.async_call(write, params)
+    assert len(fake.requests(write)) == 3
+    assert len(fake.requests(IDENTITY_READS[fake.dialect])) == reads
+
+
+@pytest.mark.parametrize(
+    ("source", "query"),
+    [("camera_c225", CLOCK), ("hub_h100", SMART_TIME), ("hub_h100_klap", SMART_TIME)],
+    ids=["passthrough", "aes", "klap"],
+)
+async def test_read_now_never_reaches_another_device(
+    aioclient_mock: AiohttpClientMocker,
+    session: ClientSession,
+    source: str,
+    query: TapoKasaQuery,
+) -> None:
+    """Test a read asked for at once while another device has the address.
+
+    No refresh checks its answer, which would be kept as the one of the
+    device: on a session no refresh told to be its own, the read first reads
+    which device answers, and never goes out to the other one. That one would
+    answer another attempt as well: on the session open to it, the read asks
+    once and is given up at once. It goes out once the device answers again.
+    """
+    fake = FakeDevice.load(source)
+    encryption = encryption_of(fake)
+    wire = wire_of(aioclient_mock, fake, encryption)
+    device = await async_connect(
+        session,
+        connection_of(encryption, fake.dialect),
+        credentials_of(encryption, fake.dialect),
+    )
+    before = await device.async_refresh()
+    reads = len(fake.requests(query.method))
+
+    with fake.displaced():
+        wire.expire()
+        with pytest.raises(TapoKasaOtherDeviceError):
+            await device.async_read_now(query)
+        asked = len(fake.requests(IDENTITY_READS[fake.dialect]))
+        with pytest.raises(TapoKasaOtherDeviceError):
+            await device.async_read_now(query)
+    assert len(fake.requests(IDENTITY_READS[fake.dialect])) == asked + 1
+    assert len(fake.requests(query.method)) == reads
+    assert device.snapshot.values == before.values
+
+    await device.async_read_now(query)
+    assert len(fake.requests(query.method)) == reads + 1
+
+
+@pytest.mark.parametrize("login_version", [None, 2])
+async def test_camera_known_for_the_secure_login(
+    aioclient_mock: AiohttpClientMocker,
+    session: ClientSession,
+    login_version: int | None,
+) -> None:
+    """Test a camera whose firmware takes the secure login since it was identified.
+
+    A camera opened with the older login goes on with it, whatever another
+    camera of the same account does at its address meanwhile: that one takes
+    the secure login, which tells nothing of the first. Once the camera itself
+    takes the secure login, nothing that answers in its place is sent the MD5
+    form of the password, which can be replayed.
+    """
+    wire = PassthroughWire(aioclient_mock, FakeDevice.load("camera_c225"), secure=False)
+    known = replace(wire.connection, login_version=login_version)
+    device = await async_connect(session, known, wire.credentials)
+    assert device.connection == known
+
+    own = {key: (info := _basic_info(wire.device))[key] for key in ("dev_id", "mac")}
+    info.update({"dev_id": "FF" * 20, "mac": "00-00-5E-00-53-7F"})
+    wire.secure = True
+    wire.expire()
+    with pytest.raises(TapoKasaOtherDeviceError):
+        await device.async_refresh()
+    assert device.connection == known
+
+    info.update(own)
+    wire.secure = False
+    wire.expire()
+    await device.async_refresh()
+    assert device.connection == known
+
+    wire.secure = True
+    wire.expire()
+    await device.async_refresh()
+    assert device.connection == replace(known, login_version=3)
+
+    wire.secure = False
+    wire.expire()
+    wire.logins.clear()
+    with pytest.raises(TapoKasaAuthError):
+        await device.async_refresh()
+    assert wire.logins
+    assert not any("hashed" in login for login in wire.logins)
+
+
+async def test_start_over(connect: Callable[..., Any], clock: list[float]) -> None:
+    """Test a device whose reads start over: what it answered or refused is forgotten.
+
+    Every read goes again, one it had refused for good and one it had
+    answered that nobody wants included.
+    """
+    wire, device = await connect()
+    fake = wire.device
+    fake.set("getLedStatus", UNSUPPORTED)
+    await _until_given_up(device, clock, "led")
+    assert set(device.snapshot.values) == CAMERA_KEYS - {"led"}
+
+    info = device.info
+    device.start_over()
+    assert device.snapshot.info is info
+    assert not device.snapshot.values
+    assert device.backoff == {}
+
+    fake.calls.clear()
+    await device.async_refresh(wanted=())
+    assert set(device.snapshot.values) == CAMERA_KEYS - {"led"}
+    assert len(fake.requests("getLedStatus")) == 1
 
 
 async def test_reads_wanted(connect: Callable[..., Any], clock: list[float]) -> None:
@@ -5266,6 +5508,141 @@ async def test_camera_listed_apart_follows_its_entry() -> None:
     assert garden.snapshot.get(GENERAL_ENTRY, "plan_24h_record") is True
 
 
+async def test_listed_mac_of_a_device_reached_directly(
+    connect: Callable[..., Any],
+) -> None:
+    """Test that a device reached directly has no listed address, hub or not."""
+    _, camera = await connect()
+    _, hub = await connect("hub_h200")
+
+    assert (camera.listed_mac, hub.listed_mac) == ("", "")
+    assert camera.info.mac
+    assert hub.info.mac
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        pytest.param("00-00-5E-00-53-01", id="dashes"),
+        pytest.param("00:00:5E:00:53:01", id="colons"),
+        pytest.param("00:00:5e:00:53:01", id="identifier"),
+        pytest.param("00005E005301", id="no_separator"),
+        pytest.param("00005e005301", id="no_separator_lower_case"),
+    ],
+)
+async def test_listed_mac_in_each_form(written: str) -> None:
+    """Test that the address of a list entry is read in one form, whatever its writing.
+
+    A camera listed apart and a sub-GHz device of a child list alike take
+    it from the entry their hub lists them with.
+    """
+    transport, hub = await attach(GENERAL_HUB)
+    garden, porch = hub.children
+    _apart(transport.device)[0] |= {"mac": written}
+    sensor_transport, sensor_hub = await attach("hub_h100")
+    sensor = sensor_hub.children[0]
+    _listed(sensor_transport.device)[0] |= {"mac": written}
+
+    await hub.async_refresh()
+    await sensor_hub.async_refresh()
+
+    assert garden.listed_mac == "00:00:5e:00:53:01"
+    assert porch.listed_mac == "02:00:00:00:c2:61"
+    assert sensor.listed_mac == "00:00:5e:00:53:01"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param({"mac": None}, id="null"),
+        pytest.param({"mac": ""}, id="empty"),
+        pytest.param({"mac": "garbage"}, id="garbage"),
+        pytest.param({"mac": "00:00:5E:00:53"}, id="five_octets"),
+        pytest.param({"mac": "00005E0053011"}, id="thirteen_digits"),
+    ],
+)
+async def test_listed_mac_of_an_entry_without_address(
+    changes: JsonObject,
+) -> None:
+    """Test that an entry without a usable address gives an empty listed address."""
+    transport, hub = await attach(GENERAL_HUB)
+    garden = hub.children[0]
+    _apart(transport.device)[0] |= changes
+
+    await hub.async_refresh()
+
+    assert garden.listed_mac == ""
+
+
+async def test_listed_mac_of_an_entry_left_out() -> None:
+    """Test that an entry that leaves its address out gives an empty listed address."""
+    transport, hub = await attach(GENERAL_HUB)
+    garden = hub.children[0]
+    del _apart(transport.device)[0]["mac"]
+
+    await hub.async_refresh()
+
+    assert garden.listed_mac == ""
+
+
+async def test_listed_mac_kept_over_a_malformed_entry() -> None:
+    """Test that a malformed entry, skipped, leaves the listed address as it was."""
+    transport, hub = await attach(GENERAL_HUB)
+    garden = hub.children[0]
+    listed = garden.listed_mac
+    _apart(transport.device)[0] |= {"mac": "00-00-5E-00-53-01", "alias": ["Garden"]}
+
+    await hub.async_refresh()
+
+    assert garden.malformed == 1
+    assert garden.listed_mac == listed == "02:00:00:00:c2:60"
+
+
+async def test_listed_mac_not_renewed_by_a_relayed_identity_read(
+    connect: Callable[..., Any],
+) -> None:
+    """Test that a relayed identity read renews the address of the identity alone.
+
+    The camera a hub relays to reports another address in its own identity
+    than the entry of the hub's list: the identity takes it, the listed
+    address keeps the one of the entry.
+    """
+    wire, hub = await connect("hub_h200")
+    camera = hub.children[0]
+    _basic_info(wire.device.children[camera.info.device_id])["mac"] = (
+        "00-00-5E-00-53-09"
+    )
+
+    await camera.async_refresh()
+
+    assert camera.info.mac == "00:00:5e:00:53:09"
+    assert camera.listed_mac == "02:00:00:00:c4:20"
+
+
+async def test_relayed_camera_that_reports_another_identifier() -> None:
+    """Test that the identity of a camera a hub relays to is never taken for another device.
+
+    The hub tells the camera apart by the identifier of its list, not by its
+    network address: a camera listed without MAC address that reports an
+    identifier and a MAC address of its own is refreshed all the same.
+    """
+    fake = FakeDevice.load("hub_h200")
+    for child_id in fake.children:
+        fake.relist(child_id, mac="")
+    _, hub = await attach(fake)
+    camera = hub.children[0]
+    listed = camera.info
+    assert listed.mac == ""
+    _basic_info(fake.children[listed.device_id]).update(
+        {"dev_id": "FF" * 20, "mac": "00-00-5E-00-53-7F"}
+    )
+
+    await camera.async_refresh()
+
+    assert camera.info.device_id == listed.device_id
+    assert camera.info.mac == "00:00:5e:00:53:7f"
+
+
 @pytest.mark.parametrize("code", sorted(REQUEST_REFUSALS))
 async def test_cameras_listed_apart_refused_for_good_at_the_connection(
     caplog: pytest.LogCaptureFixture, clock: list[float], code: int
@@ -6836,7 +7213,7 @@ async def test_busy_motor_of_a_child(connect: Callable[..., Any]) -> None:
 
 
 async def test_close(connect: Callable[..., Any]) -> None:
-    """Test that closing a hub ends its session and closing a child does not."""
+    """Test that a closed hub is asked nothing more, unlike the hub of a closed child."""
     wire, hub = await connect("hub_h200")
 
     for child in hub.children:
@@ -6845,9 +7222,12 @@ async def test_close(connect: Callable[..., Any]) -> None:
     assert wire.granted == 1
 
     await hub.async_close()
-    await hub.async_refresh()
+    sent = len(wire.device.calls)
+    with pytest.raises(TapoKasaDroppedError):
+        await hub.async_refresh()
 
-    assert wire.granted == 2
+    assert wire.granted == 1
+    assert len(wire.device.calls) == sent
 
 
 # The schedule of the reads of a SMART hub and of its children.

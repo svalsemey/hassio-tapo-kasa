@@ -33,14 +33,44 @@ sealed counts the answers that carried an encrypted document. announcing()
 builds the device a fixture describes. The framing and obfuscation helpers
 and the descriptions of a few typical devices are exported for the tests
 that need them apart from the fake.
+
+The fake also serves the unconnected endpoint of a search of the network,
+which sends one datagram to each broadcast address and host it reaches. Only
+the devices of neighbours answer a search, never the device above, so that
+a search no test asks about stays silent; local_network is the network of
+the adapter the network integration of the tests reports, by default:
+
+- neighbours: the devices on the networks around, each with its host, its
+  network, the description it answers with, the ports it answers on, the
+  datagrams it sends after its answer, such as a second answer from another
+  host or a forged or malformed one, and the other description a host that
+  poses as two devices answers the probe of its host with;
+- search_errors: by destination host, the error a sending to that host
+  reports to the client, as the event loop reports the failure of a send;
+- search_error: the error raised instead of opening the endpoint of a search.
+
+A datagram to the limited broadcast address reaches the neighbours on
+local_network, one to a directed broadcast address the neighbours of the
+network it belongs to, one to a host the neighbour at that host, each on the
+port it was sent to and from the address of the neighbour. A neighbour also
+answers the probe of its host with its description, as a real device does.
+searches holds every datagram of a search, with its destination, and
+search_endpoints every endpoint of a search, apart from probes, endpoints and
+closed, which tell about the probe of a host alone. pause() stands for the
+waits of a search, recorded in pauses, and answers() tells whether the probe
+of a host gets an answer.
 """
 
 import asyncio
 from base64 import b64encode
 from binascii import crc32
 from collections.abc import Callable
+from contextlib import suppress
+from dataclasses import dataclass
+from ipaddress import IPv4Network
 from json import dumps, loads
 from secrets import token_bytes
+from socket import AF_INET
 from types import TracebackType
 from typing import Any, Final, NamedTuple, Self, override
 from unittest.mock import patch
@@ -57,6 +87,21 @@ from custom_components.tapo_kasa.client.models import JsonObject
 HOST: Final = "192.0.2.30"
 MAC: Final = "02-00-00-AB-CD-30"
 PORT: Final = 20002
+
+# UDP ports on which devices answer the current discovery: most on the first
+# one, a battery camera or doorbell asleep on the second one alone.
+DISCOVERY_PORTS: Final = (20002, 20004)
+
+# Local address the endpoint of a search is bound to: every interface, on a
+# port the system chooses.
+SEARCH_ADDRESS: Final = ("0.0.0.0", 0)
+
+# Network of the one adapter the network integration of the tests reports,
+# whose broadcast address is the limited one alone.
+LOCAL_NETWORK: Final = IPv4Network("10.10.10.0/24")
+
+# Destination of a datagram to every device of the segment of the sender.
+LIMITED_BROADCAST: Final = "255.255.255.255"
 
 # Size of the header of a datagram, and value the checksum field holds while
 # the checksum is computed.
@@ -259,12 +304,45 @@ def read_probe(datagram: bytes) -> RSAPublicKey:
     return key
 
 
+def document_of(datagram: bytes) -> JsonObject | None:
+    """Return the JSON object a framed datagram carries, None for any other content."""
+    with suppress(ValueError):
+        if isinstance(document := loads(datagram[HEADER_BYTES:]), dict):
+            return document
+    return None
+
+
 class DiscoveryProbe(NamedTuple):
     """One datagram the client sent, with the address it was sent to."""
 
     host: str
     port: int
     datagram: bytes
+
+
+@dataclass(kw_only=True)
+class DiscoveryNeighbour:
+    """Device of the networks around that answers a search and the probe of its host.
+
+    Its network defaults to the local network of the wire, and its port to the
+    first one, the only one most devices answer on. Its extra datagrams, each
+    with the host it comes from, follow every answer. The probe of its host
+    gets the description it answers a search with, unless it has another one.
+    """
+
+    host: str
+    description: JsonObject
+    network: IPv4Network | None = None
+    ports: tuple[int, ...] = DISCOVERY_PORTS[:1]
+    extra: tuple[tuple[str, bytes], ...] = ()
+    probed: JsonObject | None = None
+
+    def datagrams(self, description: JsonObject) -> list[tuple[str, bytes]]:
+        """Return what the device sends to describe itself, each with the host it comes from."""
+        return [
+            (self.host, answer({"error_code": 0, "result": description})),
+            *self.extra,
+        ]
 
 
 class DiscoveryEndpoint(asyncio.DatagramTransport):
@@ -308,6 +386,55 @@ class DiscoveryEndpoint(asyncio.DatagramTransport):
             self._protocol.datagram_received(datagram, self.remote)
 
 
+class SearchEndpoint(asyncio.DatagramTransport):
+    """Unconnected datagram endpoint the client opened for a search of the network."""
+
+    def __init__(
+        self,
+        wire: DiscoveryWire,
+        protocol: asyncio.DatagramProtocol,
+        local: tuple[str, int],
+        options: dict[str, Any],
+    ) -> None:
+        """Keep the protocol to answer to and the options the client asked for."""
+        super().__init__()
+        self.local = local
+        self.options = options
+        self.closed = False
+        self._wire = wire
+        self._protocol = protocol
+
+    @override
+    def sendto(self, data: Any, addr: Any = None) -> None:
+        """Send a datagram to an address, as an unconnected socket does.
+
+        A sending that fails reports its error to the protocol, as the
+        event loop does.
+        """
+        assert not self.closed
+        assert isinstance(addr, tuple)
+        self._wire.search(self, bytes(data), addr)
+
+    @override
+    def close(self) -> None:
+        """Close the endpoint, which then delivers nothing any more."""
+        self.closed = True
+
+    @override
+    def is_closing(self) -> bool:
+        """Tell whether the endpoint was closed."""
+        return self.closed
+
+    def deliver(self, datagram: bytes, source: tuple[str, int]) -> None:
+        """Hand a datagram of a device to the client, unless it left."""
+        if not self.closed:
+            self._protocol.datagram_received(datagram, source)
+
+    def fail(self, error: OSError) -> None:
+        """Report the failure of a sending to the client, as the event loop does."""
+        self._protocol.error_received(error)
+
+
 class DiscoveryWire:
     """Device that answers discovery, in place of the UDP sockets of the loop."""
 
@@ -319,6 +446,7 @@ class DiscoveryWire:
         port: int = PORT,
         secret: JsonObject | None = None,
         legacy: JsonObject | None = None,
+        local_network: IPv4Network = LOCAL_NETWORK,
     ) -> None:
         """Describe the device; without a description it stays silent."""
         self.result = result
@@ -326,12 +454,19 @@ class DiscoveryWire:
         self.port = port
         self.secret = secret
         self.legacy = legacy
+        self.local_network = local_network
         self.lost = 0
         self.noise: list[bytes] = []
         self.errors: dict[int, OSError] = {}
         self.probes: list[DiscoveryProbe] = []
         self.sealed = 0
         self.endpoints: list[DiscoveryEndpoint] = []
+        self.neighbours: list[DiscoveryNeighbour] = []
+        self.search_error: OSError | None = None
+        self.search_errors: dict[str, OSError] = {}
+        self.searches: list[DiscoveryProbe] = []
+        self.search_endpoints: list[SearchEndpoint] = []
+        self.pauses: list[float] = []
         self._patch = patch.object(
             asyncio.BaseEventLoop, "create_datagram_endpoint", self._create
         )
@@ -365,15 +500,80 @@ class DiscoveryWire:
 
     @property
     def closed(self) -> bool:
-        """Tell whether every endpoint the client opened is closed again."""
+        """Tell whether every endpoint the client opened to a host is closed again."""
         return all(endpoint.closed for endpoint in self.endpoints)
+
+    def answers(self, host: str) -> bool:
+        """Tell whether the probe of a host gets an answer.
+
+        The device answers with its description or its system information,
+        and a neighbour with its description.
+        """
+        return (
+            host == self.host and (self.result is not None or self.legacy is not None)
+        ) or any(neighbour.host == host for neighbour in self.neighbours)
+
+    async def pause(self, delay: float) -> None:
+        """Stand for a wait of a search: record its delay and give the control back once.
+
+        The answers the fake scheduled arrive meanwhile, since they were
+        scheduled first.
+        """
+        self.pauses.append(delay)
+        await asyncio.sleep(0)
+
+    def _reached(self, host: str) -> list[DiscoveryNeighbour]:
+        """Return the neighbours a datagram to an address reaches.
+
+        The limited broadcast address reaches the neighbours of the local
+        network, a directed broadcast address those of the network it
+        belongs to, and any other address the neighbour at it.
+        """
+        return [
+            neighbour
+            for neighbour in self.neighbours
+            if host
+            in (
+                neighbour.host,
+                str(
+                    (
+                        network := neighbour.network or self.local_network
+                    ).broadcast_address
+                ),
+            )
+            or (host == LIMITED_BROADCAST and network == self.local_network)
+        ]
+
+    def search(
+        self, endpoint: SearchEndpoint, datagram: bytes, destination: tuple[str, int]
+    ) -> None:
+        """Log a datagram of a search and let the neighbours it reaches answer it.
+
+        The datagram is checked as a probe whether or not a device answers.
+        Each neighbour answers on the port the datagram was sent to, from its
+        own address, when it answers on that port. The answers are delivered
+        by the event loop, after the sender gave the control back.
+        """
+        host, port = destination
+        self.searches.append(DiscoveryProbe(host, port, datagram))
+        if (error := self.search_errors.get(host)) is not None:
+            endpoint.fail(error)
+            return
+        read_probe(datagram)
+        loop = asyncio.get_running_loop()
+        for neighbour in self._reached(host):
+            if port in neighbour.ports:
+                for source, sent in neighbour.datagrams(neighbour.description):
+                    loop.call_soon(endpoint.deliver, sent, (source, port))
 
     def receive(self, endpoint: DiscoveryEndpoint, datagram: bytes) -> None:
         """Log a datagram of the client and let the device answer it.
 
         A probe that reaches a port of the device is checked even when the
-        device stays silent. The answers are delivered by the event loop,
-        after the sender gave the control back, as those of a real socket are.
+        device stays silent. A neighbour answers a probe sent to its host on
+        one of its ports with its description. The answers are delivered by
+        the event loop, after the sender gave the control back, as those of a
+        real socket are.
         """
         self.probes.append(DiscoveryProbe(*endpoint.remote, datagram))
         match endpoint.remote:
@@ -387,6 +587,25 @@ class DiscoveryWire:
                     if self.legacy is None
                     else obfuscate(dumps(self.legacy, separators=(",", ":")).encode())
                 )
+            case (host, port) if port != LEGACY_PORT and (
+                neighbour := next(
+                    (
+                        neighbour
+                        for neighbour in self.neighbours
+                        if neighbour.host == host and port in neighbour.ports
+                    ),
+                    None,
+                )
+            ):
+                # A connected socket receives nothing from another host.
+                read_probe(datagram)
+                loop = asyncio.get_running_loop()
+                for source, sent in neighbour.datagrams(
+                    neighbour.probed or neighbour.description
+                ):
+                    if source == host:
+                        loop.call_soon(endpoint.deliver, sent)
+                return
             case _:
                 return
         if reply is None:
@@ -430,10 +649,26 @@ class DiscoveryWire:
         local_addr: tuple[str, int] | None = None,
         remote_addr: tuple[str, int] | None = None,
         **options: Any,
-    ) -> tuple[DiscoveryEndpoint, asyncio.DatagramProtocol]:
-        """Open an endpoint connected to a remote address, as the loop does."""
+    ) -> tuple[DiscoveryEndpoint | SearchEndpoint, asyncio.DatagramProtocol]:
+        """Open an endpoint, as the loop does.
+
+        An endpoint connected to a remote address is the one of a probe of a
+        host, and one bound to every local interface the one of a search,
+        which can send to the broadcast addresses.
+        """
+        if remote_addr is None:
+            assert local_addr == SEARCH_ADDRESS
+            assert options == {"family": AF_INET, "allow_broadcast": True}
+            await asyncio.sleep(0)
+            if self.search_error is not None:
+                raise self.search_error
+            self.search_endpoints.append(
+                search := SearchEndpoint(
+                    self, protocol := protocol_factory(), local_addr, options
+                )
+            )
+            return search, protocol
         assert local_addr is None
-        assert remote_addr is not None
         await asyncio.sleep(0)
         if (error := self.errors.get(remote_addr[1])) is not None:
             raise error

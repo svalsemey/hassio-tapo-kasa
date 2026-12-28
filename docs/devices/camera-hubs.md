@@ -145,7 +145,9 @@ these differences:
 
 ### Storage
 
-The SD card of the hub holds the recordings of its cameras.
+The SD card of the hub holds the recordings of its cameras. Unconfirmed: that
+it does for each camera of its child list, rather than a card of the camera
+itself (see [Unconfirmed points](#unconfirmed-points)).
 
 ```json
 {"method": "getSdCardStatus", "params": {"harddisk_manage": {"table": ["hd_info"]}}}
@@ -189,7 +191,8 @@ camera (see
 
 Formatting the card is `formatSdCard` with
 `{"harddisk_manage": {"format_hd": "1"}}`; a hub without card refuses it with
-`-52409`. Recording search and download are described in
+`-52409`. A format made from Home Assistant also deletes the recordings and
+thumbnails it had cached of every device of the hub. Recording search and download are described in
 [cameras/storage-and-recordings.md](cameras/storage-and-recordings.md).
 
 ### Siren
@@ -298,7 +301,7 @@ Base64, `type` `SMART.TAPOSENSOR`, `status` `online`), while its
 `child_num` was 3 with three cameras recording on it. Unconfirmed: whether
 an H500 can hold cameras in its child list at all.
 
-Integration (version 0.0.1): an H500 is identified and driven like an H200.
+Integration (version 0.0.3): an H500 is identified and driven like an H200.
 Its child reads answered without their list member give no list read in
 full (see [Answers without a list](#answers-without-a-list)): its first
 connection succeeds with no child, the children already known are kept as
@@ -527,7 +530,7 @@ therefore holds to these rules:
 - A missing member is read as no entries wherever the list or the
   components are walked; it never fails a read.
 
-Integration (version 0.0.1): a page without its list member ends the list
+Integration (version 0.0.3): a page without its list member ends the list
 as incomplete, after one request (`TapoKasaProtocol._async_pages` in
 `custom_components/tapo_kasa/client/protocol.py`), and
 `TapoKasaDevice.async_read_children` in
@@ -546,8 +549,7 @@ of a hub that answers both reads without their list succeeds, with no
 child. A connection knows only the children of the lists it read in full:
 until a child list is read in full on it, a device that an earlier run
 registered from the child list keeps its registry device, with no
-coordinator and its entities unavailable, and loses it at once when
-another entry holds it (see
+coordinator and the entities of the hub unavailable (see
 [One device per product](#one-device-per-product)).
 
 ### Child list and count
@@ -575,7 +577,7 @@ of children: a list holding fewer entries than `child_num` is not
 incomplete for that, and an empty list is neither believed nor doubted
 because of it.
 
-Integration (version 0.0.1): `child_num` is read nowhere; no rule compares
+Integration (version 0.0.3): `child_num` is read nowhere; no rule compares
 it with the lists and no mismatch is reported.
 
 ### Malformed entries
@@ -595,7 +597,7 @@ reads each entry on its own, so that one entry it cannot read costs that
 device for that list, never the list or the hub, and never shows a value of
 the wrong type as the state of the device.
 
-Integration (version 0.0.1), in
+Integration (version 0.0.3), in
 `custom_components/tapo_kasa/client/device.py`, for the child list and the
 list of cameras listed apart alike:
 
@@ -632,7 +634,7 @@ list of cameras listed apart alike:
   the list holds it. A device the integration does not know yet is not
   added from a malformed entry.
 - At the third list in a row that gave a device a malformed entry (the
-  count of complete lists without a device that removes it,
+  count of complete lists without a device after which the hub lets it go,
   `CHILD_REMOVAL_LISTS`), a sub-GHz device or a camera listed apart, whose
   state comes from its entry alone, goes out of reach and its entities are
   unavailable, rather than show stale readings; it is not removed, since
@@ -760,9 +762,11 @@ for other cameras or on other firmware.
   below 1.6, and whether an H500 keeps the counters; the answer of a hub
   with cameras bound, on each of those firmware, would confirm them.
 
-Integration (version 0.0.1), **Partially implemented**: the cameras and
-doorbells of the list become devices of the hub's entry, with three
-settings each, and the recordings the hub keeps for them are not offered.
+Integration (version 0.0.3), **Partially implemented**: the cameras and
+doorbells of the list are devices of Home Assistant with three settings
+each, owned by the entry of the hub or by the own entry of the camera (see
+[One device per product](#one-device-per-product)), and the recordings the
+hub keeps for them are not offered.
 
 - Read: a hub of the camera dialect that lists `generalCameraManage` sends
   the read after its child list and before the component list of its
@@ -810,9 +814,9 @@ settings each, and the recordings the hub keeps for them are not offered.
   the cameras the client knew of that hub go out of reach without being
   counted missing, and the latest list leaves the snapshot of the hub.
   After a new connection to a hub that refuses the list for good, a camera
-  the entry recorded as listed apart keeps its registry device, with its
-  entities unavailable and no coordinator, until the user deletes it or
-  another entry holds it (see [One device per product](#one-device-per-product));
+  the entry recorded as listed apart keeps its registry device, with the
+  entities of the hub unavailable and no coordinator, until the user deletes
+  it (see [One device per product](#one-device-per-product));
   a later connection on which the hub answers the list in full brings it
   back under the same registry device when the list holds it, and
   otherwise lets it go after 3 complete lists without it. Unconfirmed:
@@ -842,9 +846,9 @@ settings each, and the recordings the hub keeps for them are not offered.
   show what the hub last listed. On a connection on which the hub has not
   answered the list in full yet, as after a restart whose reads of the
   list all failed so far, a camera the entry recorded as listed apart
-  keeps its registry device, with its entities unavailable and no
-  coordinator, until the hub answers the list in full, the user deletes
-  it or another entry holds it (see
+  keeps its registry device, with the entities of the hub unavailable and
+  no coordinator, until the hub answers the list in full or the user
+  deletes it (see
   [One device per product](#one-device-per-product)). An answer of the
   list that is not read in full leaves it so as well, since cameras are
   adopted only from a list read in full: one with an element that is not
@@ -907,32 +911,31 @@ settings each, and the recordings the hub keeps for them are not offered.
   seconds (`BATTERY_UPDATE_INTERVAL`).
 - Changes: new cameras are adopted only from a list read in full, as many
   as the hub may still pair within `MAX_CHILDREN`; a camera missing from 3
-  lists read in full in a row is removed; each list keeps its own counts,
+  lists read in full in a row is let go: its device stays, without the
+  link to the hub and its three entities (see
+  [Device registry](#device-registry)); each list keeps its own counts,
   apart from those of the child list. A camera a hub lists in both lists is
   driven once, as a child relayed to; a camera listed apart that a child
   list read in full adopts is replaced at once by the device relayed to,
   under the same identifiers ("Setting %s up again, which %s now lists
-  another way" in the log of `custom_components/tapo_kasa/coordinator.py`).
-  The entry keeps a record of the registry identifiers of these cameras in
-  the storage of Home Assistant (`tapo_kasa.<entry id>`), so that one the
-  hub stopped listing while Home Assistant was stopped leaves the registry
-  after 3 complete lists of these cameras, whatever the child list, which
-  an H500 may answer without any list; until then the removals made at the
-  child list spare them, and a hub that keeps failing the read of these
-  cameras, or refused it for good, never removes them, unless another
-  entry holds one of them (see
-  [One device per product](#one-device-per-product)).
-  The record names every camera listed apart that the entry drives, and
-  keeps a camera it named while the entry keeps its registry device: a
-  camera leaves it once its registry device is removed, or once the child
-  list adopts it. It is brought in line each time the entry brings its
-  devices in line with the hub, at the setup of the entry, after each
-  successful refresh of the hub and whenever the products other entries
-  hold change, and again after the removals made at the refreshes of the
-  hub;
-  it is read before the first refresh of the hub, written only when it
-  changed, and removed with the entry (`_async_record_apart` and
-  `_apart_record` in `custom_components/tapo_kasa/coordinator.py`).
+  another way" in the log of `custom_components/tapo_kasa/hub.py`).
+  The entry keeps a record of the cameras and doorbells of both lists in
+  the storage of Home Assistant (`tapo_kasa.<entry id>`): the `device_id`,
+  the identifier its registry device is known by, and the list it comes
+  from, with the identifiers whose entities are still to be sorted out after
+  a device changed hands (see
+  [Record of a hub](../integration/architecture.md#record-of-a-hub)). A
+  camera listed apart that the hub stopped listing while Home Assistant was
+  stopped is let go after 3 complete lists of these cameras, whatever the
+  child list, which an H500 may answer without any list; until then the
+  step made at the child list spares them, and a hub that keeps failing
+  the read of these cameras, or refused it for good, never lets them go.
+  The record tells which cameras these are; one that was lost is made up for
+  by the three binary sensors below, which only this list feeds and which
+  tell a camera listed apart in the entity registry, disabled or not.
+  The record is read before the first refresh of the hub, brought in line
+  each time the entry brings its devices in line with the hub, written only
+  when it changed, and removed with the entry.
 - Entities: three binary sensors per camera, diagnostic and disabled by
   default, since their meaning and spelling are unconfirmed: **Recording to
   hub storage** (`hub_recording`, member `hub_storage_enabled`),
@@ -943,8 +946,12 @@ settings each, and the recordings the hub keeps for them are not offered.
   `custom_components/tapo_kasa/binary_sensor.py`). No still, stream,
   recording, setting or event: they would go to the camera itself, which
   its own entry reaches (see [One device per product](#one-device-per-product)).
-- A camera or doorbell of this list that has a config entry of its own is
-  left to that entry, as any device a hub lists.
+- A camera or doorbell of this list that has a config entry of its own keeps
+  these three sensors, fed by the hub, on the one device both entries share:
+  no read of the camera itself gives them.
+- The hub gives no network address of these cameras: the integration looks
+  for them on the network and offers to set them up on their own (see
+  [Cameras found on the network](#cameras-found-on-the-network)).
 
 ### Pairing and unpairing
 
@@ -1098,7 +1105,7 @@ The general rules of relays are in [requests.md](../protocols/requests.md).
 |---|---|---|
 | `device_id` (40 hex digits) | Child list; Unconfirmed: the same value as `dev_id` of the child identity | Relay (`controlChild`), media service (`deviceId`), and the match with a config entry of the same product |
 | `parent_device_id` | Child list and child identity | `dev_id` of the hub |
-| `mac` | Child list (colons), child identity (dashes) | Registry connection, and the match with a config entry of the same product (see [One device per product](#one-device-per-product)); the child is not reachable at an address of its own |
+| `mac` | Child list (colons), child identity (dashes) | The one of the child list: identifier and connection of the registry device, start of the unique ids of its entities, and the match with a config entry of the same product (see [Device registry](#device-registry)); the child is not reachable at an address of its own |
 | `ipaddr` | Child list | Address on the private network of the hub; not reachable from the LAN |
 
 A paired camera has no address on the LAN: every request goes to the hub.
@@ -1257,7 +1264,7 @@ confirm both.
 
 ## How the integration models a camera hub
 
-This section describes version 0.0.1 of the integration.
+This section describes version 0.0.3 of the integration.
 
 ### One entry for the hub and its children
 
@@ -1287,8 +1294,9 @@ of its own:
 - An entry of the list of cameras listed apart is a camera or a doorbell
   that sends nothing (see
   [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)).
-- A device another config entry of the integration holds is left to that
-  entry (see [One device per product](#one-device-per-product)).
+- A camera or doorbell whose own config entry owns its device keeps its list
+  entry here, and nothing else: that entry reads and drives it (see
+  [One device per product](#one-device-per-product)).
 - A child shares the request layer (session and connection) of the hub.
   Every request of a camera child is relayed (`controlChild`) with its
   `device_id`; a sub-GHz child gets one `controlChild` element per method,
@@ -1301,17 +1309,22 @@ not complete while its read fails, whose hold is then under `backoff` as
 good, which `refused` true tells, with no `general_cameras` hold), the
 entries the integration does not take (`skipped`, see
 [Malformed entries](#malformed-entries)), and each device the hub lists by
-model and kind, with whether it is listed apart and whether another entry
-holds it (`paired`), without any identifier
-(`custom_components/tapo_kasa/diagnostics.py`).
+model and kind (`paired`), without any identifier, with whether it is
+listed apart (`general`), whether its own entry owns its device (`held`),
+whether it is left to another hub (`elsewhere`), whether it waits for an
+earlier listing to go (`waiting`), whether the latest read of its list
+holds it (`shown`) and whether the search of the network found it
+(`found_on_network`); `camera_search` tells how that search goes
+(`custom_components/tapo_kasa/diagnostics.py`, described in
+[Diagnostics](../integration/architecture.md#diagnostics)).
 
 The children change while the entry runs, without a reload: the child list
 is read at each refresh of the hub (all pages); every listed child gets its
 entry and reachability; new children are added from a complete list only,
 with their components read first; a child missing from a complete list is
-out of reach at once and is removed after 3 complete lists without it
+out of reach at once and is let go after 3 complete lists without it
 (`CHILD_REMOVAL_LISTS`), or at the first one after it was unpaired from
-Home Assistant. A list that fails or ends short (an empty or short page
+Home Assistant (see [Device registry](#device-registry)). A list that fails or ends short (an empty or short page
 before `sum`, another `sum`, a `start_index` mismatch, a page without its
 list member, a repeated `device_id`, the 50-page cap, more than 256
 entries) is incomplete: it adds and removes nothing, and neither does a
@@ -1391,7 +1404,9 @@ How the reads share the connection of the hub:
 
 ### Coordinators
 
-The hub and each child have their own `TapoKasaCoordinator`
+The hub has a `TapoKasaHubCoordinator`
+(`custom_components/tapo_kasa/hub.py`), which also brings the devices it
+lists in line after each refresh, and each child a `TapoKasaCoordinator`
 (`custom_components/tapo_kasa/coordinator.py`):
 
 - The hub is read every 30 seconds (`UPDATE_INTERVAL`), or every 5 seconds
@@ -1399,6 +1414,9 @@ The hub and each child have their own `TapoKasaCoordinator`
   battery powered child, a sub-GHz child and a camera listed apart every
   600 seconds (`BATTERY_UPDATE_INTERVAL`), the state of a sub-GHz child and
   of a camera listed apart coming with each read of the hub.
+- A camera or doorbell whose own entry owns its device has a coordinator
+  that sends nothing and has no interval (`held`): it only passes on what
+  the lists of the hub tell of the camera.
 - At setup, the hub is read first and must answer; the children are then
   read one after the other (they share the connection), and a child that
   does not answer does not hold the setup back (its `ConfigEntryNotReady` is
@@ -1415,87 +1433,115 @@ The hub and each child have their own `TapoKasaCoordinator`
 
 ### Device registry
 
-The hub is registered first, then each child, with `build_device_info`
-(`custom_components/tapo_kasa/coordinator.py`):
+Each product is one registry device, found by the same identifiers whichever
+config entry reaches it (`custom_components/tapo_kasa/identity.py` for the
+identifiers, `custom_components/tapo_kasa/placement.py` for the device they
+find, `custom_components/tapo_kasa/products.py` for its owner, described in
+full in [Device registry](../integration/architecture.md#device-registry)).
+Two identifiers name a device of a hub:
+
+- its **MAC address**, in lower case with colons, for a camera or a doorbell
+  whose address in the list of the hub tells it apart: it is an address, not
+  all zeros nor all ones, not that of the hub, and no other device of the
+  hub is known by it already. Of two devices listed with one address, the
+  first one keeps it, the child list being taken before the cameras listed
+  apart;
+- its **link identifier**, the MAC address of the hub, `_`, then the
+  `device_id` the hub lists the device under.
 
 | Registry field | Hub | Paired camera or doorbell | Camera or doorbell listed apart | Paired sub-GHz device |
 |---|---|---|---|---|
-| Identifiers | `(tapo_kasa, <entry id>)` | `(tapo_kasa, <entry id>_<child device id>)` | `(tapo_kasa, <entry id>_<device id>)` | `(tapo_kasa, <entry id>_<child device id>)` |
-| Connections | MAC address of the hub | MAC address of the child | MAC address of its entry | none |
+| Identifiers | `(tapo_kasa, <MAC address>)` | `(tapo_kasa, <MAC address>)` and `(tapo_kasa, <hub MAC address>_<device_id>)` | the same two | `(tapo_kasa, <hub MAC address>_<device_id>)` alone |
+| Connections | MAC address of the hub | MAC address of its entry of the list | MAC address of its entry | none |
+| Unique ids of its entities start with | the MAC address | the MAC address | the MAC address | the link identifier |
 | Manufacturer | `TP-Link` | `TP-Link` | `TP-Link` | `TP-Link` |
 | Model | `H200` or `H500` | `device_model` of the child | `device_model` of its entry | `model` of the child |
 | Name | `device_alias` of the hub | `alias` of the child entry, then `device_alias` of its identity | `alias` of its entry | decoded `nickname`, else the model |
-| Hardware and software versions | of the hub | of the child | none | of the child |
+| Hardware and software versions | of the hub | of the child | none from the hub; those its own entry reads, if any | of the child |
 | Via device | none | the hub | the hub | the hub |
 
-A device whose MAC address another device of the entry is known by, the
-hub included, is registered without connection: a camera listed with the
-MAC address of the hub would be taken by the registry for the hub, and two
-cameras listed with one address would be merged. No hub is known to list a
-camera with the MAC address of the hub. The registry lookups of the entry
-are limited to its own devices, since another entry may give the same
-product a device of its own.
+A camera or doorbell whose listed address tells it apart from nothing is
+known by its link identifier alone, without connection, and its entities are
+named after that identifier. No hub is known to list a camera with the MAC
+address of the hub. The identifier chosen for a camera is recorded
+(`TapoKasaRecord` in `custom_components/tapo_kasa/record.py`) and never
+changes afterwards, whatever the hub lists later.
 
-A device the hub no longer lists leaves the registry after 3 complete lists
-without it. A registry device the entry no longer stands for, such as a
-device the hub stopped listing while Home Assistant was stopped, is removed
-once the child list was read in full 3 times, each time with the list of
-cameras listed apart, when the hub reads one, either read in full too,
-failed and held back, or refused for good, so that a hub that keeps
-failing or refusing that read does not hold the removal back (Unconfirmed:
-whether a hub that refuses the read answers it later). The cameras listed
-apart that the entry recorded are spared by that removal, and leave after
-3 complete lists of these cameras alone, whatever the child list (see
+A device may carry more identifiers than these two:
+
+- the link identifier of each hub that has linked the camera (a second hub
+  that lists it adds its own only once it takes the camera over);
+- the unique id of its own entry, when that is another address than the one
+  the hub lists;
+- the address the hub lists it with, when the hub starts to list another one
+  for a camera already known by an address: the camera keeps the identifier
+  it was recorded with, and is found by the address once it is paired again.
+  The address of the hub, one that another device or another entry, ignored
+  ones included, is known by, and one that two devices of the hub share are
+  left out, and a camera known by its link identifier alone gets none.
+
+**The link to the hub** (`via_device_id`, shown as "Connected via") says that
+the hub lists the device at the moment. The hub writes it at each refresh,
+also on a device another entry owns, and removes it when it no longer lists
+the device.
+
+**A device the hub no longer lists**, after 3 complete lists without it
+(`CHILD_REMOVAL_LISTS`), is let go:
+
+| Device | What happens |
+|---|---|
+| Camera or doorbell | It stays in Home Assistant, without its link to the hub and without the entities the hub gave it, with its name, area and labels: it may still be on the network, and can be set up on its own, paired with a hub again or deleted. If it has an entry of its own, only the link and the three entities of the hub's list go. |
+| Sub-GHz device | It leaves Home Assistant. It comes back with its settings when the same hub lists it again under the same `device_id`. |
+
+The hub tells a sub-GHz device from a camera by its kind while the client
+keeps the device, and by its Unpair device button otherwise, which every
+sub-GHz device gets and which the entity registry keeps, enabled or not. A
+sub-GHz device whose button was deleted from that registry stays like a
+camera, without entities, and can be deleted.
+
+The same is done, once per setup of the entry, for the devices linked to the
+hub that it stopped listing while Home Assistant was stopped, and for those
+no longer linked to it that still have entities its entry provided, such as
+a camera another hub took meanwhile: once the child
+list was read in full 3 times, each time with the list of cameras listed
+apart, when the hub reads one, either read in full too, failed and held
+back, or refused for good (Unconfirmed: whether a hub that refuses the read
+answers it later). The cameras recorded as listed apart are spared by that
+step, and let go after 3 complete lists of these cameras alone, whatever
+the child list (see
 [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)): a hub
-that fails or refuses every read of these cameras never removes them, and
-the user can delete them. A registry device of the entry that no
-coordinator stands for and that another entry holds is removed at once,
-at the setup of the entry of the hub or as soon as the other entry
-appears, without waiting for any list, whether the hub lists the device on
-the current connection or not: a device the hub stopped listing while Home
-Assistant was stopped, a camera of the child list while that list has not
-been read in full since the connection, and a recorded camera listed apart
-alike (see [One device per product](#one-device-per-product)).
+that fails or refuses every read of these cameras never lets them go, and
+the user can delete them.
 
-Removing a device by hand (`async_remove_config_entry_device` in
-`custom_components/tapo_kasa/__init__.py`):
+**Deleting a device by hand** (`async_remove_config_entry_device` in
+`custom_components/tapo_kasa/__init__.py`) is refused while the device
+stands for something, with a translated error that names the device and the
+hub as Home Assistant shows them. The first row that applies decides:
 
-- The hub stands for its entry and is always refused, with "{device} stands
-  for its config entry and cannot be deleted on its own: delete the config
-  entry instead" (`remove_root_device`).
-- While the entry is loaded, a device is refused only while the latest read
-  of its list on the hub, the child list or the list of cameras listed
-  apart, got the list in full and that list holds it, with the names the
-  device and the hub show (the name the user gave first). A sub-GHz device
-  is refused with "{device} is still paired with {hub}: unpair it with its
-  Unpair device button or in the Tapo app, after which it leaves Home
-  Assistant by itself or can be deleted" (`remove_paired_device`), a paired
-  camera or doorbell with "{device} is still paired with {hub}: unpair it
-  from the hub in the Tapo app, after which it leaves Home Assistant by
-  itself or can be deleted" (`remove_paired_camera`), and a camera listed
-  apart with "{hub} still lists {device}: remove it from the hub in the
-  Tapo app, after which it leaves Home Assistant by itself or can be
-  deleted" (`remove_listed_camera`). The messages are translated errors
-  that Home Assistant shows as they are.
-- A device the latest complete list misses, even while the client waits for
-  more lists before it lets it go, one whose latest list read was not in
-  full (as from a camera hub that answers without any list once its last
-  device is unpaired, or whose latest read of the cameras it lists apart
-  failed, was refused for good or got that list but not in full), a device
-  without a coordinator (as a camera of the child list registered before
-  the connection, while that list has not been read in full since, or a
-  camera recorded as listed apart by a hub that has not answered that list
-  in full since the connection, having refused it for good, or failed or
-  answered short of a list read in full at each read of it) and a device
-  another entry holds can be removed at once. Its coordinator, if any, is
-  let go, and the device and its entities come back only once a list read
-  in full after the removal holds it again: for a camera listed apart by a
-  hub that fails that read, once the hub answers it in full, since it is
-  asked again after each hold; for one whose hub refused it for good, once
-  the hub answers that list in full on a later connection.
-- While the entry is not loaded, any device but the hub can be removed, and
-  comes back at the next setup if the hub still lists it.
-- The repair issues of every device removed are deleted.
+| Device | Refusal |
+|---|---|
+| The hub, or a camera or doorbell that belongs to its own entry | "{device} stands for its config entry and cannot be deleted on its own: delete the config entry instead" (`remove_root_device`); while a hub lists it, "{device} is listed by {hub}: detach it from the hub in the Tapo app, then delete its config entry" (`remove_listed_root_device`) |
+| Sub-GHz device the hub lists | "{device} is still paired with {hub}: unpair it with its Unpair device button or in the Tapo app, after which it leaves Home Assistant by itself or can be deleted" (`remove_paired_device`) |
+| Camera or doorbell of the child list | "{device} is still paired with {hub}: unpair it from the hub in the Tapo app, after which its device stays in Home Assistant, to be deleted or set up on its own" (`remove_paired_camera`) |
+| Camera or doorbell listed apart | "{hub} still lists {device}: remove it from the hub in the Tapo app, after which its device stays in Home Assistant, to be deleted or set up on its own" (`remove_listed_camera`) |
+| Camera or doorbell this hub no longer lists, whose own entry is disabled, cannot reach it or has never connected, so that its device still belongs to the hub | `remove_root_device`, as for a device its own entry owns |
+| Camera or doorbell another hub lists, which takes it over | `remove_listed_camera`, with the name of that hub |
+
+- The hub lists a device when the latest read of its list, the child list or
+  the list of cameras listed apart, got the list in full and that list holds
+  it. While the entry of the hub is not loaded, a device counts as listed as
+  long as it is linked to the hub, and what the hub left in Home Assistant
+  chooses the message: the record tells the cameras listed apart, the Unpair
+  device button the sub-GHz devices, and any other device is a camera or
+  doorbell of the child list.
+- Any other device can be deleted at once: one the latest complete list
+  misses, even while the client waits for more lists before it lets it go,
+  and one whose latest list read was not in full, as from a camera hub that
+  answers without any list once its last device is unpaired, or whose
+  latest read of the cameras it lists apart failed or was refused for good.
+  It comes back only once a list read in full after the deletion holds it
+  again.
+- The repair issues of every device deleted are deleted with it.
 
 ### One device per product
 
@@ -1503,131 +1549,220 @@ A product is one device in Home Assistant, however it is reached. A camera
 or doorbell a hub lists, in its child list or apart from it, may also have
 a config entry of its own, reached directly: an H500 lists its cameras,
 which keep their own address on the LAN, and a camera listed apart by an
-H200 is reached directly too.
+H200 is reached directly too. Both entries then act on **one device**, with
+one name, one area and one page, on which each adds what only it can tell.
+The device keeps its registry id for life, so the automations, the
+dashboards and the history survive every change below.
 
-- The entry of the device holds the product: a config entry of the
-  integration holds the device its unique id names (its MAC address in the
-  form Home Assistant uses), and the device whose identifier it keeps in
-  its data (`device_id`: the identifier the device reported at login,
-  its `dev_id`),
-  whether it is set up, waiting for its setup, retrying or failed. A
-  disabled entry and an ignored one hold nothing (`async_held_products`
-  and `TapoKasaHeldProducts` in
-  `custom_components/tapo_kasa/coordinator.py`). Every entry has such a
-  unique id: a device that reveals no MAC address, neither when it is
-  identified nor at login, cannot be added. The identifier is stored, with
-  the kind of the device, by every login of the config flow (a device
-  added by hand or from its discovery, a reauthentication, a new address;
-  `_async_login` in `custom_components/tapo_kasa/config_flow.py`), and
-  never by the setup of the entry; the reconfiguration of the camera
-  account alone does not log in and keeps them. Every entry holds its
-  product by both: its unique id and the identifier its data store.
-- The hub keeps listing a device another entry holds, but gives it no
-  coordinator, no registry device and no entity, and removes those it had
-  ("Leaving %s to its own entry, %s no longer relays for it" at info
-  level), so that the device's own entry alone reads it and shows its
-  stream, controls and events. A device is held when its MAC address is
-  the unique id of another entry, or when the `device_id` of its entry in
-  the list is the identifier another entry keeps. The MAC address is the
-  one of its entry in the list, and for a camera relayed to, the one its
-  own identity reports once it answered a relayed read. A camera listed
-  with the MAC address of the hub itself (no hub is known to do so) is told
-  apart by its identifier alone while it has not answered through the hub,
-  which a camera listed apart never does. Unconfirmed: that a hub lists a
-  camera under the `device_id` the camera reports itself; a camera listed
-  under another identifier is recognised as the product of its own entry by
-  its MAC address alone.
-- A device the hub does not list on the current connection has no
-  coordinator and is known by its registry device alone: a camera of the
-  child list registered before the connection, while that list has not
-  been read in full since (its first page failed, the hub answered without
-  the list or cut it short), a camera the entry recorded as listed apart
-  while the hub has not answered that list in full since the connection
-  (it refuses the list for good, holds its read back, or answers it short
-  of a list read in full), and a device that a list read in full misses,
-  as one the hub stopped listing while Home Assistant was stopped, whose
-  registry device waits for its removal. Such a device, as any registry
-  device of the entry that no coordinator stands for, the device of the
-  hub aside, is held by another entry when the MAC address of a connection
-  of the registry device is the unique id of that entry, or when the
-  identifier that follows `<entry id>_` in its registry identifier is the
-  identifier that entry keeps
-  (`_async_held_devices` and `TapoKasaHeldProducts.holds_known` in
-  `custom_components/tapo_kasa/coordinator.py`). Its registry device and
-  its entities through the hub are then removed at once, at the setup of
-  the entry of the hub or as soon as the other entry appears, without
-  waiting for any list and whatever the state of that entry, so that Home
-  Assistant shows the product once: a device the hub stopped listing while
-  Home Assistant was stopped leaves at the setup, rather than after 3
-  complete lists. A camera of the record of the cameras listed apart
-  leaves the record as soon as its registry device is removed, in the same
-  step: at the setup of the entry of the hub, at a successful refresh of
-  the hub, or as soon as the other entry appears or changes, a hub whose
-  refreshes fail delaying nothing. Once that entry is disabled or removed,
-  such a device comes back only when a list read in full holds it again:
-  for a camera listed apart, once the hub answers that list in full, after
-  its hold, or, when it refused the list for good, once it answers it in
-  full on a later connection.
-- Once that entry is disabled or removed, the hub relays again at once,
-  under the identifiers it had, for a device it listed in a list read in
-  full on the current connection that the latest list read in full does
-  not miss, even while later reads of that list fail, are held back or are
-  not read in full: the registries give back its device and entities with
-  their settings, and their entity ids, unless the entities of the
-  disabled entry still hold them, in which case Home Assistant gives the
-  new entities other ids. A camera listed apart given back so is recorded
-  again at once, in the same step, so that a restart or a reload of the
-  entry of the hub before its next successful refresh still spares its
-  registry device in the removals made at the complete child lists (see
-  [Device registry](#device-registry)).
-- The hub follows every change Home Assistant signals for a config entry
-  (added, updated, set up, unloaded, disabled, enabled or removed, of any
-  integration), and brings its children in line in the background only
-  when the set of products other entries hold changed; each successful
-  refresh of the hub checks it again, a failed one checking nothing. No
-  reload of the hub is needed: a camera whose own entry is added, or
-  stores another identifier at a reauthentication or a new address, leaves
-  the hub at once.
-- A Home Assistant device belongs to the entry that registered it: the
-  entry of the hub removes its own device for a product another entry
-  holds, and that entry registers its own; when the product goes back to
-  the hub, the hub registers it again under its own identifiers.
-- A device relayed again counts against the pace at which new registry
-  devices are made (64 a day per entry, `CHILD_ADOPTIONS`) when its
-  registry device was removed.
-- Discovery: when Home Assistant discovers on the network a device whose
-  MAC address a loaded hub entry lists among its devices, cameras listed
-  apart included, the confirmation names the hub before the account is
-  asked for ("TP-Link device discovered": "Do you want to set up {name}
-  ({host}) on its own? It is also reached through {hub}: once added here,
-  it is reached directly, with everything it offers, and {hub} no longer
-  shows it. You will then enter the credentials the device logs in with.",
-  step `discovery_confirm_hub` of
-  `custom_components/tapo_kasa/config_flow.py`). A device no hub lists by
-  its MAC address is looked for again by the identifier it reports once
-  the account is accepted: a hub that lists that identifier is named right
-  then, before the device is added and, when it streams, before its camera
-  account is asked for (step `hub_confirm`, the same text without its last
-  sentence); otherwise the flow goes on as for any device
-  (`_async_listing_hub`, which looks at the children the client keeps for
-  each loaded hub entry). Only the devices adopted from a list read in full
-  since the entry connected to the hub count, and such a device is still
-  named while later reads of that list fail, are held back or are not read
-  in full, since the client keeps it until lists read in full let it go. A
-  camera of the child list while that list has not been read in full since
-  the connection, and a camera recorded as listed apart while the hub has
-  not answered that list in full since the connection, are not named, and
-  the registry device of such a camera through the hub is removed once its
-  own entry is added (see above).
+#### Which entry owns the device
+
+Home Assistant gives a device one owner. The own entry of a camera takes the
+device once it has connected to the camera, and keeps it from then on while it
+is enabled, whatever its state; before that, and while it is disabled, the hub
+that lists the camera owns the device. A camera or doorbell of the child list
+is the one exception: it goes to the hub, which relays for it, while its own
+entry cannot reach it. At each refresh, and as soon as an entry is added,
+enabled, disabled, connects, fails or is removed, the hub weighs who owns the
+device of each camera and doorbell it lists (`async_product_entries` in
+`custom_components/tapo_kasa/products.py`):
+
+| Entry of its own | Camera listed apart | Camera or doorbell of the child list |
+|---|---|---|
+| None, or disabled, or ignored | The hub: its three settings | The hub: everything the camera answers through it |
+| Never connected | The hub: its three settings | The hub, within reach or not |
+| Connected | Its own entry: stream, events, settings, recordings; the hub adds its three settings | Its own entry: stream, events, settings, recordings; the hub sends nothing to the camera |
+| Unable to connect (setup retry or error), after it took the device | Its own entry, unavailable, with the three settings of the hub | The hub, once it reports the camera within reach, and from then on, within reach or not, until the own entry connects: see [Relayed takeover](#relayed-takeover) |
+| Starting | Whichever of the two owned it before | Whichever of the two owned it before |
+
+An entry stands for a camera when the registry device of the camera carries
+its unique id, when the identifier the device reported at its login, which the
+entry keeps (`device_id`), is the one the hub lists, or when its unique id is
+the MAC address of the camera; when several entries do, the first one that is
+not disabled, in this order, may own the device. Unconfirmed: that a hub
+lists a camera under the `device_id` the camera reports itself; the MAC
+address alone tells otherwise.
+
+What this gives in practice:
+
+- **Adding a camera the hub already shows**: its device moves to the new
+  entry as soon as that entry has connected to the camera, and gains the
+  direct entities next to those of the hub. Entities
+  both would give, such as privacy mode, keep their entity id, name and
+  history.
+- **Disabling its own entry**: the hub takes the device back at once, with
+  what it can give; enabling the entry again gives it back.
+- **Deleting its own entry**: the device stays, with the hub, as long as
+  the hub lists it. A camera listed apart keeps its three settings only.
+- **Deleting the hub**: a camera with an entry of its own only loses its
+  link and the entities of the hub, and one the hub owned in place of that
+  entry goes to it ("Handing %s back to its own entry, %s", info), even when
+  it is disabled or cannot reach the camera. A camera without one goes at
+  once to another connected hub of the integration that lists it, or that had
+  left it to the hub deleted, unless the latest list that hub read in full
+  misses it: the device keeps its id, area, name and labels, and the
+  entities both hubs provide keep their entity ids and the helpers that
+  follow them ("Handing %s back to %s, which lists it", info;
+  `_async_successor` in `custom_components/tapo_kasa/__init__.py`). The other
+  entities of the hub deleted leave: all of them when one hub relays for the
+  camera and the other only lists it apart, since the two lists feed no
+  entity in common. The camera then has its three settings only, or
+  everything the other hub relays. When that hub is not connected,
+  the camera leaves with the hub deleted and comes back at the first refresh
+  of the other one, with its settings but without those helpers. When no
+  other hub lists it, it leaves too, and comes back with its settings when
+  the same hub is added again within 30 days, or when it is set up on its
+  own.
+- **Disabling the hub**: a camera whose own entry owns its device keeps it,
+  and the entities of the hub on it are disabled until the entry of the hub
+  is enabled again. A camera the hub owns, because it has no entry of its own
+  or because that entry cannot reach it, is disabled with the hub, until its
+  own entry connects, the hub is enabled again or another hub that lists the
+  camera takes it over.
+- **Actions** aimed at the device reach the camera once, through the entry
+  that owns it.
+
+#### Relayed takeover
+
+A battery camera or a doorbell paired with an H200 uses the radio link of
+the hub, and leaves the home network. If it also has an entry of its own,
+that entry can no longer reach it, while the hub relays for it. The device
+then goes to the hub, so that it stays usable:
+
+1. the entry stops reaching the camera, and is set up again once, since a
+   hub relays for it;
+2. its setup fails with "{hub} relays this device through its own radio
+   link, so it cannot be reached on the network: it is shown through {hub}
+   until it joins the network again" (`relayed_by_hub`), without any repair
+   issue of an unreachable device;
+3. the hub takes the device at its next look, provided it reports the
+   camera within reach, and gives everything the camera answers through it,
+   its rings included; it then keeps the device, within reach or not;
+4. Home Assistant keeps trying the entry. As soon as it connects, as once
+   the camera is back on Wi-Fi, the device returns to it.
+
+The same happens when the entry fails for another reason, such as refused
+credentials, while the camera is paired with the hub. A camera listed apart
+is never taken over this way, since the hub relays nothing to it: once its own
+entry has connected to it, its device stays with that entry.
+
+#### Two hubs, and a camera paired again
+
+- **Two hubs list one camera** (the hub it was attached to before may keep
+  listing it, or two hubs may each list it): it is one device, linked to one
+  hub. The hub that links it keeps it as long as its lists show it, within
+  reach or not, and the other one adds nothing ("Leaving %s to another hub,
+  which already shows it", info). A hub that merely stops answering keeps it
+  until its entry is reloaded or Home Assistant restarts. The second one
+  takes it over once the first no longer lists it, or when the entry of the
+  first is disabled or fails ("Showing %s, which no other hub shows any
+  more", info), with the same device and the entities both hubs provide; it
+  gets it at once when the entry of the first is deleted, as told under
+  Deleting the hub above.
+- **A camera paired again** with the same hub may be listed under a new
+  `device_id` (Unconfirmed: whether a hub keeps the identifier of a camera
+  paired again). While the hub may still list the earlier one, the new
+  listing waits, without entities ("Showing %s again once %s drops its
+  earlier listing", info); the camera then finds its device again by its MAC
+  address. A camera known by no address of its own gets a new device.
+- **Two listings with one MAC address**, both in lists read in full, are two
+  devices: the first one, the child list being taken first, is known by the
+  address, and the other one by its link identifier, unless one device
+  already carries both. An address belongs to the listing the hub shows or
+  recorded under it, or whose registry device carries it, before any other.
+  No list seen held two such entries.
+- **A hub replaced** by another one: the new hub takes the cameras over the
+  same way; the sub-GHz devices, which are known by their hub, are new
+  devices.
+
+#### Limits
+
+- At most 64 devices new to Home Assistant are added per hub and per day
+  (`CHILD_ADOPTIONS`); the others wait, with one warning. A device that has a
+  registry device already does not count.
+- A camera Home Assistant holds twice, as when it was paired again and got a
+  new device before anything told that the two are one, is merged only by the
+  user: a warning names it ("%s has %s devices in Home Assistant, %s keeps
+  the one it owns: the others can be deleted").
+- Once the own entry of a camera and its registry device are both deleted,
+  nothing joins the address the hub lists it with to the one the camera
+  reports, should the two differ: the camera starts afresh.
+- A removal of an entry that Home Assistant did not store in full, as when
+  the power is cut within seconds of it, is ended at the next start, before
+  an entry is set up (`async_end_removals` in
+  `custom_components/tapo_kasa/__init__.py`): each camera goes to the entry
+  or the hub that stands for it. Home Assistant runs the integration only
+  when at least one of its entries is enabled: with every entry left
+  disabled, it deletes the devices of the entry removed for good by itself.
+
+### Cameras found on the network
+
+A hub tells the MAC address of the cameras and doorbells it lists apart but
+not where they are, and gives only three settings of them. The entry of a
+hub therefore looks for them on the home network and offers to set each one
+up on its own (`custom_components/tapo_kasa/discovery.py`, described in full
+in [Camera search](../integration/architecture.md#camera-search); the
+datagrams in
+[Search of a network](../protocols/discovery.md#search-of-a-network)).
+
+1. The hub entry is set up, or the hub lists a new camera: a discovery
+   datagram goes to the broadcast addresses of the networks Home Assistant is
+   on, then every 15 minutes as long as a listed camera has no entry, or one
+   that cannot reach it at its IP address, and was not offered. When the hub
+   is on another private network, which no broadcast reaches, the other
+   addresses of its /24 network are asked one by one as well, at most every
+   15 minutes after a new camera and every 6 hours otherwise.
+2. A camera that answers with a MAC address the hub lists apart, as a camera
+   or a doorbell of the same model, appears among the discovered devices
+   under the name it has in Home Assistant. Cameras, doorbells, chimes and
+   hubs no hub lists that answer are offered too, under their model.
+3. The confirmation names the hub (step `discovery_confirm_hub` of
+   `custom_components/tapo_kasa/config_flow.py`): set up on its own, the
+   camera stays one device, linked to the hub, which keeps adding what only
+   it lists. The Tapo app has to have Third-Party Compatibility on, and a
+   camera on mains power needs a camera account for its streams and
+   detections.
+4. The account is asked for, then the camera account. The device of the
+   camera moves to the new entry with its settings.
+
+Rules of the offer:
+
+- each camera is offered once per setup of the hub entry; one the user
+  ignores is not offered again until the ignored entry is deleted, and one
+  whose offer was closed comes back at the next start or reload of the hub;
+- the search stops once each camera has an offer, or an entry that is not
+  waiting for its device at an IP address;
+- DHCP discovery offers the same cameras when they join the network: the two
+  meet in one offer, and the text names the hub alike;
+- an offer keeps the address its device was found at for as long as it waits:
+  neither DHCP discovery nor a search replaces it when the device takes
+  another address, and its login then fails with `cannot_connect` when
+  nothing answers there. When another device that accepts the account took
+  the address, the offer ends with `already_configured` if that device has an
+  entry; otherwise an offer of the search ends with `unsupported_device`,
+  while one of DHCP discovery goes on with that other device. The device is
+  added by its current address, which closes the offer;
+- an entry of a camera that waits for its device at an IP address the camera
+  has left is given the address the camera answers from;
+- a camera that never answers, on a network that blocks the datagrams for
+  example, is added by hand with its IP address.
+
+A discovered device, by DHCP or by the search of a hub, that no hub lists by
+its MAC address is looked for again by the identifier it reports once the
+account is accepted: a hub that lists that identifier is named right then
+(step `hub_confirm`), before the camera account is asked for.
+
+Unconfirmed: that every camera and doorbell a hub lists apart is on the home
+network and answers the datagram there. A capture of the answers with the
+camera attached to the hub would confirm it.
 
 ### Availability
 
 | Device | Available when |
 |---|---|
 | Hub | Its last refresh succeeded. |
-| Paired camera or doorbell | Its last refresh succeeded, the hub's last refresh succeeded, and the hub lists it `online`. After a new connection to a hub whose child list has not been read in full since, a camera registered before has no coordinator and its entities are unavailable until a list read in full holds it, and its registry device is removed once another entry holds it (see [One device per product](#one-device-per-product)). |
+| Paired camera or doorbell | Its last refresh succeeded, the hub's last refresh succeeded, and the hub lists it `online`. After a new connection to a hub whose child list has not been read in full since, a camera registered before has no coordinator and its entities are unavailable until a list read in full holds it. Once its own entry owns its device, the state of that entry decides instead (see [One device per product](#one-device-per-product)). |
 | Paired sub-GHz device | The hub's last refresh succeeded and its entry is not `offline` (see [hub-children.md](hub-children.md#availability)); it goes out of reach too once the hub listed it with a malformed entry 3 times in a row (see [Malformed entries](#malformed-entries)). |
-| Camera or doorbell listed apart | The hub's last refresh succeeded and the hub lists it: it goes out of reach once a complete list of these cameras misses it, once the hub listed it with a malformed entry 3 times in a row (see [Malformed entries](#malformed-entries)), or once the hub refused the list for good; a list not read in full, and a read of the list that fails and is held back, leave it as it was. After a new connection to a hub that has not answered the list in full so far, having refused it for good, failed every read of it or answered it short of a list read in full, it has no coordinator and its entities are unavailable until the hub answers a list read in full that holds it, and its registry device is removed once another entry holds it (see [One device per product](#one-device-per-product)). |
+| Camera or doorbell listed apart | The hub's last refresh succeeded and the hub lists it: it goes out of reach once a complete list of these cameras misses it, once the hub listed it with a malformed entry 3 times in a row (see [Malformed entries](#malformed-entries)), or once the hub refused the list for good; a list not read in full, and a read of the list that fails and is held back, leave it as it was. After a new connection to a hub that has not answered the list in full so far, having refused it for good, failed every read of it or answered it short of a list read in full, it has no coordinator and its entities are unavailable until the hub answers a list read in full that holds it. The entities its own entry provides, if any, do not depend on the hub (see [One device per product](#one-device-per-product)). |
 | An entity of any | The above, and its value is present in the latest snapshot. |
 
 A write to a child the hub reports out of reach is refused without any
@@ -1642,7 +1777,7 @@ traffic (`TapoKasaChildOfflineError`, translated `child_offline`).
 | Paired doorbell | The entities of a paired camera, plus the doorbell ring (`event`) |
 | Paired sub-GHz device | The entities of [hub-children.md](hub-children.md), with their unpair button |
 | Camera or doorbell listed apart | Recording to hub storage, Continuous recording and Backup Wi-Fi (`binary_sensor`, diagnostic, disabled by default; see [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)) |
-| Device another entry holds | None in the entry of the hub (see [One device per product](#one-device-per-product)) |
+| Camera or doorbell with an entry of its own that owns its device | From the hub, only the three sensors of the row above for one listed apart, and nothing for one of the child list; everything else from its own entry, on the same device (see [One device per product](#one-device-per-product)) |
 
 The siren of the hub, as built: a turn on with a tone, volume or duration
 first writes them in one `setSirenConfig` `{"siren": {...}}` (the volume
@@ -1669,11 +1804,12 @@ Not created for a hub or its children: RTSP streams, ONVIF detection
 sensors and the clock button (they need RTSP or ONVIF, which the integration
 does not open to these devices, see [Events](#events));
 restart and SD card format for a camera child (they are offered on the hub
-only).
+only). A camera with an entry of its own has all of these on its device.
 
 The recordings of the children are offered in the media browser, the hub
 listing its cameras, each with its days (`custom_components/tapo_kasa/media_source.py`);
-the cameras listed apart are not among them.
+the cameras listed apart are not among them, and a camera whose own entry
+owns its device is browsed under that entry only.
 Stills, recordings and the speaker of a child go through the media service
 of the hub with the child's `device_id` (`TapoKasaMediaSession` in
 `custom_components/tapo_kasa/client/media.py`).
@@ -1685,13 +1821,15 @@ doorbell paired with it (`custom_components/tapo_kasa/rings.py`): the
 registration is made when the first such doorbell comes, and withdrawn when
 the last one leaves or the entry unloads. A doorbell listed apart does not
 count, since the hub relays nothing to it, and neither does a doorbell
-another entry holds, whose own entry fires its rings. A ring announcement
-from the hub goes at once to the doorbell the entry holds only when the hub
-pairs no other doorbell, not even one another entry holds; otherwise the
-doorbells the entry holds are read at once, and the ring is fired on the
-one whose last alarm reports it, so the ring of a doorbell another entry
-holds fires none of them, and that entry learns it from the last alarm of
-its doorbell at its next refresh. A doorbell that does not record its rings
+whose own entry owns its device: that entry fires its rings, once, and the
+hub fires them while it owns the device (see
+[Relayed takeover](#relayed-takeover)). A ring announcement from the hub
+goes at once to the doorbell the hub owns only when the hub pairs no other
+doorbell, not even one another entry owns; otherwise the doorbells the hub
+owns are read at once, and the ring is fired on the one whose last alarm
+reports it, so the ring of a doorbell another entry owns fires none of
+them, and that entry learns it from the last alarm of its doorbell at its
+next refresh. A doorbell that does not record its rings
 in its last alarm loses the rings it announces through a hub it shares with
 another doorbell (`custom_components/tapo_kasa/event.py`).
 
@@ -1711,13 +1849,16 @@ another doorbell (`custom_components/tapo_kasa/event.py`).
 | Ring history (`ringLog`) | Not implemented |
 | Pairing of children | Implemented: Pair button of the hub |
 | Unpairing of children | Implemented for sub-GHz children (their Unpair button); Not implemented for cameras and doorbells, which are unpaired in the Tapo app |
-| Cameras and doorbells listed apart (`getGeneralDeviceList`) | Partially implemented: a device each, with three settings as binary sensors, disabled by default, kept as they are while the hub fails the read on a connection on which it answered the list in full before, and left with their registry device and their entities unavailable on a connection on which the hub has not answered the list in full yet, as after a restart whose reads of the list all failed so far, the read being asked again after each hold, and unavailable while the hub refuses the read as a request it does not know before it answered it, which is asked again only at the next connection or once a read of the identity of the hub reports another firmware; their devices stay until a list read in full misses them, the user deletes them or another entry holds them; no still, stream, event or control through the hub, and the recordings the hub keeps for them are not offered (Not implemented) |
-| One device per product | Implemented: a device another entry of the integration holds, by its MAC address or by the identifier the entry stores of its device, is left to it, the registry device of a device the hub does not list on the connection included (a camera of a child list not read in full since the connection, a recorded camera listed apart, a device the hub stopped listing while Home Assistant was stopped), and relayed again once that entry is disabled or removed, at once when the hub listed it in a list read in full on the connection and otherwise once such a list holds it; Unconfirmed: that a hub lists a camera under the identifier the camera reports itself |
+| Cameras and doorbells listed apart (`getGeneralDeviceList`) | Partially implemented: a device each, with three settings as binary sensors, disabled by default, kept as they are while the hub fails the read on a connection on which it answered the list in full before, and left with their registry device and their entities unavailable on a connection on which the hub has not answered the list in full yet, as after a restart whose reads of the list all failed so far, the read being asked again after each hold, and unavailable while the hub refuses the read as a request it does not know before it answered it, which is asked again only at the next connection or once a read of the identity of the hub reports another firmware; their devices stay, linked to the hub until 3 lists read in full miss them; no still, stream, event or control through the hub, and the recordings the hub keeps for them are not offered (Not implemented) |
+| One device per product | Implemented: one registry device for life, owned by the own entry of the camera or by the hub, with the entities of both; Unconfirmed: that a hub lists a camera under the identifier the camera reports itself |
+| Relayed takeover of a camera its own entry cannot reach | Implemented for the child list |
+| Two hubs listing one camera | Implemented: the hub that links the camera keeps it, the other takes over once that one no longer shows it |
+| Search of the network for the cameras listed apart | Implemented, over IPv4 (see [Cameras found on the network](#cameras-found-on-the-network)) |
 | Discovery of a device a hub lists | Implemented: the confirmation names the hub, before the account is asked for when the hub lists the MAC address of the device, and once the account is accepted when only the identifier the device reports tells it |
 | Reload on a new firmware of the hub | Implemented: once, outside setup and unload |
-| Refusal to delete a device the hub still lists | Implemented: explicit messages for the hub, sub-GHz devices, paired cameras and cameras listed apart |
+| Refusal to delete a device the hub still lists | Implemented: explicit messages for the hub, sub-GHz devices, paired cameras, cameras listed apart and cameras with an entry of their own |
 | Newer media request shape of hub firmware 1.7.5 (`type=download`, SHA-256 digest) | Not implemented |
-| Child list, paging, children added or removed | Implemented: live, without a reload; incomplete lists and answers without a list change nothing, a present and empty list is complete, and a child leaves after 3 complete lists without it; `child_num` is not used |
+| Child list, paging, children added or let go | Implemented: live, without a reload; incomplete lists and answers without a list change nothing, a present and empty list is complete, and a child is let go after 3 complete lists without it; `child_num` is not used |
 | Relay refusal carried as `err_code` | Implemented |
 | Batch fallbacks | Partially implemented: a batch relayed to a camera child that the hub refuses with ±40210 makes the methods of that child travel one per request for a while; a batch of the hub's own methods that fails to run (`1200`) has its methods sent one per request for that query only, and any other refusal of such a batch as a whole (`-1003` included) fails the query: the camera dialect never gives up the batches of the hub itself for a while |
 | Availability of children following the hub | Implemented |
@@ -1727,7 +1868,7 @@ another doorbell (`custom_components/tapo_kasa/event.py`).
 | Recordings of children | Implemented |
 | Battery level of children | Implemented |
 | Battery details of camera children (temperature, voltage, charging, low battery, power saving) and their sub-GHz signal | Not implemented |
-| Ring announcements of the hub | Implemented |
+| Ring announcements of the hub | Implemented, for the doorbells whose device the hub owns |
 | Detections of children | Partially implemented: only the last alert sensor, refreshed at the child's pace; no binary sensor |
 
 ## Unconfirmed points
@@ -1758,6 +1899,11 @@ another doorbell (`custom_components/tapo_kasa/event.py`).
   `matter_controller_occupation`.
 - The detection codes of the cameras an H500 lists apart, 6, 10 and 22
   above all, seen on firmware 1.3.20 only.
+- Whether a hub keeps the `device_id` of a camera, a doorbell or a sub-GHz
+  device paired again, whether it ever lists one product twice, and whether
+  it ever lists a camera with its own MAC address, which no list seen does.
+- Whether every camera a hub lists apart answers the discovery datagram on
+  the home network.
 - Whether hubs other than an H200 on firmware 1.7.5 close their HTTP
   connection after each answer.
 - The meaning of `need_sync_sha1_password`, and of the `childInherit`,

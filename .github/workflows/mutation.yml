@@ -38,7 +38,7 @@ jobs:
       - name: Copy the checkout
         run: cp -a "$GITHUB_WORKSPACE" "$RUNNER_TEMP/mutation"
       - name: Restore the scores of the previous run
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/scores.json
           key: mutation-scores-${{ github.run_id }}
@@ -105,7 +105,7 @@ jobs:
               output.write(f"dropped={'; '.join(dropped)}\n")
           PY
       - name: Save the scores of this run
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/scores.json
           key: mutation-scores-${{ github.run_id }}

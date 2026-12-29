@@ -282,13 +282,16 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
 
         The firmware stamps its RTSP packets with times that jump, which the
         stream worker cannot put in order, so the packets are stamped with
-        their arrival time instead.
+        their arrival time instead. PyAV takes plain strings alone and refuses
+        the members of an enumeration, hence the conversion of the transport.
         """
         super().__init__(coordinator, description, member)
         Camera.__init__(self)
         self.stream_options = {
-            stream.CONF_RTSP_TRANSPORT: coordinator.config_entry.options.get(
-                CONF_RTSP_TRANSPORT, DEFAULT_RTSP_TRANSPORT
+            stream.CONF_RTSP_TRANSPORT: str(
+                coordinator.config_entry.options.get(
+                    CONF_RTSP_TRANSPORT, DEFAULT_RTSP_TRANSPORT
+                )
             ),
             stream.CONF_USE_WALLCLOCK_AS_TIMESTAMPS: True,
         }

@@ -813,6 +813,7 @@ def stream_fixture() -> Generator[Mock]:
         stop=AsyncMock(),
         endpoint_url=Mock(return_value="http://home.assistant/playlist.m3u8"),
         async_get_image=AsyncMock(return_value=STREAM_JPEG),
+        outputs=Mock(return_value={}),
     )
     with patch(
         "homeassistant.components.camera.entity.create_stream", return_value=stream

@@ -5,9 +5,11 @@ serves its video over RTSP, under that account. It gets one camera entity
 per stream it serves: the high definition stream of its main lens, which is
 the main entity of the device, the standard definition one, and the same two
 for the second lens of a dual-lens camera. The streams are played by the
-stream integration of Home Assistant, which also offers them to the WebRTC
-provider when one is set up, with the transport the options of the entry
-select.
+stream integration of Home Assistant, with the transport the options of the
+entry select. A WebRTC provider, when one is set up, plays them as well: it
+is given their address alone and chooses the transport itself. A stream ends
+with its entity, so that an entry set up again never leaves the former one
+connected to the device, which serves a few viewers at a time.
 
 A device without a camera account serves no stream: a battery powered
 camera, a camera paired with a hub, or a mains camera configured without
@@ -34,8 +36,8 @@ whole wait.
 While another device answers at the address of the entry, the camera gives
 neither stream nor still: that device may take the same accounts, and what it
 films would show under the name of this one. The stream being played is
-stopped, and leaving the streams out of what the camera supports has Home
-Assistant close the WebRTC sessions.
+stopped and forgotten with the pictures it holds, and leaving the streams out
+of what the camera supports has Home Assistant close the WebRTC sessions.
 
 The camera is on while privacy mode leaves its lens unmasked, and switching
 the camera on or off switches privacy mode. Motion detection is the setting
@@ -60,6 +62,7 @@ from homeassistant.components.camera import (
     Camera,
     CameraEntityDescription,
     CameraEntityFeature,
+    DynamicStreamSettings,
 )
 from homeassistant.components.camera.helper import async_get_stream_image
 from homeassistant.const import CONF_HOST
@@ -366,11 +369,27 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         if self.coordinator.displaced:
             self._still = None
             self._still_due = dt_util.utcnow()
-            if self.stream is not None:
-                self.hass.async_create_task(
-                    self.stream.stop(), f"{DOMAIN} stop of {self.entity_id}"
-                )
+            self.hass.async_create_task(
+                self._async_drop_stream(), f"{DOMAIN} stop of {self.entity_id}"
+            )
         super()._handle_coordinator_update()
+
+    async def _async_drop_stream(self) -> None:
+        """End the stream for good and forget it, the next request opening another.
+
+        A stream Home Assistant preloads goes on once stopped, so the stream
+        is given settings of its own first: the ones it holds are the
+        preferences of the camera, which the next stream shares. Its outputs
+        are removed one by one, since a stop leaves a recording waiting for
+        the rest of the video for ever, instead of writing what it has. A
+        stream kept would give its latest picture again as a still.
+        """
+        if (dropped := self.stream) is not None:
+            self.stream = None
+            dropped.dynamic_stream_settings = DynamicStreamSettings()
+            for output in dropped.outputs().values():
+                await dropped.remove_provider(output)
+            await dropped.stop()
 
     @override
     async def async_create_stream(self) -> stream.Stream | None:
@@ -408,7 +427,10 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         takes them from its stream without asking the device. There is no
         still while another device answers at the address, nor once a refresh
         met it while a still was waited for: the stream standing in for that
-        still would show what the other device films.
+        still would show what the other device films. The next picture of the
+        stream is waited for, since the latest one is missing before the
+        stream plays, and as old as its last playback after that: a stream
+        that gives none within the time Home Assistant allows gives no still.
         """
         if self.coordinator.displaced:
             return None
@@ -424,8 +446,10 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
             and description.stream is not None
             and not self.coordinator.displaced
         ):
-            return await async_get_stream_image(self, width=width, height=height)
-        return image
+            image = await async_get_stream_image(
+                self, width=width, height=height, wait_for_next_keyframe=True
+            )
+        return None if self.coordinator.displaced else image
 
     async def _async_device_still(self) -> bytes | None:
         """Return the latest still of the device, taking a new one when due.
@@ -509,9 +533,14 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
 
     @override
     async def async_will_remove_from_hass(self) -> None:
-        """Stop taking a still once the camera is gone."""
+        """Stop taking a still and playing the stream once the camera is gone.
+
+        The end of the stream is waited for, so that the device is free for
+        the entry set up again.
+        """
         if self._still_task is not None:
             self._still_task.cancel()
+        await self._async_drop_stream()
         await super().async_will_remove_from_hass()
 
     @override

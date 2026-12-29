@@ -324,7 +324,8 @@ hubs (H100, H110, KH100):
 - **Stream transport** (entries with a camera account): how the video
   streams are carried from the device: TCP (default), UDP, UDP multicast or
   HTTP. TCP works on every network: change it only when the streams do not
-  play.
+  play. It has no effect on the video go2rtc plays, when Home Assistant uses
+  it: go2rtc chooses the transport itself.
 - **Synchronize the clock** (off by default): sets the clock of the device
   to the time of Home Assistant when the entry is set up, then every hour,
   for a device that is kept off the internet and cannot reach a time server.

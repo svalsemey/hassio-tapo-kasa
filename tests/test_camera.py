@@ -347,7 +347,7 @@ async def test_still_from_stream(
 
     assert (await async_get_image(hass, CAMERA)).content == STREAM_JPEG
     stream.async_get_image.assert_awaited_once_with(
-        width=None, height=None, wait_for_next_keyframe=False
+        width=None, height=None, wait_for_next_keyframe=True
     )
 
     media_wire.refuse = None
@@ -661,6 +661,32 @@ async def test_still_waited_for_as_another_device_answers(
             await asked
     stream.stop.assert_awaited_once()
     stream.async_get_image.assert_not_awaited()
+
+
+async def test_picture_waited_for_as_another_device_answers(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    media_wire: MediaWire,
+    stream: Mock,
+) -> None:
+    """Test that a picture of the stream is dropped once a refresh met another device.
+
+    The stream may have connected to that device again before the refresh.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    media_wire.refuse = OSError("Connection refused")
+
+    async def next_picture(**_: Any) -> bytes:
+        """Give the next picture of the stream once a refresh met the other device."""
+        await coordinator.async_refresh()
+        return STREAM_JPEG
+
+    stream.async_get_image.side_effect = next_picture
+    with fake_device.displaced(), pytest.raises(HomeAssistantError):
+        await async_get_image(hass, CAMERA)
+    stream.async_get_image.assert_awaited_once()
+    stream.stop.assert_awaited_once()
 
 
 @pytest.mark.parametrize("taken", [True, False])

@@ -54,6 +54,10 @@ _NO_PCR_PID: Final = 0x1FFF
 # Stream type of A-law audio in the private range, used by the devices.
 _STREAM_TYPE_ALAW: Final = 0x90
 
+# Stream types of the video the devices record: H.264 and H.265.
+_STREAM_TYPE_H264: Final = 0x1B
+_STREAM_TYPE_H265: Final = 0x24
+
 # Table identifiers of the program association and program map tables.
 _TABLE_PAT: Final = 0x00
 _TABLE_PMT: Final = 0x02
@@ -289,6 +293,13 @@ class TapoKasaAudioExtractor:
     def streams(self) -> dict[int, int]:
         """Return the stream type of every elementary stream declared so far."""
         return dict(self._streams)
+
+    @property
+    def h265(self) -> bool:
+        """Tell whether every video stream declared so far is H.265, if any."""
+        return {_STREAM_TYPE_H264, _STREAM_TYPE_H265}.intersection(
+            self._streams.values()
+        ) == {_STREAM_TYPE_H265}
 
     def feed(self, data: bytes) -> list[TapoKasaAudioChunk]:
         """Read a chunk of the stream and return the audio PES it completes."""

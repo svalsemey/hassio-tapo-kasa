@@ -99,7 +99,12 @@ from .client import (
     decode_text,
     log_unknown,
 )
-from .coordinator import MEMORY_CARDS, TapoKasaConfigEntry, memory_card
+from .coordinator import (
+    MEMORY_CARDS,
+    TapoKasaConfigEntry,
+    TapoKasaCoordinator,
+    memory_card,
+)
 from .entity import (
     TapoKasaEntity,
     TapoKasaEntityDescription,
@@ -843,6 +848,22 @@ class TapoKasaSensor(TapoKasaEntity, SensorEntity):
     """Sensor showing one reading of a device."""
 
     entity_description: TapoKasaSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: TapoKasaCoordinator,
+        description: TapoKasaSensorEntityDescription,
+        member: str | None = None,
+    ) -> None:
+        """Initialize the sensor, its options being shown as plain strings.
+
+        A list of members of an enumeration, once turned into a text by a
+        template or an exporter, shows the names of their class.
+        """
+        super().__init__(coordinator, description, member)
+        self._attr_options = (
+            None if description.options is None else [*map(str, description.options)]
+        )
 
     @override
     def _apply(self, snapshot: TapoKasaSnapshot) -> None:

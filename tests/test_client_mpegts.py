@@ -225,6 +225,32 @@ def test_extractor_known_streams(
     assert extractor.streams == streams
 
 
+@pytest.mark.parametrize(
+    ("kinds", "h265"),
+    [
+        ((), False),
+        ((0x90,), False),
+        ((0x1B,), False),
+        ((0x24, 0x90), True),
+        ((0x24, 0x24), True),
+        ((0x1B, 0x24), False),
+    ],
+)
+def test_extractor_h265(kinds: tuple[int, ...], h265: bool) -> None:
+    """Test that a stream is H.265 once all the video it declares is.
+
+    A dual-lens camera declares the video of each lens.
+    """
+    extractor = TapoKasaAudioExtractor()
+    if kinds:
+        extractor.feed(
+            pat([(1, 0x12)])
+            + pmt(0x12, [(kind, 0x44 + index) for index, kind in enumerate(kinds)])
+        )
+
+    assert extractor.h265 is h265
+
+
 def test_talk_header() -> None:
     """Test the two packets that open the speaker stream."""
     header = talk_header()

@@ -66,9 +66,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -105,9 +105,9 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Back door Contact',
     }),
@@ -127,10 +127,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -168,10 +168,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bedroom climate Comfort',
     }),
@@ -191,10 +191,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -233,10 +233,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bedside button',
     }),
@@ -256,10 +256,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -297,10 +297,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Garage climate Comfort',
     }),
@@ -320,7 +320,7 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -359,7 +359,7 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Hallway motion Motion',
     }),
@@ -379,8 +379,8 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TURNED_ON: 'turned_on'>,
-        <TapoKasaTriggerEventType.TURNED_OFF: 'turned_off'>,
+        'turned_on',
+        'turned_off',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -418,8 +418,8 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TURNED_ON: 'turned_on'>,
-        <TapoKasaTriggerEventType.TURNED_OFF: 'turned_off'>,
+        'turned_on',
+        'turned_off',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Landing light Press',
     }),
@@ -439,8 +439,8 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.LEAK_DETECTED: 'leak_detected'>,
-        <TapoKasaTriggerEventType.LEAK_CLEARED: 'leak_cleared'>,
+        'leak_detected',
+        'leak_cleared',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -478,8 +478,8 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.LEAK_DETECTED: 'leak_detected'>,
-        <TapoKasaTriggerEventType.LEAK_CLEARED: 'leak_cleared'>,
+        'leak_detected',
+        'leak_cleared',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Laundry leak Leak',
     }),
@@ -499,10 +499,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -541,10 +541,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Lounge dial',
     }),
@@ -564,8 +564,8 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TURNED_ON: 'turned_on'>,
-        <TapoKasaTriggerEventType.TURNED_OFF: 'turned_off'>,
+        'turned_on',
+        'turned_off',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -603,8 +603,8 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TURNED_ON: 'turned_on'>,
-        <TapoKasaTriggerEventType.TURNED_OFF: 'turned_off'>,
+        'turned_on',
+        'turned_off',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Porch light Press',
     }),
@@ -624,8 +624,8 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TURNED_ON: 'turned_on'>,
-        <TapoKasaTriggerEventType.TURNED_OFF: 'turned_off'>,
+        'turned_on',
+        'turned_off',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -663,8 +663,8 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TURNED_ON: 'turned_on'>,
-        <TapoKasaTriggerEventType.TURNED_OFF: 'turned_off'>,
+        'turned_on',
+        'turned_off',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Stairs light Press',
     }),
@@ -684,10 +684,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -725,10 +725,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen climate Comfort',
     }),
@@ -748,7 +748,7 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -787,7 +787,7 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Stairs motion Motion',
     }),
@@ -807,9 +807,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -847,9 +847,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Garden gate Contact',
     }),
@@ -869,8 +869,8 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.LEAK_DETECTED: 'leak_detected'>,
-        <TapoKasaTriggerEventType.LEAK_CLEARED: 'leak_cleared'>,
+        'leak_detected',
+        'leak_cleared',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -908,8 +908,8 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.LEAK_DETECTED: 'leak_detected'>,
-        <TapoKasaTriggerEventType.LEAK_CLEARED: 'leak_cleared'>,
+        'leak_detected',
+        'leak_cleared',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bathroom leak Leak',
     }),
@@ -929,10 +929,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -971,10 +971,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Bed button',
     }),
@@ -994,9 +994,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1034,9 +1034,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Cellar door Contact',
     }),
@@ -1056,10 +1056,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1098,10 +1098,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Desk button',
     }),
@@ -1121,9 +1121,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1161,9 +1161,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Front door Contact',
     }),
@@ -1183,7 +1183,7 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1222,7 +1222,7 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Garage motion Motion',
     }),
@@ -1242,10 +1242,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1283,10 +1283,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Hallway climate Comfort',
     }),
@@ -1306,10 +1306,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1348,10 +1348,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen dial',
     }),
@@ -1371,8 +1371,8 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.LEAK_DETECTED: 'leak_detected'>,
-        <TapoKasaTriggerEventType.LEAK_CLEARED: 'leak_cleared'>,
+        'leak_detected',
+        'leak_cleared',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1410,8 +1410,8 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.LEAK_DETECTED: 'leak_detected'>,
-        <TapoKasaTriggerEventType.LEAK_CLEARED: 'leak_cleared'>,
+        'leak_detected',
+        'leak_cleared',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen leak Leak',
     }),
@@ -1431,10 +1431,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1472,10 +1472,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Nursery climate Comfort',
     }),
@@ -1495,10 +1495,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1536,10 +1536,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Pantry climate Comfort',
     }),
@@ -1559,9 +1559,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1599,9 +1599,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Patio door Contact',
     }),
@@ -1621,7 +1621,7 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1660,7 +1660,7 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'motion',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.MOTION: 'motion'>,
+        'motion',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Porch motion Motion',
     }),
@@ -1680,9 +1680,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1720,9 +1720,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Side door Contact',
     }),
@@ -1742,10 +1742,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1783,10 +1783,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Study climate Comfort',
     }),
@@ -1806,9 +1806,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1846,9 +1846,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Shed door Contact',
     }),
@@ -1868,10 +1868,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1909,10 +1909,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Lounge climate Comfort',
     }),
@@ -1932,9 +1932,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1972,9 +1972,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Lounge window Contact',
     }),
@@ -1994,10 +1994,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2035,10 +2035,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Cellar sensor Comfort',
     }),
@@ -2058,10 +2058,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2099,10 +2099,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Cellar sensor Comfort',
     }),
@@ -2240,10 +2240,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2281,10 +2281,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Cellar sensor Comfort',
     }),
@@ -2422,10 +2422,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2464,10 +2464,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Hall button',
     }),
@@ -2487,10 +2487,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2529,10 +2529,10 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'button',
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.SINGLE_PRESS: 'single_press'>,
-        <TapoKasaTriggerEventType.DOUBLE_PRESS: 'double_press'>,
-        <TapoKasaTriggerEventType.ROTATE_CLOCKWISE: 'rotate_clockwise'>,
-        <TapoKasaTriggerEventType.ROTATE_COUNTERCLOCKWISE: 'rotate_counterclockwise'>,
+        'single_press',
+        'double_press',
+        'rotate_clockwise',
+        'rotate_counterclockwise',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Office button',
     }),
@@ -2552,10 +2552,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2593,10 +2593,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Office climate Comfort',
     }),
@@ -2616,9 +2616,9 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2656,9 +2656,9 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.OPENED: 'opened'>,
-        <TapoKasaTriggerEventType.CLOSED: 'closed'>,
-        <TapoKasaTriggerEventType.LEFT_OPEN: 'left_open'>,
+        'opened',
+        'closed',
+        'left_open',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Office door Contact',
     }),
@@ -2737,10 +2737,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2778,10 +2778,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Wine climate Comfort',
     }),
@@ -2801,10 +2801,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2842,10 +2842,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Studio climate Comfort',
     }),
@@ -2865,10 +2865,10 @@
     'area_id': None,
     'capabilities': dict({
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -2906,10 +2906,10 @@
     'attributes': ReadOnlyDict({
       <EventEntityStateAttribute.EVENT_TYPE: 'event_type'>: None,
       <EventEntityCapabilityAttribute.EVENT_TYPES: 'event_types'>: list([
-        <TapoKasaTriggerEventType.TOO_DRY: 'too_dry'>,
-        <TapoKasaTriggerEventType.TOO_HUMID: 'too_humid'>,
-        <TapoKasaTriggerEventType.TOO_HOT: 'too_hot'>,
-        <TapoKasaTriggerEventType.TOO_COLD: 'too_cold'>,
+        'too_dry',
+        'too_humid',
+        'too_hot',
+        'too_cold',
       ]),
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Loft climate Comfort',
     }),

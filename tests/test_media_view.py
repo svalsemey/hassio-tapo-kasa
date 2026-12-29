@@ -64,6 +64,7 @@ from .conftest import (
     setup_integration,
 )
 from .fake_device import FakeDevice
+from .test_client_mpegts import pat, pmt
 from .wire_media import (
     JPEG,
     TS_PAYLOADS,
@@ -438,6 +439,61 @@ async def test_recording_audio(
         "-map",
         "1:a:0",
     ]
+
+
+@pytest.mark.parametrize(
+    ("kinds", "expected"),
+    [
+        ((0x1B,), ["-c:v", "copy", "-c:a"]),
+        ((0x24, 0x24), ["-c:v", "copy", "-tag:v", "hvc1", "-c:a"]),
+    ],
+    ids=["h264", "h265"],
+)
+async def test_recording_video(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    media_wire: MediaWire,
+    ffmpeg_log: Path,
+    kinds: tuple[int, ...],
+    expected: list[str],
+) -> None:
+    """Test that H.265 video, and it alone, is given the tag Apple players ask for."""
+    stream = pat([(1, 0x12)]) + pmt(
+        0x12, [(kind, 0x44 + index) for index, kind in enumerate(kinds)]
+    )
+
+    def script(
+        connection: MediaConnection, request: JsonObject
+    ) -> Iterator[MediaAction]:
+        """Send a recording that declares its video."""
+        yield connection.response(request)
+        yield connection.part(stream, sequence=1)
+        yield connection.finished()
+
+    media_wire.scripts["download"] = script
+    response = await (await hass_client()).get(url(hass, EIGHT, EIGHT_ONE))
+    assert response.status == HTTPStatus.OK
+    args = json.loads(ffmpeg_log.read_text())
+    assert args[(start := args.index("-c:v")) : start + len(expected)] == expected
+
+
+async def test_recording_headers(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, media_wire: MediaWire
+) -> None:
+    """Test that a player gets the headers of a recording alone, then the recording.
+
+    The recording is only asked from the device once.
+    """
+    client = await hass_client()
+    response = await client.head(url(hass, EIGHT, EIGHT_ONE))
+    assert response.status == HTTPStatus.OK
+    assert response.content_type == "video/mp4"
+    assert await response.read() == b""
+    size = response.content_length
+
+    response = await client.get(url(hass, EIGHT, EIGHT_ONE))
+    assert len(await response.read()) == size
+    assert len(media_requests(media_wire)) == 1
 
 
 async def test_recording_signed(

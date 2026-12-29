@@ -164,19 +164,26 @@ live video only exists through the media session (`preview`, see below).
   demand and never logged nor kept.
 - While another device answers at the address of the entry, a camera has no
   live video: `stream_source` returns `None`, the feature `STREAM` is
-  withdrawn, and a stream under way is stopped. It comes back once the device
-  itself answers.
+  withdrawn, and a stream under way is stopped and forgotten
+  (`_async_drop_stream`), with the pictures it holds. The live video comes
+  back once the device itself answers.
+- A stream ends with its entity as well, when the entry is reloaded, unloaded
+  or deleted, so that no session stays open on the device. In both cases it
+  ends even when the preferences of the camera have Home Assistant preload
+  it, which then plays it again at its next start, unless somebody watches it
+  before. A recording under way is cut short and written.
 - `stream_options` set the RTSP transport from the entry option
   `CONF_RTSP_TRANSPORT` (`tcp`, `udp`, `udp_multicast` or `http`,
   `TapoKasaRtspTransport`, default `DEFAULT_RTSP_TRANSPORT` = `tcp`) and
   `CONF_USE_WALLCLOCK_AS_TIMESTAMPS` = `True` against the jumping
-  timestamps.
+  timestamps. They only apply to the stream integration.
 - Supported features: `CameraEntityFeature.STREAM` for the streaming
   cameras, and `ON_OFF` when the privacy mode setting is reported (on means
   the lens is not masked).
-- The stream integration of Home Assistant plays the source, and offers it to
-  a WebRTC provider when one is set up. No transcoding is done by the
-  integration.
+- The stream integration of Home Assistant plays the source. A WebRTC
+  provider, such as go2rtc, plays it as well when one is set up: it is given
+  the address alone and chooses the transport itself, whatever the option
+  says. No transcoding is done by the integration.
 
 Status: live video over RTSP is **Implemented** for mains cameras and
 doorbells reached directly. Live video for battery devices and hub children
@@ -1192,7 +1199,9 @@ one that was waiting for its turn, so that no session outlives it.
   is being taken waits for that one.
 - A streaming camera waits at most 4 s for it (`_STILL_WAIT`), then falls
   back on a frame of its RTSP stream (`async_get_stream_image`). The
-  second-lens cameras always take their stills from their stream.
+  second-lens cameras always take their stills from their stream. The next
+  key frame is waited for (`wait_for_next_keyframe`): a stream that does not
+  play yet has none, and one that stopped keeps the last one it played.
 - A still-only camera that already has a still waits 4 s as well and shows
   the previous still meanwhile.
 - A battery device is asked for a still at most every 600 s
@@ -1255,6 +1264,10 @@ Status: **Implemented**.
 GET /api/tapo_kasa/recordings/{entry_id}/{device_id}/{day}/{start}/{end}.{mp4|jpg}
 ```
 
+`HEAD` is answered the same way without the file, for the players that ask
+for the headers first; it prepares the file, which the `GET` then finds in the
+cache.
+
 | Part | Pattern |
 |---|---|
 | `entry_id` | `[0-9A-Za-z]{1,64}` |
@@ -1314,11 +1327,13 @@ searches its day again right before it starts.
           -protocol_whitelist file -f mpegts -i video.ts
           [-protocol_whitelist file -f alaw|mulaw -ar <rate> -i audio.g711]
           -map 0:v:0 -map 1:a:0 (or -map 0:a:0? without G.711)
-          -c:v copy -c:a aac -movflags +faststart -f mp4 -y output.mp4
+          -c:v copy [-tag:v hvc1] -c:a aac -movflags +faststart -f mp4 -y output.mp4
    ```
 
-   The video is copied; the audio is encoded in AAC; the index is put at the
-   start so that playback starts early. Only local files can be read.
+   The video is copied, with the tag `hvc1` when every video stream declared
+   is H.265 (`TapoKasaAudioExtractor.h265`), which is the tag Apple players
+   expect; the audio is encoded in AAC; the index is put at the start so that
+   playback starts early. Only local files can be read.
 
 Only the first video stream is kept (`-map 0:v:0`): the second lens of a
 dual-lens camera is not in the MP4 (**Partially implemented**).

@@ -1523,7 +1523,7 @@ The checks of a change (`validate.yml`, on push and pull request) run the valida
 | `mutation.yml` | Every Sunday, 03:00 | Mutation testing of the client package, with the score of each module in the job summary |
 | `requirements.yml` | Every Monday, 06:00, and on a change of the manifest | The installation and the import of the dependencies in the stable and beta images of Home Assistant, on both processor architectures |
 
-`release.yml` runs on a version tag: it replays the dumps first, then checks that the tag, the manifest and the metadata for the Marketplace agree, and publishes the archive.
+`release.yml` is run by hand on `main`, once the notes of the release are saved in a draft whose tag is `v` followed by the version of the manifest. It replays the dumps first, without the property tests and the histories. The shared workflow it then calls checks that the manifest and the metadata for the Marketplace agree, adds the archive to the draft and publishes it, which creates the tag. It publishes nothing from another branch, without a single draft for the version, or when the tag already exists.
 
 - **Replay a random order.** The seed is in the header of the run: `pytest -p randomly --randomly-seed=SEED`, with `requirements_flaky.txt`.
 - **Repeat a snapshot test: never.** A snapshot is named after the id of its test, to which the repetition is added, so the snapshot test of a module added to a repeated group is deselected by name in `flaky.yml`, as `tests/test_event.py::test_entities` is.

@@ -34,6 +34,10 @@ WORKFLOW: Final = (
 )
 REPORT_JOB: Final = "report"
 
+# Workflow that publishes a version, and the job of the nightly run it waits for.
+RELEASE_WORKFLOW: Final = WORKFLOW.with_name("release.yml")
+REPLAY_JOB: Final = "replay"
+
 # Variables of a workflow run that name it.
 RUN_ENVIRONMENT: Final = {
     "GITHUB_SERVER_URL": "https://github.com",
@@ -394,6 +398,29 @@ def test_issue_covers_every_job_of_the_workflow() -> None:
         for name, value in step["env"].items()
         if name.lower() in job["needs"]
     } == {name: f"${{{{ needs.{name}.result }}}}" for name in job["needs"]}
+
+
+def test_release_waits_for_the_replay_alone() -> None:
+    """Test that a release replays the dumps and starts no other nightly job.
+
+    A called workflow sees the event of its caller: a job that only looks at
+    the event would run for a release, which is started by hand as well.
+    """
+    jobs = yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    (caller,) = [name for name, job in jobs.items() if WORKFLOW.name in job["uses"]]
+    assert jobs[caller]["with"] == {"replay_only": True}
+    assert [job["needs"] for name, job in jobs.items() if name != caller] == [caller]
+    assert {
+        name: job.get("if")
+        for name, job in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))[
+            "jobs"
+        ].items()
+        if name != REPORT_JOB
+    } == {
+        REPLAY_JOB: None,
+        "properties": "${{ !inputs.replay_only }}",
+        "histories": "${{ !inputs.replay_only }}",
+    }
 
 
 def test_run() -> None:

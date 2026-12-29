@@ -46,7 +46,11 @@ The device reached directly must answer for the entry to be set up, and one
 that stays unreachable for hours across the setup attempts raises the repair
 issue of an unreachable device; a paired camera that sleeps does not hold
 the setup back, and gets its entities when it answers, and a sub-GHz device
-sends nothing during the setup, whatever their number.
+sends nothing during the setup, whatever their number. A device that takes
+the login of the setup, then refuses the next one at the first read of the
+device or of one paired with it, which log in on its connection, fails the
+setup as well, which Home Assistant tries again with its backoff: a reload
+would start from the parameters the setup has just connected with.
 
 Each device has its own coordinator, that of a hub in the hub module, which
 also follows the devices the hub lists, and any other in the coordinator
@@ -262,10 +266,10 @@ _SCHEME_FAILURES: Final = 2
 _SCHEME_REFUSALS: Final = HassKey[Counter[str]](f"{DOMAIN}_scheme_refusals")
 
 # Seconds a setup waits at least before it logs in again to a device that
-# refuses the logins of local applications, so that its handshakes are
-# spaced while the user changes the setting. The wait of Home Assistant,
-# which doubles at each failed setup up to ten minutes, takes over once it
-# is longer.
+# refused the logins of local applications as the setup connected to it, so
+# that its handshakes are spaced while the user changes the setting. The
+# wait of Home Assistant, which doubles at each failed setup up to ten
+# minutes, takes over once it is longer.
 _COMPATIBILITY_RETRY: Final = 30
 
 # The integration is set up from config entries only.
@@ -581,12 +585,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
     # later, and a sub-GHz device sends nothing before the setup returns.
     # The first refresh logs no failure and the later ones only log a change,
     # so a child that does not answer here is logged as unavailable once,
-    # before the line Home Assistant logs when it answers again.
+    # before the line Home Assistant logs when it answers again. A child logs
+    # in on the connection of the hub, so a login refused there for its
+    # scheme or as one of a local application is the hub's: it fails the
+    # setup, as at the first refresh of the hub, and Home Assistant tries the
+    # setup again with its backoff.
     for coordinator in [*runtime.coordinators.values()]:
         if coordinator is not root:
             try:
                 await coordinator.async_config_entry_first_refresh()
             except ConfigEntryNotReady:
+                if isinstance(
+                    getattr(coordinator.last_exception, "__cause__", None),
+                    TapoKasaUnsupportedError | TapoKasaCompatibilityError,
+                ):
+                    raise
                 _LOGGER.info(
                     "%s is unavailable: %s",
                     coordinator.name,

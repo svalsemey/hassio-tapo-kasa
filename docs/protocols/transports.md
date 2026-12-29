@@ -449,7 +449,7 @@ How the integration classifies these answers (`_async_handshake` and
 
 | Answer to `handshake1` or `handshake2` | Error raised | What follows |
 |---|---|---|
-| 403 | `TapoKasaCompatibilityError` | The `third_party_compatibility` error or repair issue; the setup is tried again after 30 s at the earliest, and the device is asked the TPAP `discover` request first (see [discovery.md](discovery.md#identification-again-after-a-firmware-update)) |
+| 403 | `TapoKasaCompatibilityError` | The `third_party_compatibility` error or repair issue. Met by the connection of a setup, the device is asked the TPAP `discover` request first (see [discovery.md](discovery.md#identification-again-after-a-firmware-update)) and the setup is tried again after 30 s at the earliest; met at a first refresh, the setup is tried again after the wait of Home Assistant (5 s at first); met once the entry is loaded, the entry is reloaded |
 | 500 or above | `TapoKasaConnectionError` | Handled as a failure to reach the device |
 | Any other error status | `TapoKasaResponseError` | Handled as an unusable answer |
 | 200 to `handshake1` with a body that is not 48 bytes long | `TapoKasaUnsupportedError` naming TPAP | The device is identified again, the SPAKE2+ login first |
@@ -1133,7 +1133,7 @@ a connection the device refused to open:
 | Other lost session (passthrough HTTP 500 of a session displaced by a newer login, an answer the keys of the session cannot read, a code of the session set that is also the answer of a method the device lacks) | yes | 1 s | yes, when no session opened for another attempt is still unused | no |
 | Same request within one second (`-40109`) | no | 1 s | once | once |
 | Credentials refused (no proof match, authentication codes) | yes | — | no: another attempt is pointless and, on the camera channel and TPAP, counts towards the lockout; no further login is sent on the connection until the credentials change | no |
-| Refusal of local applications (KLAP 403 to a handshake) | yes | at least 30 s before the next setup | no | no |
+| Refusal of local applications (KLAP 403 to a handshake) | yes | at least 30 s before the next setup when the connection of a setup meets it, the wait of Home Assistant (5 s at first) when a first refresh does; once the entry is loaded, none: the entry is reloaded at once | no | no |
 | Firmware moved to another scheme | yes | — | no: the device is identified again | no |
 | Lockout | — | until the announced end, or 30 minutes when the device tells none; no login is sent meanwhile, by any connection or identification | no | no |
 | Any other failure (unexpected status, bad framing, bad signature, undecryptable body) | yes | — | no | no |

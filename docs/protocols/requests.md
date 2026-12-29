@@ -10,7 +10,7 @@ strip, paging of long lists with `start_index`, the answer envelopes, the
 complete error code table with the meaning of each code and the reaction of
 the integration, time limits and concurrency, and the redaction of secrets.
 It then describes how the integration (`custom_components/tapo_kasa`,
-version 0.0.4) builds, batches, splits, relays and retries requests
+version 0.0.5) builds, batches, splits, relays and retries requests
 (`client/protocol.py`, `client/catalog.py`, `client/device.py`).
 
 The transports that carry these requests are described in
@@ -1285,11 +1285,15 @@ Implemented.
   of the failure (`retry_after` set for a lockout); refused credentials raise
   `ConfigEntryAuthFailed`; a device that refuses its stored login scheme
   (`TapoKasaUnsupportedError` with a scheme, `TapoKasaCompatibilityError`)
-  schedules one reload of the entry, which identifies it again (see
+  schedules one reload of the loaded entry, which identifies it again (see
   [Discovery](discovery.md#identification-again-after-a-firmware-update)),
-  and so does a new firmware of the device reached directly, logged at info
-  level ("Reloading <entry title> because its firmware changed from <old>
-  to <new>").
+  and none while the entry is set up, which has just connected: a refusal
+  at the first refresh of the device reached directly, or of a device
+  paired with a hub, which logs in on the connection of the hub, fails the
+  setup, which Home Assistant tries again with its backoff. A new firmware
+  of the device reached directly reloads the entry once as well, logged
+  at info level ("Reloading <entry title> because its firmware changed
+  from <old> to <new>").
   Entity actions raise `HomeAssistantError` with the same translations and
   start a reauthentication on refused credentials (`async_execute` in
   `entity.py`). Implemented.

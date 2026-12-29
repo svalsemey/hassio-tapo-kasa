@@ -86,11 +86,12 @@ every value written, or already did before the write, which leaves nothing
 to tell that the write took effect. A write is never sent twice. A failure
 of the client becomes a translated error, refused credentials start the
 reauthentication of the config entry, and a device that changed its login
-scheme has its entry reloaded. A read planned after a delay runs as a task
-of the config entry, which its unload cancels. The writes of a whole object
-to one device run one after the other, each from the read of the object to
-the end of the write, so that two entities writing members of one object at
-once do not set back each other's.
+scheme has its entry reloaded, unless the entry is being set up. A read
+planned after a delay runs as a task of the config entry, which its unload
+cancels. The writes of a whole object to one device run one after the
+other, each from the read of the object to the end of the write, so that
+two entities writing members of one object at once do not set back each
+other's.
 """
 
 from collections.abc import Awaitable, Callable, Collection, Mapping
@@ -419,7 +420,7 @@ async def async_execute[ResultT](
     Any failure of the client is raised as a translated error, as the
     coordinator translates it for its device. Refused credentials also start
     the reauthentication of the config entry, and a device that changed its
-    login scheme has its entry reloaded.
+    login scheme has its entry reloaded, unless the entry is being set up.
     """
     try:
         return await exchange

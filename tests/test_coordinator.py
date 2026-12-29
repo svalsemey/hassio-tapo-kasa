@@ -53,6 +53,7 @@ from custom_components.tapo_kasa.client import (
     catalog,
 )
 from custom_components.tapo_kasa.client.const import (
+    CODE_MISSING_PARAMS,
     DEFAULT_RETRIES,
     DEFAULT_TIMEOUT,
     LOCKOUT_DELAY,
@@ -145,7 +146,7 @@ from homeassistant.helpers.dispatcher import (
 )
 from homeassistant.helpers.registry import SAVE_DELAY, SAVE_DELAY_LONG
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.util.file import WriteError
 
@@ -175,6 +176,7 @@ from .conftest import (
     async_add_own_entry,
     config_entry_of,
     encryption_of,
+    entered_states,
     entry_data,
     flow_sources,
     give_unpair_button,
@@ -200,6 +202,7 @@ from .fake_device import (
 from .wire_klap import HANDSHAKE1, HANDSHAKE2, REQUEST, KlapWire
 from .wire_media import JPEG, MediaWire
 from .wire_passthrough import HOST, PassthroughWire
+from .wire_tpap import REGISTER, TpapWire
 
 # Folder of the integration.
 INTEGRATION: Final = Path(__file__).parents[1] / "custom_components" / DOMAIN
@@ -253,6 +256,10 @@ ENTITY_READS: Final = frozenset(
         ("update.py", "_smart_status", catalog.SMART_FW_DOWNLOAD),
     }
 )
+
+# Seconds Home Assistant waits before it tries a failed setup again for the
+# first time, without the random fraction of a second it adds.
+FIRST_RETRY: Final = 5
 
 
 # Fixture of a hub of the SMART family, with the identifiers of the
@@ -1429,13 +1436,21 @@ async def test_child_failure_reloads_entry_once(
     """Test that a login scheme refused through any device reloads the entry once.
 
     The first device that meets it, a child of the hub, has the entry
-    reloaded, and none of those that meet it next, the hub included.
+    reloaded, and none of those that meet it next, the hub included. The same
+    refusals met while the entry is set up reload nothing.
     """
     coordinators = init_integration.runtime_data.coordinators
     *children, hub = reversed(coordinators.values())
     assert all(child.hub is hub for child in children)
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        init_integration.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+        for coordinator in (*children, hub):
+            coordinator.async_handle_failure(TapoKasaCompatibilityError())
+            coordinator.async_handle_failure(TapoKasaUnsupportedError(scheme="tpap"))
+        reload.assert_not_called()
+
+        init_integration.mock_state(hass, ConfigEntryState.LOADED)
         for coordinator in (*children, hub):
             coordinator.async_handle_failure(TapoKasaCompatibilityError())
             reload.assert_called_once_with(ENTRY_ID)
@@ -1443,6 +1458,138 @@ async def test_child_failure_reloads_entry_once(
             coordinator.async_handle_failure(TapoKasaConnectionError())
 
     reload.assert_called_once_with(ENTRY_ID)
+
+
+def _refuse_logins(
+    wire: KlapWire | PassthroughWire | TpapWire, *, refused: bool = True
+) -> None:
+    """Make a device refuse its next login, or take the logins again.
+
+    A KLAP hub refuses the handshake as when its third-party compatibility
+    is off, a device of the camera HTTPS channel only takes the SPAKE2+
+    login, as after a firmware update, and one of that login turns a single
+    register down, as while its third-party compatibility is not applied. A
+    device that starts refusing forgets the session of the client, as when
+    another client takes the few sessions it keeps.
+    """
+    match wire:
+        case KlapWire():
+            wire.refusal = HTTPStatus.FORBIDDEN if refused else None
+        case PassthroughWire():
+            wire.spake_only = refused
+        case TpapWire() if refused:
+            wire.script(REGISTER, {"error_code": CODE_MISSING_PARAMS})
+    if refused:
+        wire.expire()
+
+
+async def _refused_from(
+    change: Callable[[], None], child: bool, coordinator: TapoKasaCoordinator
+) -> None:
+    """Change the device as a first refresh starts, then run that refresh.
+
+    The device changes at the first refresh of the root, or with child at
+    that of each device paired with the hub, which follows the first refresh
+    of the root.
+    """
+    if (coordinator.hub is not None) is child:
+        change()
+    await DataUpdateCoordinator.async_config_entry_first_refresh(coordinator)
+
+
+@pytest.mark.usefixtures("log_hunt")
+@pytest.mark.parametrize(
+    ("fixture_name", "encryption", "child", "reason"),
+    [
+        pytest.param(
+            DEFAULT_FIXTURE,
+            TapoKasaEncryption.PASSTHROUGH,
+            False,
+            "unsupported_device",
+            id="scheme",
+        ),
+        pytest.param(
+            SMART_HUB,
+            TapoKasaEncryption.KLAP,
+            False,
+            "third_party_compatibility",
+            id="compatibility",
+        ),
+        pytest.param(
+            HUB_FIXTURE,
+            TapoKasaEncryption.PASSTHROUGH,
+            True,
+            "unsupported_device",
+            id="child-scheme",
+        ),
+        pytest.param(
+            HUB_FIXTURE,
+            TapoKasaEncryption.TPAP,
+            True,
+            "third_party_compatibility",
+            id="child-compatibility",
+        ),
+    ],
+)
+async def test_login_refused_during_setup_reloads_nothing(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    mock_config_entry: MockConfigEntry,
+    wire: KlapWire | PassthroughWire | TpapWire,
+    child: bool,
+    reason: str,
+) -> None:
+    """Test a device that takes the login of the setup, then refuses the next one.
+
+    The refusal meets the first refresh of the device, or with child that of
+    a camera paired with the hub, after that of the hub, since the camera
+    logs in on the connection of the hub. Either fails the setup, which Home
+    Assistant tries again after its wait rather than at once: no reload is
+    scheduled nor logged. The setup tried again once the device takes the
+    logins again sets the entry up, every device read.
+    """
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
+    mock_config_entry.add_to_hass(hass)
+    states = entered_states(mock_config_entry)
+    failed = [ConfigEntryState.SETUP_IN_PROGRESS, ConfigEntryState.SETUP_RETRY]
+
+    with (
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+        patch("homeassistant.config_entries.randint", return_value=0),
+    ):
+        with patch.object(
+            TapoKasaCoordinator,
+            "async_config_entry_first_refresh",
+            autospec=True,
+            side_effect=partial(_refused_from, partial(_refuse_logins, wire), child),
+        ):
+            await hass.config_entries.async_setup(ENTRY_ID)
+            await hass.async_block_till_done()
+        runtime = mock_config_entry.runtime_data
+        assert (
+            runtime.coordinators[runtime.device.info.device_id].last_update_success
+            is child
+        )
+        assert states == failed
+        assert mock_config_entry.error_reason_translation_key == reason
+
+        _refuse_logins(wire, refused=False)
+        await advance(hass, freezer, timedelta(seconds=FIRST_RETRY - 1))
+        assert states == failed
+        await advance(hass, freezer, timedelta(seconds=1))
+
+    reload.assert_not_called()
+    assert states == [
+        *failed,
+        ConfigEntryState.SETUP_IN_PROGRESS,
+        ConfigEntryState.LOADED,
+    ]
+    assert all(
+        coordinator.last_update_success
+        for coordinator in mock_config_entry.runtime_data.coordinators.values()
+    )
+    assert not _reload_logs(caplog)
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])

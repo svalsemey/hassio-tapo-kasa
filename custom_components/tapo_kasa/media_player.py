@@ -6,19 +6,24 @@ speech message or a plain HTTP address. The music player drives the tracks a
 baby monitor holds and plays by itself.
 
 The speaker plays through the talk channel of the media service of the
-device, which the runtime data of the config entry shares, on a connection
-of its own next to the stills, recordings and live preview of the device.
-The audio is converted by the ffmpeg of the ffmpeg integration into the
-8 kHz mono A-law the device takes, read from its output pipe and handed to
-the talk channel, preceded by a second of silence that gives the device the
-time to wake its speaker up. The playback runs as a background task of the
-config entry, and the action returns as soon as the device accepted it; a
-new playback, the stop action and the removal of the entity end it,
-together with its ffmpeg process. Anything that fails before the device
-accepted the playback raises a translated error, a device busy with other
-streams included. A playback that fails later is reported by a warning in
-the log. Neither reloads the config entry nor starts its
-reauthentication, since the media service answers apart from the
+device, which its coordinator gives, on a connection of its own next to the
+stills, recordings and live preview of the device. The audio is converted by
+the ffmpeg of the ffmpeg integration into the 8 kHz mono A-law the device
+takes, read from its output pipe and handed to the talk channel, preceded by
+a second of silence that gives the device the time to wake its speaker up.
+The playback runs as a background task of the config entry, and the action
+returns as soon as the device accepted it; a new playback, the stop action
+and the removal of the entity end it, together with its ffmpeg process. The
+removal waits for that end, so that ffmpeg has exited and the talk channel
+is free once the entity is gone, unless the entity leaves the entity
+registry, as when its device moves to another entry: the playback is then
+cancelled without waiting, and ends on its own, since Home Assistant keeps
+the state of an entity while its removal waits, and would give the entity
+that replaces it, with the same unique id, another entity_id. Anything that
+fails before the device accepted the playback raises a translated error, a
+device busy with other streams included. A playback that fails later is
+reported by a warning in the log. Neither reloads the config entry nor
+starts its reauthentication, since the media service answers apart from the
 connection the coordinator checks. Only addresses of a host served over HTTP
 or HTTPS reach ffmpeg, which is limited to the network protocols, and its
 error output is discarded, as it may repeat the signed address of the media.
@@ -50,13 +55,13 @@ from yarl import URL
 from homeassistant.components import media_source
 from homeassistant.components.ffmpeg import get_ffmpeg_manager
 from homeassistant.components.media_player import (
-    ATTR_MEDIA_ENQUEUE,
     BrowseMedia,
     MediaPlayerDeviceClass,
     MediaPlayerEnqueue,
     MediaPlayerEntity,
     MediaPlayerEntityDescription,
     MediaPlayerEntityFeature,
+    MediaPlayerServiceArgument,
     MediaPlayerState,
     MediaType,
     RepeatMode,
@@ -77,7 +82,7 @@ from .client import (
 )
 from .client.const import MEDIA_BUSY_CODES
 from .const import DOMAIN
-from .coordinator import TapoKasaConfigEntry, error_translation
+from .coordinator import TapoKasaConfigEntry
 from .entity import (
     TapoKasaWriteEntity,
     TapoKasaWriteEntityDescription,
@@ -85,6 +90,7 @@ from .entity import (
     integer,
     whole_number,
 )
+from .failures import error_translation
 from .media_view import async_end_process
 
 _LOGGER = logging.getLogger(__name__)
@@ -437,7 +443,7 @@ class TapoKasaSpeaker(TapoKasaMediaPlayer):
         playback, or once the playback was stopped before; a playback the
         device refused raises its translated error once it ended.
         """
-        if kwargs.get(ATTR_MEDIA_ENQUEUE) in (
+        if kwargs.get(MediaPlayerServiceArgument.ENQUEUE) in (
             MediaPlayerEnqueue.ADD,
             MediaPlayerEnqueue.NEXT,
         ):
@@ -453,7 +459,7 @@ class TapoKasaSpeaker(TapoKasaMediaPlayer):
         url = _media_url(self.hass, media_id)
         await self.async_media_stop()
         entry = self.coordinator.config_entry
-        media = await entry.runtime_data.media.async_get(entry, self.coordinator)
+        media = await self.coordinator.async_media()
         process = await _async_start_ffmpeg(get_ffmpeg_manager(self.hass).binary, url)
         if self._removed:
             await async_end_process(process)
@@ -481,13 +487,32 @@ class TapoKasaSpeaker(TapoKasaMediaPlayer):
         self._async_idle()
 
     @override
+    async def async_removed_from_registry(self) -> None:
+        """Cancel the audio playing on the speaker without waiting for its end.
+
+        Home Assistant removes the entity right after, and the removal does
+        not wait for a playback that is no longer the one in progress.
+        """
+        self._async_cancel_playback()
+        await super().async_removed_from_registry()
+
+    @override
     async def async_will_remove_from_hass(self) -> None:
         """Stop the audio playing on the speaker, and any playback still starting.
 
-        No state is written, as the entity may be removed because it was
-        disabled.
+        A playback still in progress, as when the entry unloads or the
+        entity is disabled, is waited for, so that its ffmpeg has exited and
+        the talk channel is free once the entity is gone. One the removal
+        from the entity registry cancelled is not, nor is one of a
+        coordinator that dropped its entities: Home Assistant keeps the state
+        of the entity until its removal ends, and refuses the entity_id to
+        the entity that replaces it meanwhile. The playback is a background
+        task of the entry, which ends its ffmpeg on its own. No state is
+        written, as the entity may be removed because it was disabled.
         """
         self._removed = True
+        if self.coordinator.dropped:
+            self._async_cancel_playback()
         await self._async_stop_playback()
         await super().async_will_remove_from_hass()
 
@@ -520,16 +545,24 @@ class TapoKasaSpeaker(TapoKasaMediaPlayer):
         finally:
             await async_end_process(process)
 
-    async def _async_stop_playback(self) -> None:
-        """End the playback in progress, if any, and wait for its end.
+    @callback
+    def _async_cancel_playback(self) -> asyncio.Task[None] | None:
+        """Cancel the playback in progress, if any, and return it.
 
-        The playback is forgotten first, so that its end changes nothing,
-        and waited for, so that its ffmpeg has exited and the talk channel
-        is free once this returns.
+        The playback is forgotten, so that its end changes nothing.
         """
         if (playback := self._playback) is not None:
             self._playback = None
             playback.cancel()
+        return playback
+
+    async def _async_stop_playback(self) -> None:
+        """End the playback in progress, if any, and wait for its end.
+
+        The wait lets its ffmpeg exit, so that the talk channel is free once
+        this returns.
+        """
+        if (playback := self._async_cancel_playback()) is not None:
             await asyncio.wait((playback,))
 
     @callback

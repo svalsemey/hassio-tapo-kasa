@@ -38,8 +38,8 @@ from homeassistant.core import Event, EventStateChangedData, HomeAssistant, call
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .conftest import ENTRY_ID, fixtures_to_set_up, setup_integration
-from .fake_device import CAMERA_FIXTURES, HUB_FIXTURES
+from .conftest import ENTRY_ID, fixtures_to_set_up, missed_refresh, setup_integration
+from .fake_device import CAMERA_FIXTURES, HUB_FIXTURES, FakeDevice
 from .wire_onvif import (
     NOT_SUPPORTED,
     PASSWORD,
@@ -123,10 +123,10 @@ class Pulls:
     """Hold each pull of the manager until the test releases it."""
 
     def __init__(self, wire: OnvifWire) -> None:
-        """Hold the next pull of the camera."""
+        """Hold the next pull of the camera, which may have answered others."""
         self._wire = wire
         self._gate = wire.hold("PullMessages")
-        self._served = 0
+        self._served = wire.operations().count("PullMessages")
 
     async def wait(self) -> None:
         """Wait until the manager sent its next pull and the camera holds it."""
@@ -253,6 +253,52 @@ async def test_subscription(
     assert mock_config_entry.state is ConfigEntryState.NOT_LOADED
     assert onvif.operations() == [*SUBSCRIBE, "PullMessages", "Unsubscribe"]
     assert not onvif.subscriptions
+
+
+@pytest.mark.parametrize("missed", [False, True])
+async def test_another_device_at_the_address(
+    hass: HomeAssistant,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    missed: bool,
+) -> None:
+    """Test that a camera never shows what the camera that took its address detects.
+
+    That camera may take the camera account, so that nothing but the refreshes
+    tells it from the camera of the entry: from the one that meets it to the
+    one that reaches the camera again, no subscription is held, whether the
+    camera was out of reach before or not and whatever refreshes nothing
+    answers in between. The one given up is left to expire, since cancelling
+    it would write to that camera.
+    """
+    (root,) = init_integration.runtime_data.coordinators.values()
+    await pulls.wait()
+    await pulls.release()
+    assert hass.states.get(MOTION).state == STATE_OFF
+    if missed:
+        with missed_refresh(root):
+            for _ in range(2):
+                await root.async_refresh()
+    held = onvif.operations()
+
+    with fake_device.displaced():
+        await root.async_refresh()
+        with missed_refresh(root):
+            await root.async_refresh()
+        await root.async_refresh()
+        await hass.async_block_till_done()
+    assert onvif.operations() == held
+    assert init_integration.runtime_data.events.available is False
+    assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
+
+    pulls = Pulls(onvif)
+    await root.async_refresh()
+    await pulls.wait()
+    assert onvif.operations() == [*held, *SUBSCRIBE]
+    await pulls.release(motion("true"))
+    assert hass.states.get(MOTION).state == STATE_ON
 
 
 async def test_renewal(

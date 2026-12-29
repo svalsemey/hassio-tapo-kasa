@@ -837,6 +837,43 @@ async def test_old_generation_allowed(
     assert await transport.async_send(REQUEST) == ANSWER
 
 
+@pytest.mark.parametrize(
+    ("secure", "login_version", "proven"),
+    [
+        (True, None, 3),
+        (True, 1, 3),
+        (True, 2, 3),
+        (True, 3, 3),
+        (True, 4, 4),
+        (False, None, None),
+        (False, 2, 2),
+    ],
+)
+async def test_generation_a_login_proves(
+    session: ClientSession,
+    wire: PassthroughWire,
+    secure: bool,
+    login_version: int | None,
+    proven: int | None,
+) -> None:
+    """Test that the secure login proves its generation, and the older one nothing.
+
+    The parameters known of the device stay the ones given, as nothing tells
+    yet that the device which let the client in is the one of the transport.
+    """
+    wire.secure = secure
+    known = replace(wire.connection, login_version=login_version)
+    transport = TapoKasaPassthroughTransport(session, known, wire.credentials)
+    assert transport.proven is known
+
+    await transport.async_send(REQUEST)
+
+    assert transport.proven == replace(known, login_version=proven)
+    assert transport.connection is known
+    transport.reset()
+    assert transport.proven is known
+
+
 async def test_digest_rejected(session: ClientSession, wire: PassthroughWire) -> None:
     """Test that a digest the device refuses is an authentication failure."""
     wire.nonce = "0011223344556677"

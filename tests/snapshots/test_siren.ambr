@@ -9,7 +9,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c1:00')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -32,7 +32,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:c1:00_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -61,7 +61,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -84,7 +84,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:c2:25_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -113,7 +113,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -136,7 +136,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:c2:46_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -165,7 +165,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d2:25')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -188,7 +188,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:d2:25_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -239,7 +239,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -262,7 +262,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a1:00_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -333,7 +333,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:03')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -356,7 +356,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a1:03_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -427,7 +427,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -450,7 +450,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a1:01_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -499,7 +499,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:04')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -522,7 +522,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 27>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a1:04_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -572,7 +572,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -595,7 +595,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a1:05_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -666,7 +666,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:02')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -689,7 +689,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a1:02_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -760,7 +760,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -783,7 +783,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a4:00_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -832,7 +832,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_802D2F3325F8A1F69C83DD4972D9FF8BCE079977')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00_802D2F3325F8A1F69C83DD4972D9FF8BCE079977'), ('tapo_kasa', '02:00:00:00:c4:20')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -855,7 +855,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_802D2F3325F8A1F69C83DD4972D9FF8BCE079977_siren',
+    'unique_id': '02:00:00:00:c4:20_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -905,7 +905,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -928,7 +928,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a2:00_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -999,7 +999,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1022,7 +1022,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a2:02_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1071,7 +1071,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843'), ('tapo_kasa', '02:00:00:00:d2:32')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1094,7 +1094,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_0DE9DAC255BD0E7D85BA4B2A927A9BF44EA71843_siren',
+    'unique_id': '02:00:00:00:d2:32_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1144,7 +1144,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:03')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1167,7 +1167,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a2:03_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1238,7 +1238,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1261,7 +1261,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a2:01_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1310,7 +1310,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5'), ('tapo_kasa', '02:00:00:00:d2:31')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1333,7 +1333,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_9F532FFAAFFB3538081AA8898BDA37D0AC5764D5_siren',
+    'unique_id': '02:00:00:00:d2:31_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1383,7 +1383,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:00')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1406,7 +1406,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a5:00_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1477,7 +1477,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:02')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1500,7 +1500,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a5:02_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1571,7 +1571,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1594,7 +1594,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a5:01_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1643,7 +1643,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_24647CBFEECC1DF8F4EF783035DEA244DBE195BA')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01_24647CBFEECC1DF8F4EF783035DEA244DBE195BA'), ('tapo_kasa', '02:00:00:00:c1:20')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1666,7 +1666,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 3>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_24647CBFEECC1DF8F4EF783035DEA244DBE195BA_siren',
+    'unique_id': '02:00:00:00:c1:20_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1716,7 +1716,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1739,7 +1739,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a3:00_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1810,7 +1810,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1833,7 +1833,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a3:01_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1904,7 +1904,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -1927,7 +1927,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a3:03_siren',
     'unit_of_measurement': None,
   })
 # ---
@@ -1998,7 +1998,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02')]>,
     'disabled_by': None,
     'domain': 'siren',
     'entity_category': None,
@@ -2021,7 +2021,7 @@
     'suggested_object_id': None,
     'supported_features': <SirenEntityFeature: 31>,
     'translation_key': 'siren',
-    'unique_id': '01KTAPOKASATESTENTRY000001_siren',
+    'unique_id': '02:00:00:00:a3:02_siren',
     'unit_of_measurement': None,
   })
 # ---

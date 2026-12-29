@@ -13,12 +13,12 @@ integration can be fixed or rebuilt from it alone.
 | Document | Content |
 |---|---|
 | [guide/devices.md](guide/devices.md) | Supported devices by type, with their status (Supported, Untested, Not yet supported) and what each type gets, and the device types not supported yet |
-| [guide/configuration.md](guide/configuration.md) | Requirements in detail, network ports, adding a device, moving a device from another integration, discovery, options, reauthentication and reconfiguration, hubs and their devices, pairing, deleting a device, removing an entry |
+| [guide/configuration.md](guide/configuration.md) | Requirements in detail, network ports, adding a device, moving a device from another integration, discovery, the cameras a hub lists, options, reauthentication and reconfiguration, hubs and their devices, a camera added on its own and through its hub, pairing, deleting a device, removing an entry |
 | [guide/entities.md](guide/entities.md) | Every entity per platform, the devices that get it and whether it is enabled by default, the recordings, and the actions |
 | [guide/examples.md](guide/examples.md) | The entity IDs the examples use, and automations with their YAML: a light controlled by a remote dimmer, heating on working days, recordings on a detection or while the house is empty, a look at the gate when it opens, a greeting through the camera speaker |
 | [guide/data-updates.md](guide/data-updates.md) | How often devices are read, devices paired with a hub, events, detections and rings, failures and retries, what a change or a new firmware brings, refreshing on your own schedule |
 | [guide/limitations.md](guide/limitations.md) | Known limitations of cameras, doorbells, hubs and their devices, and the features the integration does not offer |
-| [guide/troubleshooting.md](guide/troubleshooting.md) | Messages, repair issues and symptoms, what they mean and what to do, debug logs and reporting a problem |
+| [guide/troubleshooting.md](guide/troubleshooting.md) | Messages, repair issues and symptoms, what they mean and what to do, a camera that is not offered, the warnings in the log, debug logs and reporting a problem |
 | [guide/test-status.md](guide/test-status.md) | How the integration is tested, the device behaviours not confirmed on real devices yet, and how to help confirm them |
 | [guide/security-and-privacy.md](guide/security-and-privacy.md) | What stays on the local network, the credentials stored, encryption, logs, the doorbell ring listener, recordings and diagnostics |
 
@@ -47,7 +47,7 @@ Home Assistant entities and actions.
 
 - **Status.** A device type is *Supported* or *Not supported*; a feature is
   *Implemented*, *Partially implemented* (with what is missing) or *Not
-  implemented*. Statuses describe version 0.0.1 of the integration.
+  implemented*. Statuses describe version 0.0.3 of the integration.
 - **Untested.** The user guide and the README show a model as *Supported*,
   *Untested* or *Not yet supported*. An *Untested* model is a *Supported*
   model whose dialogue with the integration no capture of a real device and
@@ -83,7 +83,7 @@ Home Assistant entities and actions.
 | [devices/cameras/power.md](devices/cameras/power.md) | Battery and solar devices, power saving and reachability |
 | [devices/doorbells.md](devices/doorbells.md) | Doorbells: button press, ring, chime pairing, messages |
 | [devices/chimes.md](devices/chimes.md) | Chimes: tones, volume, paired doorbells |
-| [devices/camera-hubs.md](devices/camera-hubs.md) | Camera hubs (H200, H500), the cameras, doorbells and sub-GHz devices paired with them or listed apart by them, and how a product reached both directly and through a hub stays one device |
+| [devices/camera-hubs.md](devices/camera-hubs.md) | Camera hubs (H200, H500), the cameras, doorbells and sub-GHz devices paired with them or listed apart by them, how a product reached both directly and through a hub stays one device, and how the cameras a hub lists are found on the network |
 | [devices/hubs.md](devices/hubs.md) | Smart hubs (H100, H110, KH100): siren, status LED, clock, child list, child relay, pairing, trigger logs, repairs |
 | [devices/hub-children.md](devices/hub-children.md) | Every sub-GHz hub child type: motion, contact, leak, temperature and humidity sensors, buttons and dials, battery switches, thermostatic valves |
 | [devices/plugs-and-switches.md](devices/plugs-and-switches.md) | Plugs, power strips, wall switches, dimmers, fan controllers |
@@ -96,7 +96,7 @@ Home Assistant entities and actions.
 
 | Document | Content |
 |---|---|
-| [protocols/discovery.md](protocols/discovery.md) | UDP discovery, direct probing, choice of transport and login version |
+| [protocols/discovery.md](protocols/discovery.md) | UDP discovery of one device and of a whole network, direct probing, choice of transport and login version |
 | [protocols/transports.md](protocols/transports.md) | Legacy XOR, KLAP and AES secure passthrough over HTTP; the settings and video endpoints of the first-generation Kasa cameras |
 | [protocols/camera-channel.md](protocols/camera-channel.md) | Camera HTTPS control channel and its logins |
 | [protocols/tpap.md](protocols/tpap.md) | TPAP transport (SPAKE2+) |
@@ -115,7 +115,7 @@ Home Assistant entities and actions.
 
 | Document | Content |
 |---|---|
-| [integration/architecture.md](integration/architecture.md) | Code organisation (client package, priority gate, coordinators per device and per paired device, trigger log poller, repairs, config flow, diagnostics), data flow, test harness, extension guide, entity map |
+| [integration/architecture.md](integration/architecture.md) | Code organisation (client package, priority gate, coordinators per device and per paired device, trigger log poller, repairs, config flow, diagnostics), device registry (keys, owner of a device, placement, link to the hub), camera search, data flow, test harness, extension guide, entity map |
 
 ## Keeping it accurate
 

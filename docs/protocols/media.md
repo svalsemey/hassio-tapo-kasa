@@ -162,6 +162,10 @@ live video only exists through the media session (`preview`, see below).
   lensed device.
 - `stream_source` returns `rtsp_url(host, account, path)`; it is built on
   demand and never logged nor kept.
+- While another device answers at the address of the entry, a camera has no
+  live video: `stream_source` returns `None`, the feature `STREAM` is
+  withdrawn, and a stream under way is stopped. It comes back once the device
+  itself answers.
 - `stream_options` set the RTSP transport from the entry option
   `CONF_RTSP_TRANSPORT` (`tcp`, `udp`, `udp_multicast` or `http`,
   `TapoKasaRtspTransport`, default `DEFAULT_RTSP_TRANSPORT` = `tcp`) and
@@ -989,16 +993,14 @@ item is either `{"date":"YYYYMMDD"}` or that object wrapped in an object of
 one member. An answer without the `playback` member comes from a device
 without playback service (`TapoKasaUnsupportedError` in the integration).
 
-`async_days(first, last)` returns the sorted days within the range;
-`async_month_days(month)` asks one calendar month. The recording view asks
-the whole range from 2000-01-01 (`_FIRST_DAY`) to the device's today in one
-request.
+`async_days(first, last)` returns the sorted days within the range. The
+recording view asks the whole range from 2000-01-01 (`_FIRST_DAY`) to the
+device's today in one request.
 
 Unconfirmed: a camera hub takes about 5 s per year of range on this
 search and answers an empty list beyond about 10 s, so that a search
 from 2000 could come back empty on a hub. A timed search over growing ranges
-on an H200 would confirm it; asking month by month (`async_month_days`)
-would avoid it.
+on an H200 would confirm it; asking month by month would avoid it.
 
 ### Identity of the client
 
@@ -1045,7 +1047,7 @@ last second of the day in the device's time zone (the example is 19 December
 on a daylight saving change day. The integration builds them from the time
 zone the device reports (`getTimezone`, `system.basic.zone_id`), falling back
 to the time zone of Home Assistant (`_async_time_zone` in
-`custom_components/tapo_kasa/coordinator.py`).
+`custom_components/tapo_kasa/media.py`).
 
 ### Answer of a day search
 
@@ -1154,9 +1156,11 @@ it would confirm the numbers.
 
 ### Shared media service per device
 
-`TapoKasaMedia` (`custom_components/tapo_kasa/coordinator.py`), kept in the
-runtime data of the config entry, creates on first use one
-`TapoKasaDeviceMedia` per device id and returns the same one afterwards:
+`TapoKasaMedia` (`custom_components/tapo_kasa/media.py`) belongs to the
+coordinator of the device reached directly, which the coordinators of the
+devices paired with it share. It creates on first use one
+`TapoKasaDeviceMedia` per device id and returns the same one afterwards,
+through `async_media()` of the coordinator of the device:
 
 | Member | Content |
 |---|---|
@@ -1168,7 +1172,13 @@ the speaker) shares that session: the stills and the recording view take
 turns on its shared connection and lock, and the speaker plays on a
 connection of its own.
 The sessions are left when the entry unloads; a call after that raises a
-translated `HomeAssistantError` (`media_closed`).
+translated `HomeAssistantError` (`media_closed`). While another device
+answers at the address of the entry, a call raises `unexpected_device`: that
+device may take the same account, and its pictures and recordings would show
+under the name of the first. The session of a camera behind a hub is left
+as well when the entry of the hub lets the camera go or leaves it to its own
+entry; a call through the coordinator let go raises `request_failed`, even
+one that was waiting for its turn, so that no session outlives it.
 
 ### Camera stills
 
@@ -1196,6 +1206,10 @@ translated `HomeAssistantError` (`media_closed`).
   of %s did not deliver %s stills in a row in time, the stills of the camera
   come from its stream until %s"); after that hour a single failure more
   starts it again, and a still delivered clears the count.
+- While another device answers at the address of the entry, there is no
+  still, neither from the device nor from the stream: the one kept is
+  dropped, one taken meanwhile is thrown away, and another one is due as soon
+  as the device itself answers again.
 
 Status: **Implemented**. The snapshot is 640x360 whatever the stream; a
 full-resolution still of a streaming camera only comes from its stream
@@ -1210,7 +1224,7 @@ device still).
 | Level | Identifier | Content |
 |---|---|---|
 | Root | empty | One folder per loaded entry that holds a recording device |
-| Entry | `<entry_id>` | For a camera or doorbell reached directly, its days at once; for a hub, one folder per paired camera with recordings |
+| Entry | `<entry_id>` | For a camera or doorbell reached directly, its days at once; for a hub, one folder per paired camera with recordings whose device the entry of the hub owns: a camera with an entry of its own is browsed under that entry alone, except while the hub has taken it over (see [camera-hubs.md](../devices/camera-hubs.md#one-device-per-product)) |
 | Device | `<entry_id>/<device registry id>` | Days with recordings, newest first, titled `YYYY-MM-DD` |
 | Day | `<entry_id>/<device registry id>/<YYYYMMDD>` | Recordings, newest first, titled `HH:MM:SS - HH:MM:SS` in the local time of Home Assistant |
 | Recording | `<entry_id>/<device registry id>/<YYYYMMDD>/<start>/<end>` | Playable video; thumbnail from the recording view when `has_thumbnail` |
@@ -1226,7 +1240,9 @@ device still).
   [Recording view](#recording-view)),
   `recordings_none` (no day with recordings), `recordings_unknown` (a span
   the device no longer lists), `recordings_unsupported` (no playback
-  service); other client failures use the generic error translations.
+  service), and `unexpected_device`, `media_closed` and `request_failed` of
+  the [media service](#shared-media-service-per-device); other client
+  failures use the generic error translations.
 
 Status: **Implemented**.
 
@@ -1249,14 +1265,14 @@ GET /api/tapo_kasa/recordings/{entry_id}/{device_id}/{day}/{start}/{end}.{mp4|jp
 | Status | When |
 |---|---|
 | 200 | File served from the cache, with range requests |
-| 404 | Unknown entry or device, a device without recordings, a recording the device does not list for that day, or no thumbnail |
+| 404 | Unknown entry or device, a device without recordings or owned by another entry, a recording the device does not list for that day or that was erased while its file was produced, or no thumbnail |
 | 409 | MP4 of a recording that may still be written and is not cached yet; a cached file is served without that check |
 | 502 | The device failed (client error, logged as a warning for MP4 only) |
-| 503 | A thumbnail asked while a recording or a listing waits for the same device, or an entry unloading meanwhile |
+| 503 | A thumbnail asked while a recording or a listing waits for the same device, an entry unloading or letting the device go meanwhile, or another device answering at the address of the entry |
 | 500 | ffmpeg failed to convert |
 
 **Recording in progress.** A device lists a recording before it closes it.
-A recording may still be written (`recording_in_progress`,
+A recording may still be written (`_recording_in_progress`,
 `async_in_progress`) when its end, read on the device clock and moved back
 by the offset of that clock, is less than 60 s (`_RECORDING_MARGIN`) before
 the time of Home Assistant. The offset is the device clock
@@ -1265,7 +1281,9 @@ with `async_read_now`) minus the clock of Home Assistant; it stands for 300 s
 (`_OFFSET_LIFETIME`) per device, then the clock is read again. A device whose
 clock cannot be read gets an offset of 0, which is logged once per entry at
 debug level ("Clock of %s not read (%s), its recordings are judged by the
-clock of Home Assistant"). The clock offset ONVIF measures is not used.
+clock of Home Assistant"). So does a device whose address another device
+took: the clock of that other device is never read (see
+[Retries](requests.md#retries)). The clock offset ONVIF measures is not used.
 
 **Turns.** A device sends only the day it searched last and serves few
 playback sessions at a time, and the integration keeps one shared media
@@ -1310,8 +1328,13 @@ dual-lens camera is not in the MP4 (**Partially implemented**).
 `<device registry id>-<start>-<end>.mp4|jpg`. After each addition, files
 unused for 3 days, then the least recently used beyond 1 GiB in total, are
 deleted, with any work folder an interrupted conversion left behind. The
-folder of an entry is deleted with the entry (`async_remove_recordings`) and
-when the memory card of its device is formatted.
+folder of an entry is deleted with the entry (`async_remove_recordings`).
+When the memory card of a device is formatted, the files of that device are
+deleted from the folder of every entry (`async_erase_recordings`), since a
+camera may have been served by the entry of its hub before its own, under
+the same device registry id; when the card is the one of a hub, those of
+every device the hub pairs are deleted too. A file being produced meanwhile
+is deleted once it is stored, and its request gets 404.
 
 ### Speaker media player
 

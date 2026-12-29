@@ -10,36 +10,137 @@ The device cannot be found or added:
 - *The device is unreachable or did not answer in time*: check the address
   of the device and that the [network ports](configuration.md#network-ports)
   it uses are not blocked between Home Assistant and the device, by a
-  firewall or a separate VLAN.
-- *The device or its login scheme is not supported*: the device is not one
-  of the [supported devices](devices.md), or announces a login scheme the
+  firewall or a separate VLAN. An offer under *Discovered* keeps the address
+  the device had when it was found, the one its confirmation shows, even when
+  the device takes another one while the offer waits. If the Tapo app shows
+  another address, leave that offer aside and add the device by its current
+  IP address (see [Adding a device](configuration.md#adding-a-device), which
+  tells how to find that address, and what to select while other offers
+  wait): the offer disappears once the device is added.
+- *The device or its login scheme is not supported*: the device is not one of
+  the [supported devices](devices.md), or announces a login scheme the
   integration does not speak. Update its firmware with the Tapo app and try
-  again.
+  again. When an offer under *Discovered* ends with this message although the
+  model is supported, another device answered at that address: close it, and
+  add the camera by the IP address the Tapo app shows for it (see
+  [Adding a device](configuration.md#adding-a-device), which tells how to find
+  that address, and what to select while other offers wait).
 - *The device is already configured*: the device already has an entry, which
-  then uses the address entered.
+  then uses the address entered. For a camera whose entry you disabled,
+  enable that entry: **Show disabled integrations**, in the menu at the top
+  right of **Settings → Devices & services**, brings it up.
 - Automatic discovery relies on the DHCP discovery of Home Assistant, part
   of its default configuration; devices on another subnet, or announcing
   another host name than their model, are not discovered and must be added
   by address (see [Automatic discovery](configuration.md#automatic-discovery)).
-- Reconfiguration aborted with *The device at this address is not the one of
-  this entry*: the address entered leads to another device; enter the
-  address of the device of the entry, or add the other device as a new
-  entry.
+- *The device at this address is not the one of this entry*, when you
+  reconfigure an entry: the address entered leads to another device; enter the
+  address of the device of the entry, or add the other device as a new entry.
+- **Check the device first**, after you confirm a discovered device: see
+  [Automatic discovery](configuration.md#automatic-discovery) for what to
+  compare before you enter your password.
 
 Details: [identification without UDP](../protocols/discovery.md#identification-without-udp),
 [DHCP host names](../protocols/discovery.md#dhcp-host-names) and
 [what happens to an unsupported device](../devices/README.md#what-happens-to-an-unsupported-device).
+
+## A camera the hub lists is not offered
+
+The entry of a camera hub offers the cameras it lists under *Discovered* (see
+[Cameras a hub lists](configuration.md#cameras-a-hub-lists)). For one that is
+not there, the quickest way is to add it by its address, with **Add
+integration → Tapo / Kasa** and its IP address (see
+[Adding a device](configuration.md#adding-a-device), which tells how to find
+that address, and what to select while other offers wait): the result is the
+same. Otherwise, go through these causes:
+
+- **None of your cameras shows under the hub at all**: some hub firmware does
+  not give Home Assistant the list of its cameras. Unconfirmed: which
+  firmware; one H500 on firmware 1.3.18 did not. Nothing is searched for then.
+  Update the hub in the Tapo app, reload its entry (**⋮ → Reload**), and add
+  each camera by its IP address meanwhile. How to tell it for certain is under
+  [Devices paired with a hub](#devices-paired-with-a-hub).
+- **It needs no offer**: a battery camera or doorbell an H200 relays by radio
+  already has everything through the hub. Only the cameras on your Wi-Fi,
+  which show at most the three diagnostic sensors under the hub, are offered.
+- **It has an entry**: one you disabled is shown with **Show disabled
+  integrations**, in the menu at the top right of **Settings → Devices &
+  services**.
+- **You ignored its offer**: in the same menu, select **Show ignored
+  integrations**, then **Stop ignoring** on the camera.
+- **An earlier offer ended without an entry**, for example because the
+  camera did not answer: the offer is not repeated. Reload the entry of the
+  hub (**⋮ → Reload**).
+- **It is a battery camera**: asleep, it can only answer every second search,
+  if it answers at all
+  ([not confirmed](limitations.md#hubs-and-paired-devices)). Wait half an hour,
+  or 6 hours when the hub is on another network than Home Assistant. If it is
+  still not offered, add it by its address.
+- **The search does not cover its network**: it covers the networks Home
+  Assistant is on and, when the hub is on none of them, the addresses next to
+  the one of the hub. A camera anywhere else is not found, but can be added by
+  its address as long as Home Assistant reaches it. If Home Assistant has
+  several network adapters, only those enabled under **Settings → System →
+  Network** count: clear **Autoconfigure** there, select the adapter of your
+  cameras as well as the one already in use, then restart Home Assistant, as
+  that page asks. In a container without host networking, Home Assistant is on
+  none of the networks of your home, so only the addresses next to the hub are
+  searched.
+- **A firewall stands between Home Assistant and the cameras**, as with a
+  separate VLAN: allow the UDP ports 20002 and 20004 from Home Assistant to
+  the cameras, and their answers. The
+  [ports of a camera](configuration.md#network-ports) must be open too for it
+  to be added.
+- **The camera is kept apart from the rest of the network**, by a guest
+  network or the isolation of the Wi-Fi clients: it can neither be found nor
+  added. Move it to the network of Home Assistant.
+- **The hub was added with a host name** and is on another network: the
+  addresses next to it are not searched.
+- **Two devices answer with the same MAC address**, as when a camera answers
+  through two addresses: both answers are ignored. Give the camera a fixed
+  address in your router (a DHCP reservation), then add it by that address.
+- **The search fails**: the warning *Could not search the network for the
+  cameras … lists*, logged once per setup of the hub, means that Home
+  Assistant could not send it. Check that its host is connected to the
+  network and that nothing on it blocks outgoing UDP broadcasts. With
+  [debug logging](#debug-logs) on, the message *The search was not sent: …*
+  gives the cause the system told.
+
+To see what the search does, enable [debug logging](#debug-logs) and reload
+the entry of the hub:
+
+| Debug message | Meaning |
+|---|---|
+| *Searching the network for … cameras … lists* | A search starts for that number of cameras |
+| *… devices answered the search of the cameras … lists* | How many devices of any kind answered |
+| *Offering to set up …, which … lists, on its own* | The camera is offered |
+| *Nothing to offer for an answer of a device … lists* | It answered, and has an entry or an offer already, or needs no offer, as a battery camera the hub relays |
+| *Ignoring an answer for a device … lists, which does not match it* | A device answered with the MAC address of the camera but as another model: add the camera by its address |
+| *Offering to set up a … found on the network* | Another device without an entry is offered |
+| *Offering no other device found on the network …* | 32 other devices were offered since the hub was set up; the cameras the hub lists still are |
+
+The diagnostics of the hub tell the same under `camera_search`: how many
+cameras the search still waits for (`waiting`), how many it found (`found`),
+how many other devices it offered (`others`), and when it last ran. For each
+device the hub lists, `found_on_network` tells whether the search offered it
+since the entry of the hub was set up, and no entry has it since.
+
+Details: [the search of the cameras a hub lists](../integration/architecture.md#camera-search),
+[battery devices asleep](../protocols/discovery.md#battery-devices-asleep),
+[one device per product](../devices/camera-hubs.md#one-device-per-product).
 
 ## Credentials and logins
 
 Credentials refused:
 
 - *The device refused the credentials*: use the password of the TP-Link
-  account the device is registered to (the e-mail address too for a chime or
-  a smart hub, written exactly as in the Tapo app), and for a camera, a
-  doorbell or a hub, check that **Third-party compatibility** is enabled in
-  the Tapo app, under **Me → Third-Party Services → Third-Party
-  Compatibility** (**Me → Tapo Lab** on older app versions).
+  account the device is registered to, the one you sign in to the Tapo app
+  with, not the one of the camera account. A chime or a smart hub without
+  cameras (H100, H110, KH100) takes the e-mail address of that account too,
+  written exactly as in the Tapo app. For a camera, a doorbell or a hub, also
+  check that **Third-party compatibility** is enabled in the Tapo app, under
+  **Me → Third-Party Services → Third-Party Compatibility** (**Me → Tapo Lab**
+  on older app versions).
 - When the device refuses the stored credentials later, for example after a
   password change, a reauthentication is offered in **Settings → Devices &
   services** (see
@@ -67,14 +168,14 @@ Details: [lockout of the camera channel](../protocols/camera-channel.md#lockout)
 
 ## Repair issues
 
+Repair issues show at the top of **Settings**, and under **Settings → System →
+Repairs**. Open one to read what to do.
+
 Local applications turned away, error *The device turns local applications
 away* or repair *… refuses the login of Home Assistant*:
 
-- The device refuses the handshake itself, whatever the credentials: a smart
-  hub or a chime answers its login with an HTTP 403 status, and a camera or
-  a camera hub answers it with error code -40211 without offering any other
-  login, or refuses the start of its SPAKE2+ login with error code -40211 or
-  -40209. The repair is raised at the first such refusal, at setup as
+- The device turns away every application other than the Tapo app, whatever
+  the password. The repair is raised at the first such refusal, at setup as
   later.
 - In the Tapo app, with the device online, turn **Third-Party
   Compatibility** on under **Me → Third-Party Services**, or off and on
@@ -83,10 +184,9 @@ away* or repair *… refuses the login of Home Assistant*:
   then less and less often; the repair disappears at the next successful
   login. No reauthentication is asked for, since the credentials are not in
   question.
-- Error code -40211 alone is not a fault: it is also how firmware that moved
-  to the SPAKE2+ login answers the earlier login. The device is then asked
-  how it logs in, and the integration switches to the SPAKE2+ login by
-  itself.
+- An error code -40211 in a debug log is not a fault by itself: firmware that
+  moved to a newer login answers the earlier one that way. The integration
+  then asks the device how it logs in, and switches by itself.
 
 Login scheme changed, error *The device moved to another login scheme* or
 repair *… changed its login scheme*:
@@ -98,20 +198,26 @@ repair *… changed its login scheme*:
 - Update the integration, check the account in the Tapo app, then
   reconfigure the address of the device so that it is identified again. The
   repair disappears at the next successful login.
-- A device whose address offers a weaker login than the one it used, such as
-  the key exchange of older firmware after KLAP or SPAKE2+, or the older
-  camera login after SPAKE2+, is refused the same way, so that the password
-  is never sent in a weaker form to whatever answers at that address.
+- A device whose address offers a weaker login than the one it used, as older
+  firmware does, is refused the same way, so that the password is never sent
+  in a weaker form to whatever answers at that address. Check first that the
+  address is the one of your device. If it is, reconfiguring it does not
+  help: update the firmware of the device in the Tapo app, or delete its
+  entry and add the device again.
 
 Repair *… is unreachable*: a device on mains power reached directly has not
 answered for 2 hours, or the setup of an entry has kept failing for 2 hours
 because its device does not answer. Check that it is powered on and
 connected, and reconfigure the address of the entry if it changed. The
-repair disappears once the device answers again.
+repair disappears once the device answers again. When another device answers at
+the address of the entry, the error of the entry tells it: see
+[Unavailable entities and refused actions](#unavailable-entities-and-refused-actions).
 
-Repair *The SD card of … needs attention*: the device reports a problem with
-its memory card. Check the card in the Tapo app, then format or replace it.
-The repair disappears once the card is healthy again.
+Repair *The storage of … needs attention*: the device reports a problem with
+its SD card or its built-in storage (an H500 has the latter), so its
+recordings may not be saved. Check the storage in the Tapo app. If it is an SD
+card, format or replace it. The repair disappears once the storage is healthy
+again.
 
 The repair *… suspended logins* is described under
 [Credentials and logins](#credentials-and-logins), and the repair
@@ -128,9 +234,10 @@ Details: [third-party compatibility of a camera](../protocols/camera-channel.md#
 
 Camera account refused or stream not opened:
 
-- *The device refused the camera account*: check its username and password
-  in the Tapo app, under the settings of the device, **Advanced settings →
-  Camera account**. It is not the TP-Link account.
+- *The device refused the camera account, check its username and password …*:
+  they are the ones created in the Tapo app, in the settings of the device,
+  under **Advanced settings → Camera account**, not those of your TP-Link
+  account.
 - *The video stream of the device could not be opened*: check that the
   camera account exists and that port 554 of the device is reachable; a
   camera already streaming to several viewers may refuse another one.
@@ -140,6 +247,35 @@ Camera account refused or stream not opened:
 Details: [RTSP account](../protocols/media.md#account),
 [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-transport)
 and [accounts of a camera](../devices/cameras/system.md#accounts-of-a-camera).
+
+## Recordings
+
+A recording that does not open or play:
+
+- *The media identifier does not name a recording of a device* or *The device
+  no longer lists this recording*: the link is out of date, or the device
+  wrote over the recording since. Pick the recording again in the media
+  browser.
+- *The device of the recordings is not available*: the entry of the device is
+  not running, or another entry shows the device meanwhile, as when a camera
+  goes from its hub to its own entry. Open **Media → Tapo / Kasa** again once
+  the device is available.
+- *The device does not play back its recordings* or *The device has no
+  recordings*: check in the Tapo app that a memory card is inserted, and that
+  the device records to it.
+- *The recording is still being written, try again once it ends*: wait for its
+  end.
+- A warning *Could not read a recording of …* in the log gives the reason the
+  download stopped, often a device out of reach or busy with other streams:
+  try again. *Could not convert a recording of …* gives the error of FFmpeg:
+  check that FFmpeg is installed and that the disk has free space.
+- While another device answers at the address of the entry, no recording is
+  listed or read from it, and the player gets the HTTP error 503; a recording
+  Home Assistant converted before can still be played. See
+  [Unavailable entities and refused actions](#unavailable-entities-and-refused-actions).
+
+Details: [media source and recordings view](../devices/cameras/storage-and-recordings.md#media-source-and-recordings-view)
+and [recording view](../protocols/media.md#recording-view).
 
 ## Detections
 
@@ -165,11 +301,13 @@ Doorbell rings not received:
 
 - A warning *Doorbell rings cannot be received on UDP port 20005* in the log
   means the port could not be opened, usually because another program holds
-  it without sharing it. Rings are then only learned when the doorbell is
-  read. The programs that share the port, as Home Assistant does, each
-  receive every ring. A warning *Doorbell ring listener lost its socket*
-  means the port was lost while running: it is opened again when an entry
-  registers a doorbell anew, as when an entry is reloaded.
+  it without sharing it. Rings are then only looked for when the doorbell is
+  read, and some can be missed (see
+  [Doorbell rings](limitations.md#doorbell-rings)). The programs that share
+  the port, as Home Assistant does, each receive every ring. A warning
+  *Doorbell ring listener lost its socket* means the port was lost while
+  running: it is opened again when an entry registers a doorbell anew, as
+  when an entry is reloaded.
 - A warning *Ring announced by … is lost: none of its doorbells (…) reports
   it as its last alarm* means a hub announced a ring that none of its
   doorbells reports: the firmware of the doorbell that rang does not report
@@ -185,58 +323,145 @@ and [how the integration receives rings](../protocols/events.md#how-the-integrat
 
 ## Devices paired with a hub
 
-- A camera or doorbell no longer shown through its hub: it has an entry of
-  its own, even one that fails to set up or is not loaded, which the hub
-  leaves it to. Delete or disable that entry to show the camera through the
-  hub again (see
-  [A camera added on its own and through its hub](configuration.md#a-camera-added-on-its-own-and-through-its-hub)).
-  The diagnostics of the hub tell, for each device it lists, whether another
-  entry holds it.
+A camera with an entry of its own:
+
+- **Its own entry shows an error, and the camera is shown through the hub**:
+  *… relays this device through its own radio link, so it cannot be reached
+  on the network: it is shown through … until it joins the network again*. A
+  battery camera or doorbell that talks to its hub over the radio leaves your
+  Wi-Fi network. There is nothing to repair: the hub shows what it relays,
+  and the entry takes the camera back when it reaches it again. If the camera
+  stays with the hub for good, disable or delete its own entry.
+- **Its own entry fails, and the hub does not take it over**: a hub only shows
+  in full the battery cameras it relays. A camera on your Wi-Fi, as those of
+  an H500, keeps the three diagnostic sensors of the hub, and the rest is
+  unavailable until its own entry reaches it: check its power, its network and
+  its address. When that entry has never connected to the camera, the camera
+  stays with the hub, with the three diagnostic sensors alone, and its other
+  entities appear once the entry connects.
+- **It shows as disabled although its own entry is enabled**: the entry of the
+  hub is disabled, and the hub was the one showing the camera, since its own
+  entry cannot reach it. Enable the entry of the hub, or restore the
+  connection of the camera to your network: its own entry then takes it back,
+  enabled.
+- **Entities unavailable for a moment** after you added, disabled, enabled or
+  deleted the entry of the camera: they change hands, for up to a minute. With
+  [debug logging](#debug-logs) on, the log tells it: *Handing … to its own
+  entry …*, *Taking … back from its own entry …*, *Handing … back to …, which
+  lists it*.
+- *Could not hand … back to …, so its device leaves with its entry*: the
+  entry of the camera, or the one of its hub, was deleted, and Home Assistant
+  refused to give the device to the other one, which already has a device
+  known the same way. The camera shows on that other device from the next read
+  of the hub, or from the next setup of the entry of the camera. Its entities
+  get back the entity IDs they had when these are free; set the name and the
+  area of the device again if needed.
+
+A device that is missing, empty or shown twice:
+
+- **A camera on your Wi-Fi that looks empty under its hub**, as those of an
+  H500 and those that record on an H200, is normal: its three diagnostic
+  sensors are disabled, and its page shows *+3 disabled entities* (see
+  [How entities are created](entities.md#how-entities-are-created) to enable
+  them). For everything else, add it on its own, from its offer under
+  *Discovered* or by its address (see
+  [Cameras a hub lists](configuration.md#cameras-a-hub-lists)).
+- **A camera or doorbell with no entity at all**, not even a disabled one: its
+  hub stopped listing it, as after it was unpaired in the Tapo app. Its device
+  is kept so that you can use it on its own: delete it, add the camera by its
+  address, or pair it with a hub again.
+- **A hub that was replaced, or that is gone**: add the new hub, pair the
+  cameras and doorbells with it, then delete the entry of the earlier one.
+  The cameras and doorbells are the same devices, with their names and areas,
+  and the entity IDs of the entities the new hub provides as well. The
+  sensors, buttons, switches and valves paired with another hub are new
+  devices.
+- **A camera that two hubs list is shown by one of them**: the first one
+  keeps it. A hub that is only unplugged keeps its cameras: disable or delete
+  its entry, or restart Home Assistant, for the other hub to show them. When
+  the other hub is connected as you delete the entry, it takes them at once,
+  with their areas, names and labels, and the entity IDs of the entities it
+  provides as well.
+- **A camera paired again that does not come back at once**: the hub may still
+  list it under its earlier identifier, which it drops first, a minute or two
+  later (see [Hubs and paired devices](limitations.md#hubs-and-paired-devices)).
+  With [debug logging](#debug-logs) on, the log then tells *Showing … again
+  once … drops its earlier listing*. If the camera still does not show an hour
+  later, reload the entry of the hub.
+- *… has … devices in Home Assistant, … keeps the one it owns: the others can
+  be deleted*: a warning about one product with several devices, as when a
+  camera was paired again and got a new device. The integration deletes none
+  of them by itself. Open the devices of that name, and delete the one whose
+  entities are all unavailable; the deletion of the one in use is refused.
+- *Could not move … to …, which already has a device known the same way:
+  delete the one no longer used*: a camera that changes hands already has a
+  device in the entry it goes to. Delete the device you do not use, then
+  reload that entry.
+- *Devices … lists wait to be added …*: a hub that suddenly lists more than
+  64 devices new to Home Assistant within 24 hours has the others added
+  later, by itself.
+
+A device that cannot be deleted or unpaired:
+
+- **Remove device** is refused with a message that names the device: the table
+  under [Deleting a device](configuration.md#deleting-a-device) tells what to do
+  for each one. In short, a device a hub lists is removed from the hub first,
+  in the Tapo app.
+- *The device is no longer paired with its hub and can be deleted from its
+  device page*, from the *Unpair device* button: the hub forgot the device
+  meanwhile. It leaves by itself after about 15 seconds, or can be deleted at
+  once.
+
+The entry of the hub and its lists:
+
 - *The hub reports the device as offline*: the device is out of reach of the
   radio of its hub, or its battery is flat. Its entities stay unavailable
-  until the hub lists it within reach again; the log tells when a device
-  goes out of reach and comes back.
-- A device unpaired in the Tapo app leaves Home Assistant once 3 complete
-  lists of the hub in a row miss it. Until then, or for a device the hub no
-  longer lists, **Delete device** on its page removes it. While the latest
-  list of the hub, read in full, still holds the device, **Delete device** is
-  refused with what to do instead, such as *… is still paired with …:
-  unpair it with its Unpair device button or in the Tapo app, after which it
-  leaves Home Assistant by itself or can be deleted*. A device of a hub
-  whose latest list was not read in full, or a camera listed apart by a hub
-  that refuses the list of these cameras or answers it without their
-  section, can be deleted; it comes back once a list read in full holds it
-  again, which for such a camera comes once the hub answers that list again
-  (see [Devices paired with a hub](data-updates.md#devices-paired-with-a-hub)
-  and [Deleting a device](configuration.md#deleting-a-device)). Meanwhile,
-  its *Unpair device* button fails with *The device is no longer paired with
-  its hub and can be deleted from its device page*.
-- No camera listed apart by a camera hub: a hub that refuses the list of
-  these cameras as a request it does not know, before it answered that list
-  since the entry connected to it, does not have that list, and shows no
-  camera listed apart until the entry is reloaded or the firmware of the hub
-  changes. The cameras it listed before stay unavailable meanwhile, can be
-  deleted from their page, and leave when an entry of their own holds them.
-  The diagnostics of the hub entry tell it: the `general_list` of the hub
-  shows `refused: true`, with no `general_cameras` under `backoff`, while a
-  read that is only held back shows `refused: false` and a `general_cameras`
-  entry under `backoff`. The log tells *Cameras listed apart not read (…):
-  the hub does not have the list, asked again at the next connection* at
-  debug level, once per connection, when the hub refuses the list: enable
-  debug logging first, then reload the entry to see it.
+  until the hub lists it within reach again. With [debug logging](#debug-logs)
+  on, the log tells when a device goes out of reach and comes back.
+- *The stored list of the cameras and doorbells of the hub could not be read:
+  check the disk and the permissions of the configuration folder, then try
+  again*: the integration keeps, for each hub, a file of the cameras and
+  doorbells it listed, in the `.storage` folder of Home Assistant. The entry
+  of the hub waits and tries again by itself, and nothing is deleted
+  meanwhile. Check the free space, the health of the disk and the owner of
+  the folder, or restore a backup. The same message shows when a later version
+  of the integration wrote the file: install that version again.
+- *Could not store which cameras and doorbells … lists, which is tried again
+  at its next refresh*: the same file could not be written. Everything goes
+  on, and the message is logged once until it succeeds. Check the disk before
+  you restart Home Assistant.
+- **None of the cameras on your Wi-Fi shows under the hub**: some hub firmware
+  does not give Home Assistant the list of its cameras. Update the hub in the
+  Tapo app, reload its entry, and add each camera by its IP address meanwhile:
+  it then has everything it offers directly, without the three diagnostic
+  sensors of the hub. The hub is asked for the list again once its entry is
+  reloaded or its firmware changes. For the cameras it listed before, the
+  three diagnostic sensors stay unavailable meanwhile, and those without an
+  entry of their own can be deleted from their page. To be certain, download
+  the diagnostics of the hub (**⋮ → Download diagnostics** on its entry), open
+  the file with a text editor and look for `general_list`: `null`, or
+  `"refused": true` in it, means that this firmware does not give the list.
+  With `"refused": false`, the hub gave the list if `complete` is `true`;
+  otherwise it failed for another reason, and is asked for again by itself.
+
+Pairing, events and requests:
+
 - *Pair new device* fails with the reason the hub gives when the hub refuses
-  to start the search. Once the search started, it logs how many devices
-  were paired, *… found no device in pairing mode* when none was found, and a
-  warning when the search failed. *The hub is already searching for devices
+  to start the search. A search that fails once started leaves the warning
+  *Pairing with … failed* in the log. With [debug logging](#debug-logs) on,
+  the log also tells how many devices were paired, or *… found no device in
+  pairing mode* when there was none. *The hub is already searching for devices
   to pair*: wait for the end of the current search (see
   [Pairing and unpairing](configuration.md#pairing-and-unpairing)).
 - No event fired: the event entities of the sensors and switches are
-  disabled by default; enable the one of the device. A press older than
-  2 minutes by the clock of the hub is dropped, and so is a newer one when
-  the time of the hub cannot be read again before it is aged: look for a
-  warning about reading that time. Compare the *Clock offset* sensor of the
-  hub, and press *Synchronize clock* if it is far off. Repeated failures to
-  read the logs are logged as warnings (see
+  disabled by default; enable the one of the device (see
+  [How entities are created](entities.md#how-entities-are-created)). A press
+  that is read more than 2 minutes after it happened, by the clock of the hub,
+  fires no event. When the clock of the hub has just changed and cannot be read
+  again, a recent press can be taken for an old one: if that lasts, the warning
+  *Time of … not read again* shows in the log. Compare the *Clock offset* sensor
+  of the hub, and press *Synchronize clock* if it is far off. Repeated failures
+  to read the logs are logged as warnings (see
   [Events of paired devices](limitations.md#events-of-paired-devices)).
 - *The valve is in summer mode and does not heat until summer mode is turned
   off in the Tapo app*: turn summer mode off in the Tapo app.
@@ -245,6 +470,7 @@ and [how the integration receives rings](../protocols/events.md#how-the-integrat
 
 Details: [one device per product](../devices/camera-hubs.md#one-device-per-product),
 [cameras listed apart](../devices/camera-hubs.md#cameras-listed-apart-getgeneraldevicelist),
+[placement of a device](../integration/architecture.md#placement),
 [availability of a paired device](../devices/hub-children.md#availability),
 [adding and removing paired devices](../devices/hub-children.md#what-the-integration-does-today),
 [pairing sequence](../devices/hubs.md#pairing-sequence) and
@@ -285,6 +511,19 @@ Details: [siren of a smart hub](../devices/hubs.md#siren),
 
 Entities unavailable or actions refused:
 
+- *The device at this address is not the one of this entry: reconfigure the
+  entry with the new address of its device*: another device took the address
+  of this one, as when the router hands out its addresses anew. What the
+  other device answers is not used, and nothing is changed on it: the
+  entities are unavailable until the device itself answers, and meanwhile the
+  entry serves no live video and no stills, reads no recordings, receives no
+  ONVIF detections and does not set the clock. The entry follows its device
+  by itself when Home Assistant sees its new address (see
+  [Automatic discovery](configuration.md#automatic-discovery)); otherwise,
+  select **⋮ → Reconfigure → Address of the device**. A fixed address in your
+  router (a DHCP reservation) prevents it. The repair *… is unreachable* is
+  raised too after 2 hours, for a device on mains power or for an entry whose
+  setup keeps failing.
 - The pan and tilt buttons, the presets and the patrol are unavailable while
   privacy mode is on, and the format button while no memory card is
   inserted.
@@ -296,24 +535,65 @@ Entities unavailable or actions refused:
 - *The device is unreachable or did not answer in time* although the
   device answered before: a device that refuses connections for a moment is
   asked again after 1, 2 and 4 seconds, within the time limit of the
-  request, writes included, since a refused connection reaches nothing; the
-  error only shows when the device still refuses. A write the device may
-  have run, as when the connection drops while it waits for the answer, is
-  never sent again.
+  request; the error only shows when the device still refuses. This also
+  applies to a change you ask for, since the device has not received it. A
+  change the device may already have made, as when the connection drops before
+  its answer, is never sent twice: check the state of the entity, then try
+  again.
 
 Details: [privacy mode and the motor](../devices/cameras/ptz.md#privacy-mode-and-the-motor),
 [errors of the motor](../devices/cameras/ptz.md#errors) and
 [formatting](../devices/cameras/storage-and-recordings.md#formatting).
 
+## Other warnings in the log
+
+Home Assistant puts its own words around the messages of this page. Look up
+the message that follows the colon here:
+
+- *Error fetching … data: …*: a device stopped answering. Its entities are
+  unavailable, and it is asked again by itself.
+- *Authentication failed while fetching … data: …* and *Config entry … could
+  not authenticate: …*: the device refused the password of your TP-Link
+  account (see [Credentials and logins](#credentials-and-logins)).
+- *Error setting up entry … for tapo_kasa*: the setup of the entry failed. Look
+  up the message that follows, or the error of the integration logged just
+  before it.
+- An entry that shows *Failed setup, will retry* in **Settings → Devices &
+  services**, as when its device is off as Home Assistant starts, tries again
+  by itself.
+
+The warnings of the integration below show in **Settings → System → Logs**,
+and none of them stops it. Those of one subject, such as the doorbell rings,
+the clock or the recordings, are described in its section above.
+
+| Warning | Meaning | What to do |
+|---|---|---|
+| *… is also set up in the … integration, with which it shares the few sessions of the device* | Two integrations drive the same device, which accepts only a few connections at a time | Remove the device from the other integration (see [Moving a device from another integration](configuration.md#moving-a-device-from-another-integration)) |
+| *A device suspended its logins without telling for how long, no login is sent to it for 30 minutes* | The device locked its login after a few refused attempts | Wait, and see [Credentials and logins](#credentials-and-logins) |
+| *Events of … are not received: …* | A first attempt to receive the detections of a camera failed. It is repeated by itself | Nothing, unless the repair *Detections of … are not received* follows: see [Detections](#detections) |
+| *Pairing with … failed: …* | The search started with *Pair new device* stopped, for the reason given | Check that the hub is available, put the device in pairing mode again, then press the button again |
+| *Batches refused by the device, given up for … queries or … seconds*, or the same about *Batches relayed to a child* or *Batches of relays to several children* | The device refused several requests sent at once: they are sent one by one for a while, which is slower | Nothing |
+| *Trigger log of … not read: …* or *Trigger logs of the devices paired with … not read: …* | The presses, turns and detections of the devices paired with the hub could not be read twice in a row. They are asked for again by itself | Check that the hub is available. What is older than 2 minutes when the hub answers again is not fired |
+| *A trigger log holds 50 new entries or more since it was last read, older ones are not fired* | A paired device reported more than Home Assistant takes at once, as after the hub was out of reach: the latest 50 are kept | Nothing |
+| *… refuses pages of 10 trigger log entries, 5 are asked for during 3600 seconds* | The hub gives what its devices report in smaller parts | Nothing |
+| *Time of … not read again, trigger log entries are aged by the time it reported before: …* | The hub did not tell its time, which serves to drop the presses that are too old | Nothing if it does not come back. If events are missing, see *No event fired* under [Devices paired with a hub](#devices-paired-with-a-hub) |
+| *Device listed by a hub left out, its identifier is malformed* or *Entry of a paired device skipped, its member … is malformed* | The hub describes a paired device in a way the integration cannot read: the device is not shown, or becomes unavailable | Update the hub in the Tapo app. If the device is still missing, [report it](#reporting-a-problem) |
+| *… reports detection … by more than 16 properties at once, the oldest forgotten* | The camera reports one detection from more sources than the integration follows: its sensor can turn off too early | [Report it](#reporting-a-problem) |
+
+Details: [error translation](../integration/architecture.md#error-translation).
+
 ## Debug logs
 
 - Enable debug logging for the integration to assist diagnosis, from the
-  integration page (**⋮ → Enable debug logging**), or with the
-  configuration below.
-- Before the integration is configured, enable it from **Developer tools →
+  integration page (**Settings → Devices & services → Tapo / Kasa → ⋮ → Enable
+  debug logging**), or with the configuration below.
+- Messages described as *info* or *debug* are only written while debug logging
+  is on, or with the configuration below, and only show in the downloaded log,
+  never in the list of the **Logs** page.
+- Before the integration is configured, enable it from **Settings → Tools →
   Actions**, with the `logger.set_level` action and the data
-  `custom_components.tapo_kasa: debug`, then retry the setup and download
-  the log from **Settings → System → Logs → ⋮ → Download full log**.
+  `custom_components.tapo_kasa: debug`, then retry the setup and download the
+  log from **Settings → System → Logs → Download logs**.
 - Credentials, session keys and stream addresses never appear in the log,
   even at debug level.
 
@@ -336,14 +616,15 @@ logger:
 - Download the diagnostics (**Settings → Devices & services → Tapo / Kasa →
   ⋮ → Download diagnostics**) and attach the file to your report, made with
   the problem report form of the repository of the integration.
-- The diagnostics hold, for each device of the entry, its model, firmware
-  and capabilities, how its refreshes fare, and its answers to the last
-  refresh, with the sensitive values masked (see
+- The diagnostics hold, for each device of the entry, its model, firmware and
+  capabilities, how its refreshes fare, and its answers to the last refresh,
+  with the sensitive values masked (see
   [Diagnostics](security-and-privacy.md#diagnostics)); for a hub, also the
-  state of its child list and of the list of the cameras it lists apart,
-  with whether it refused that list for good, the devices it lists that the
-  integration leaves out, whether another entry holds each device it lists,
-  and how its trigger logs are read.
+  state of the list of its paired devices and of the list of the cameras on
+  your Wi-Fi, with whether it refused that list for good, the devices it lists
+  that the integration leaves out, for each device it lists whether it is
+  shown, held by another entry, left to another hub or waiting, how the search
+  of the cameras it lists fares, and how its trigger logs are read.
 - Review the file before posting it publicly.
 - Owners of the devices can also help confirm the behaviours still
   unconfirmed: see

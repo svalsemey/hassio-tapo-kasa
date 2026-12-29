@@ -172,6 +172,7 @@ of the state of its download, for the tests that change them.
 import asyncio
 from collections import Counter, deque
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 from json import dumps, loads
@@ -648,6 +649,22 @@ class FakeDevice:
         )
         return device_id
 
+    @contextmanager
+    def displaced(self) -> Iterator[None]:
+        """Answer as another device, which took the address, within the context."""
+        own = dict(identity := self.identity)
+        identity.update(
+            {
+                "device_id" if self.dialect is TapoKasaDialect.SMART else "dev_id": "FF"
+                * 20,
+                "mac": "00-00-5E-00-53-7F",
+            }
+        )
+        try:
+            yield
+        finally:
+            identity.update(own)
+
     def set(self, method: str, response: FakeResponse) -> None:
         """Replace what the device answers to a method from now on."""
         self.responses[method] = response
@@ -735,6 +752,18 @@ class FakeDevice:
     def offer(self, device: FakeDevice) -> None:
         """Put a device in pairing mode, for the scans of the hub to find."""
         self.offered[device.device_id] = device
+
+    def adopt(self, hub: FakeDevice) -> None:
+        """Take the child list, the component list and the children of another hub.
+
+        The other hub is of the same family, and its children answer this
+        hub from then on, under the entries that hub lists them with.
+        """
+        for method in (CHILD_LIST[self.dialect], COMPONENT_LIST[self.dialect]):
+            self.set(method, hub.responses[method])
+        self.children = hub.children
+        for child in self.children.values():
+            child.parent = self
 
     def log(self, child_id: str, event: str, params: JsonObject | None = None) -> int:
         """Record an event of a child under the next id of the hub, now.
@@ -1190,6 +1219,12 @@ class FakeTransport(TapoKasaTransport):
             return self.device.handle(request)
         except TimeoutError as err:
             raise TapoKasaTimeoutError from err
+
+    @property
+    @override
+    def opened(self) -> object:
+        """Return the transport, which has no session to open, as the one it goes out on."""
+        return self
 
     @override
     def reset(self) -> None:

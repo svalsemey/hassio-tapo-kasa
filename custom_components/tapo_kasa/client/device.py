@@ -201,6 +201,7 @@ from .errors import (
     TapoKasaError,
     TapoKasaInvalidParamsError,
     TapoKasaMethodError,
+    TapoKasaOtherDeviceError,
     TapoKasaResponseError,
     TapoKasaRetryableError,
     TapoKasaTimeoutError,
@@ -788,6 +789,19 @@ def _info(
     )
 
 
+def _is_of(info: TapoKasaDeviceInfo, data: JsonObject) -> bool:
+    """Tell whether an identity a device answered may be the one of a known device.
+
+    Its identifier or its MAC address is enough, since the identifier may
+    change with a reset, and an identity that tells neither is taken as it is.
+    """
+    told = {
+        _text(data, "dev_id", "device_id") or "",
+        _mac(data.get(MAC_ADDRESS)),
+    } - {""}
+    return not told or not told.isdisjoint({info.device_id, info.mac})
+
+
 def _renewed(info: TapoKasaDeviceInfo, data: JsonObject) -> TapoKasaDeviceInfo:
     """Return an identity brought up to date with what the device says now.
 
@@ -878,7 +892,6 @@ class TapoKasaDevice:
     def __init__(
         self,
         protocol: TapoKasaProtocol,
-        connection: TapoKasaConnection,
         info: TapoKasaDeviceInfo,
         *,
         lenses: tuple[int, ...] = (),
@@ -897,7 +910,6 @@ class TapoKasaDevice:
         tells a camera a hub lists apart from its child list.
         """
         self.protocol = protocol
-        self.connection = connection
         self._info = info
         # Whether the device is a camera its hub lists apart from its child
         # list, which the hub relays nothing to.
@@ -965,6 +977,15 @@ class TapoKasaDevice:
         self._general_refused = False
 
     @property
+    def connection(self) -> TapoKasaConnection:
+        """Return the parameters known of the device, or of the hub that relays for it.
+
+        The login generation is the highest one the device proved, which may
+        be above the one it was opened with.
+        """
+        return self.protocol.transport.connection
+
+    @property
     def info(self) -> TapoKasaDeviceInfo:
         """Return the identity of the device, as last reported."""
         return self._info
@@ -1001,6 +1022,17 @@ class TapoKasaDevice:
             self._general_refused = False
 
     @property
+    def listed_mac(self) -> str:
+        """Return the MAC address of the entry the hub lists the device with.
+
+        The address is in lower case with colons, and empty for a device
+        reached directly or an entry without a usable address. Unlike the
+        address of the identity, which a relayed identity read renews, it
+        changes only with the entry the hub lists.
+        """
+        return "" if self.entry is None else _mac(self.entry.get(MAC_ADDRESS))
+
+    @property
     def snapshot(self) -> TapoKasaSnapshot:
         """Return the identity and the latest results, without any traffic.
 
@@ -1030,6 +1062,21 @@ class TapoKasaDevice:
             )
             for query, failures in self._failures.items()
         }
+
+    @property
+    def unanswered(self) -> frozenset[TapoKasaQuery]:
+        """Return the reads that may still bring their first values.
+
+        None of them was answered since the connection was made or since the
+        firmware or the components last changed: the device refused it a few
+        times, or it did not get its turn yet. A read given up after refusals
+        in a row is not among them.
+        """
+        return frozenset(
+            query
+            for query in self._queries
+            if query not in self._answered and self._failures[query] < _MAX_FAILURES
+        )
 
     @property
     def list_state(self) -> TapoKasaListState | None:
@@ -1075,6 +1122,19 @@ class TapoKasaDevice:
         backoff reports no hold of it.
         """
         return self._general_refused
+
+    def start_over(self) -> None:
+        """Forget what the device answered, for a caller that reads it anew.
+
+        The device was left unread for a while, as a camera whose own
+        connection reads it in place of its hub: its results tell nothing of
+        the moment, and neither do its refusals. The next refresh sends every
+        read again, and the snapshot holds the identity alone until then.
+        """
+        self._values.clear()
+        self._answered.clear()
+        self._failures.clear()
+        self._due.clear()
 
     async def async_refresh(
         self, wanted: Collection[TapoKasaQuery] | None = None, *, wait: bool = False
@@ -1302,8 +1362,10 @@ class TapoKasaDevice:
         a read, attempted again on a new session or a new connection when
         the first one was lost. The answer counts as one of a refresh, which
         sets when the read is due again. The error the device answers is
-        raised and leaves the read as it was. A camera a hub lists apart from
-        its child list is sent nothing, which raises TapoKasaMethodError.
+        raised and leaves the read as it was, and so does another device that
+        took the address, which is not asked and raises
+        TapoKasaOtherDeviceError. A camera a hub lists apart from its child
+        list is sent nothing, which raises TapoKasaMethodError.
         """
         if self.general:
             raise TapoKasaMethodError(method=query.method)
@@ -1545,6 +1607,19 @@ class TapoKasaDevice:
             owner=owner,
         )
 
+    def check_identity(self, outcome: JsonObject | TapoKasaDeviceError) -> None:
+        """Raise unless the answer to the identity read is one this device gives.
+
+        A child is told by the hub that relays for it, whose own identity
+        vouches for the connection.
+        """
+        if isinstance(outcome, TapoKasaDeviceError):
+            raise outcome
+        if not (identity := as_object(_at(outcome, self._identity_path))):
+            raise TapoKasaResponseError
+        if self._child_id is None and not _is_of(self.info, identity):
+            raise TapoKasaOtherDeviceError
+
     async def _async_state(
         self,
         now: float,
@@ -1556,7 +1631,9 @@ class TapoKasaDevice:
 
         The identity read is always among them: its refusal is raised, and so
         is TapoKasaResponseError for an answer without the identity, which
-        cannot be read as the state of any device. A camera paired with a hub
+        cannot be read as the state of any device, and TapoKasaOtherDeviceError
+        for the identity of another device, which the network gave the address
+        of this one while the client ran. A camera paired with a hub
         waits behind the state poll and the events of the hub, in the class
         of slow reads, with an owner in turn with the other devices of the
         hub, but within the time limit of any read: the hub may have to wake
@@ -1576,12 +1653,10 @@ class TapoKasaDevice:
             owner=owner,
         )
         for (query, _), outcome in zip(sent, outcomes, strict=True):
-            if query is not self._identity:
-                continue
-            if isinstance(outcome, TapoKasaDeviceError):
-                raise outcome
-            if not as_object(_at(outcome, self._identity_path)):
-                raise TapoKasaResponseError
+            if query is self._identity:
+                self.check_identity(outcome)
+        if self._child_id is None:
+            self.protocol.vouch()
         self._keep(sent, outcomes, now)
         self.info = _renewed(self.info, self._identity_data)
         self._macs = _paired(self._values, self._macs)
@@ -2192,7 +2267,6 @@ class TapoKasaDevice:
         """
         child = TapoKasaDevice(
             self.protocol,
-            self.connection,
             _info(
                 entry,
                 TapoKasaDialect.SMART if kind in SUB_GHZ_KINDS else self.info.dialect,
@@ -2342,7 +2416,6 @@ async def async_connect(
         _, identity, path = _VOCABULARIES[dialect]
         device = TapoKasaDevice(
             protocol,
-            connection,
             _info(
                 as_object(_at(values[identity.key], path)),
                 dialect,
@@ -2353,6 +2426,11 @@ async def async_connect(
             values=values,
             removal_lists=removal_lists,
         )
+        protocol.identify_by(
+            TapoKasaRequest(method=identity.method, params=identity.params),
+            device.check_identity,
+        )
+        protocol.vouch()
         if device.info.kind is TapoKasaDeviceKind.HUB:
             await device.async_read_children()
         opening.pop_all()

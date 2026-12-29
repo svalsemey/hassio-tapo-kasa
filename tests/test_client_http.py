@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import count
 from json import dumps, loads
 import logging
+from math import inf
 from pathlib import Path
 import ssl
 from traceback import format_exception
@@ -61,6 +62,8 @@ from pytest_homeassistant.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 from yarl import URL
+
+from homeassistant.helpers.json import json_bytes
 
 from .conftest import logged_text
 from .strategies import JSON_OBJECTS
@@ -586,6 +589,31 @@ def test_decode_json_bounds_the_nesting(depth: int, accepted: bool) -> None:
         TapoKasaHttpResponse(status=200, body=text.encode(), cookies={}).json()
 
 
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        pytest.param("18446744073709551615", 2**64 - 1, id="largest"),
+        pytest.param("-9223372036854775808", -(2**63), id="smallest"),
+        pytest.param("18446744073709551616", 2.0**64, id="one_more"),
+        pytest.param("-9223372036854775809", -(2.0**63), id="one_less"),
+        pytest.param("1" + "0" * 30, 1e30, id="far_beyond"),
+        pytest.param("1" + "0" * 400, inf, id="beyond_float"),
+        pytest.param("-" + "9" * 5000, -inf, id="thousands_of_digits"),
+    ],
+)
+def test_decode_json_reads_integers_within_64_bits(text: str, number: float) -> None:
+    """Test that an integer no file of Home Assistant can hold is read as a float.
+
+    The rest of the answer is read as it is, and Home Assistant can write
+    all of it, which it could not with the integer.
+    """
+    decoded = decode_json(f'{{"error_code": 0, "result": [{text}]}}')
+
+    assert decoded == {"error_code": 0, "result": [number]}
+    assert type(decoded["result"][0]) is type(number)
+    assert json_bytes(decoded)
+
+
 @pytest.mark.parametrize("text", ["", "[1]", "{", '"text"', "null"])
 def test_decode_json_rejects_text(text: str) -> None:
     """Test that a text which is not an object is reported as a wrong answer."""
@@ -593,6 +621,28 @@ def test_decode_json_rejects_text(text: str) -> None:
         decode_json(text)
 
     assert str(raised.value) == "Unexpected answer from the device"
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        pytest.param(rb'"Garden \ud83d"', "Garden \ufffd", id="escaped"),
+        pytest.param(rb'"\ude00 Garden"', "\ufffd Garden", id="second_half"),
+        pytest.param(b'"Garden \xed\xa0\xbd"', "Garden \ufffd", id="raw"),
+        pytest.param(
+            rb'"\ud83c\udf33 \ud83d"', "\U0001f333 \ufffd", id="next_to_a_pair"
+        ),
+        pytest.param(rb'"\ud83c\udf33"', "\U0001f333", id="pair"),
+    ],
+)
+def test_decode_json_replaces_half_a_character(text: bytes, name: str) -> None:
+    """Test that half of a surrogate pair is replaced, in a value as in a key.
+
+    Neither the file of a registry nor a message to the interface can hold
+    one, while a complete pair is a character as any other.
+    """
+    assert decode_json(b'{"a":%b}' % text) == {"a": name}
+    assert decode_json(b"{%b:1}" % text) == {name: 1}
 
 
 @pytest.fixture
@@ -1100,6 +1150,29 @@ def test_decode_json_is_total(data: bytes | str) -> None:
     """Test that any input decodes to an object or raises the response error."""
     with suppress(TapoKasaResponseError):
         assert isinstance(decode_json(data), dict)
+
+
+@given(
+    st.dictionaries(
+        texts := st.text(st.characters(exclude_categories=()), max_size=8),
+        st.recursive(
+            texts, lambda values: st.lists(values) | st.dictionaries(texts, values)
+        ),
+    ),
+    st.booleans(),
+)
+def test_decoded_texts_can_be_written(value: dict[str, Any], escaped: bool) -> None:
+    """Test that every text an object holds can be written as UTF-8, whatever its text.
+
+    An object whose texts could all be written comes back as it was.
+    """
+    text = dumps(value, ensure_ascii=escaped)
+    written = dumps(decoded := decode_json(text), ensure_ascii=False)
+
+    assert written.encode().decode() == written
+    with suppress(UnicodeEncodeError):
+        dumps(value, ensure_ascii=False).encode()
+        assert decoded == value
 
 
 @given(

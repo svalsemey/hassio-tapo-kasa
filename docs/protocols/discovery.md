@@ -80,7 +80,7 @@ Three ways lead to the connection parameters of a device:
 | Feature | Status |
 |---|---|
 | Current probe sent to one host (ports 20002 and 20004) | Implemented |
-| Current probe broadcast to a whole network | Not implemented: the integration only identifies the address the user typed or DHCP reported |
+| Current probe sent to a whole network, by broadcast and address by address | Implemented for one purpose: the entry of a hub looks for the cameras and doorbells the hub lists apart, and offers the other cameras, doorbells, chimes and hubs that answer (see [Search of a network](#search-of-a-network)). Without the entry of such a hub nothing is searched for |
 | Decryption of the encrypted block of camera answers | Not implemented: nothing in it is needed to choose the connection parameters |
 | Legacy probe on UDP 9999 | Partially implemented: sent alongside the current probe, only to tell a first-generation Kasa device from a silent one, which is then refused as unsupported |
 | Identification over TCP | Implemented: the TPAP `discover` request, the first exchange of a KLAP handshake, the AES key exchange and the first request of a camera login, in that order; the legacy XOR port is not tried |
@@ -408,6 +408,11 @@ absorbs the datagrams lost on a busy wireless network. A device answers
 within a fraction of a second when it answers at all. A device answers each
 probe it receives, so a client that sends several probes gets several
 answers and keeps the first one per source address.
+
+A client that searches a whole network needs no more than one datagram per
+address and per search when it repeats the search later. A sleeping battery
+camera or doorbell only answers on port 20004, so such a client reaches both
+ports, at once or from one search to the next.
 
 Unconfirmed: whether devices echo the serial number of the probe in their
 answer (captured answers carry 0); a capture of an answer to a probe with a
@@ -825,8 +830,10 @@ logs or diagnostics as they are.
 | Situation | Code | What happens |
 |---|---|---|
 | The user adds a device by address (optional port) | `custom_components/tapo_kasa/config_flow.py`, `TapoKasaConfigFlow.async_step_user`, `async_step_probe`, `_async_identify`, `async_step_identified` | `async_probe` runs in a task behind a progress screen (`async_step_probe`); the family it found, when it found one, is checked with `device_kind`; a failure returns to the address form with the error key of `_error`: `account_locked` (with the minutes left), `third_party_compatibility`, `unsupported_device` or `cannot_connect`. `async_step_identified` then claims the device (`_async_claim`) and asks for the account: `account` step for the smart dialect (e-mail and password), `cloud_password` step for the camera dialect (password only, user name `admin`) |
-| DHCP reports a device | `TapoKasaConfigFlow.async_step_dhcp` | The MAC address of the lease is taken as the unique id first (`_async_bind`): a device that has an entry is recognised before anything is sent to it, and its entry follows it to the new address; a second DHCP flow for a device already being set up stops there. Any other device is identified with `async_probe`; a failure aborts the flow with the error key as its reason (`account_locked`, `invalid_auth`, `third_party_compatibility`, `unsupported_device`, `cannot_connect`), each translated. A device identified over HTTP keeps the MAC address of the lease. The device is offered for setup (`discovery_confirm` step) under the model the probe revealed, else the host name before its first underscore, upper-cased. A device whose MAC address the hub of a loaded entry lists, as a camera an H500 lists, is offered with the step `discovery_confirm_hub` instead, which names the hub and tells that the device will then be reached directly and that the hub no longer shows it. A device no hub lists by its MAC address is looked for again, once the account is accepted, by the identifier it reported at login, as some camera hub firmware may list a camera with the MAC address of the hub (Unconfirmed): a hub that lists that identifier is named in the step `hub_confirm` before the device is added (see [camera-hubs.md](../devices/camera-hubs.md#one-device-per-product)) |
-| The user moves an entry to another address | `TapoKasaConfigFlow.async_step_reconfigure`, `async_step_reconfigure_host` | Same identification; the device must have the MAC address of the entry; the parameters found go through `renewed_connection`, which keeps the higher login generation and refuses another dialect or a weaker scheme as `unsupported_device`; `async_step_identified` then logs in with the stored account to make sure the device at the new address is the one of the entry |
+| DHCP reports a device | `TapoKasaConfigFlow.async_step_dhcp` | The MAC address of the lease is taken as the unique id first (`_async_bind`): a device that has an entry is recognised before anything is sent to it, and its entry follows it to the new address; a second DHCP flow for a device already being set up stops there. Any other device is identified with `async_probe`; a failure aborts the flow with the error key as its reason (`account_locked`, `invalid_auth`, `third_party_compatibility`, `unsupported_device`, `cannot_connect`), each translated. A device identified over HTTP is known by the MAC address of the lease until the login: the address it reports then replaces that one, which it only keeps when it reports no usable address (`_async_recognise`, see [After the probe](#after-the-probe)). The device is offered for setup (`discovery_confirm` step) under the model the probe revealed, else the host name before its first underscore, upper-cased, when it reads as a model (`read_model`), else `TP-Link`: any host chooses its own name, and the form renders it as formatted text. A device whose MAC address the hub of a loaded entry lists, as a camera an H500 lists, is offered with the step `discovery_confirm_hub` instead, which names the hub and tells that the camera will not show twice in Home Assistant and stays linked to the hub; it is dropped with `unsupported_device` when it does not speak the camera dialect. The hub and the name of the device are looked up again each time the confirmation is shown, so that a hub that connected meanwhile is named. The offer keeps the address the device was found at: a second report of the same device, with another address or not, ends without changing it, and a device that left that address is added by its current one, which closes the offer. A device no hub lists by its MAC address is looked for again, once the account is accepted, by the identifier and the MAC address it reported at login, as some camera hub firmware may list a camera with the MAC address of the hub (Unconfirmed): a hub that lists it is named in the step `hub_confirm` before the device is added (see [camera-hubs.md](../devices/camera-hubs.md#one-device-per-product)) |
+| The search of a hub entry finds a device | `custom_components/tapo_kasa/discovery.py`, `TapoKasaCameraSearch`; `TapoKasaConfigFlow.async_step_integration_discovery` | The answer to the search gives an address and a MAC address. A name comes with them: the one a camera the hub lists has in Home Assistant, or the model any other device announced, if any. The rest is the DHCP flow, `async_probe` sent to that address alone included, with two differences: the answer moves only an entry that waits for its device (setup retry) under an IP address the device has left, and a host that identifies under another MAC address than the one it answered with is dropped with `unsupported_device`, since any host may answer in the name of a device |
+| A discovered device takes a login that exposes the password | `TapoKasaConfigFlow.async_step_older_login`, `TapoKasaConnection.exposes_password` | On the AES scheme of the SMART dialect, and on the camera channel (`passthrough`) with a login version below 3 or unknown, a host receives a form of the password it can use again before it proves that it knows it. After either confirmation, the user is asked to check in the Tapo app that the address is the one of the device, before the account is asked for. Never asked for an address the user typed, nor for an entry being updated |
+| The user moves an entry to another address | `TapoKasaConfigFlow.async_step_reconfigure`, `async_step_reconfigure_host` | Same identification; the parameters found go through `renewed_connection`, which keeps the higher login generation and refuses another dialect or a weaker scheme as `unsupported_device`. A device that announces a usable MAC address (neither all zeros nor all ones) other than the one of the entry ends the flow with `unique_id_mismatch` before the login, so that it is sent no password. `async_step_identified` then logs in with the stored account, and the device must be the one of the entry, by the identifier the entry keeps or by its MAC address. The stored parameters and account are those the entry has when the form is submitted; after a failure the form comes back with the address and the port typed |
 | An entry is set up and its device refuses its stored login scheme | `custom_components/tapo_kasa/__init__.py`, `_async_connect` | See [Identification again after a firmware update](#identification-again-after-a-firmware-update) |
 
 The DHCP matchers of `custom_components/tapo_kasa/manifest.json`:
@@ -905,7 +912,7 @@ without an offer and an answer that is not the one of a device give
 | Item | Value in the code |
 |---|---|
 | Ports | `_DISCOVERY_PORTS = (20002, 20004)` for the current probe; `_LEGACY_PORT = 9999` for the legacy one |
-| Sockets | One datagram endpoint per port, created with `loop.create_datagram_endpoint(remote_addr=(host, port), family=AF_INET)`: each socket is connected to the host, so only datagrams from that host and port are received. No broadcast, no `SO_BROADCAST` |
+| Sockets | One datagram endpoint per port, created with `loop.create_datagram_endpoint(remote_addr=(host, port), family=AF_INET)`: each socket is connected to the host, so only datagrams from that host and port are received. No broadcast (the search of a network has a socket of its own, see [Search of a network](#search-of-a-network)) |
 | Sending | The current probe to both of its ports and the legacy probe to its port, all at once, again every `_DISCOVERY_INTERVAL = 0.7` s, within `_DISCOVERY_WINDOW = 2.0` s: at most three times per port |
 | Current datagram | `_frame(payload, serial)`: header `_HEADER = Struct(">BBHHBBII")` with version `_FRAMING_VERSION = 2`, type `_MESSAGE_TYPE = 0`, operation `_OPERATION_PROBE = 1`, flags `_PROBE_FLAGS = 0x11`, reserved 0, a random 32-bit serial per call (`randbits(32)`), checksum computed over the datagram with `_CHECKSUM_SEED = 0x5A6B7C8D` at `_CHECKSUM_OFFSET = 12` |
 | Payload | `_payload()`: `{"params":{"rsa_key":"<PEM>"}}` with a fresh RSA key of `_RSA_BITS = 2048` bits and exponent `_RSA_EXPONENT = 65537`, generated once per process (`functools.cache`) in the executor, outside the event loop. The private key is dropped at once: the encrypted block of camera answers is never decrypted |
@@ -913,6 +920,70 @@ without an offer and an answer that is not the one of a device give
 | Receiving | `_DiscoveryProtocol.datagram_received`: for the current probe, the 16-byte header is skipped without being checked and bytes 16 onwards are decoded as a JSON object, the first answer whose `result` member is an object being kept; for the legacy probe, the answer is de-obfuscated (`_clarify`) and kept when its `system.get_sysinfo` (or the `system` object nested in it, as cameras answer) names a family in `mic_type` or `type` (`_LEGACY_FAMILY_MEMBERS`). A datagram that is not JSON or holds nothing of that is ignored, and so is every datagram after the first one kept |
 | Decision | A description ends the wait at once and is used, even when the legacy probe was answered too. A legacy answer with no description by the end of an interval raises `TapoKasaUnsupportedError(scheme="xor")` (`_LEGACY_SCHEME`): first-generation Kasa devices are not driven |
 | Failures | A host name that does not resolve to an IPv4 address, an IPv6 address, a network that refuses the sockets and the end of the window all count as silence (`OSError`, which includes the timeout). The sockets are closed in every case |
+
+### Search of a network
+
+`async_announcements(broadcasts, *, turn, hosts=(), sweep_turn=0, wanted=(),
+networks=()) -> TapoKasaSearchResult` in
+`custom_components/tapo_kasa/client/probe.py` asks many addresses for their
+description at once. It identifies nothing: it tells which device answers
+from which address, and whoever uses the result identifies that address
+alone with `async_probe`. Its only user is the camera search of a hub entry
+(`custom_components/tapo_kasa/discovery.py`), which decides when to search,
+what to sweep and what an answer is worth; those rules are in
+[Camera search](../integration/architecture.md#camera-search).
+
+**Sending**
+
+| Item | Value in the code |
+|---|---|
+| Socket | One endpoint, `local_addr=("0.0.0.0", 0)` (`_SEARCH_ADDRESS`), `family=AF_INET`, `allow_broadcast=True`, connected to no peer: a device answers to the source address and port of the datagram, from its own address |
+| Datagram | The current probe of [Datagram layout](#datagram-layout), one serial number and one RSA key for the whole search. The legacy probe is not sent: only Kasa devices of the first generation answer it, their cameras included, and the integration drives none of them, so an answer would start nothing |
+| Destinations | Each broadcast address given, in ascending order, then each host given, in its order; one datagram each |
+| Port | One port per search and per kind of destination: `_DISCOVERY_PORTS[turn % 2]` for the broadcasts, `_DISCOVERY_PORTS[sweep_turn % 2]` for the hosts. An even turn takes 20002, on which most devices answer, an odd one 20004, the only port of a battery device asleep, so that two searches in a row reach both |
+| Pace | 50 ms between two datagrams (`_SWEEP_SPACING`), 20 per second: about 13 s for the hosts of a /24 network. The answers are awaited `_DISCOVERY_WINDOW` = 2 s after the last datagram, those that come meanwhile being read as well |
+| Failures | A socket that cannot be opened, or a search none of whose datagrams could be sent, raises `TapoKasaConnectionError`. An address without a route costs only its own datagram ("%s of the %s datagrams of a search could not be sent: %r", debug, with the latest error of the system and no address). `TapoKasaSearchResult.swept` tells whether at least one host was sent its datagram. The socket is closed in every case, a cancellation included |
+
+**Hosts of a sweep** (`sweep_hosts(host, networks)`): the 253 other hosts of
+the /24 network of `host`, without the network and the broadcast addresses,
+when `host` is a private IPv4 address, neither loopback nor link-local, that
+is on none of `networks`, the networks of Home Assistant. Otherwise nothing:
+a broadcast reaches a device on one of these networks, and a host name, a
+public address or an IPv6 address gives no network to sweep.
+
+**Reading an answer** (`read_announcement(datagram, host, networks)`). Any
+host may send one, whatever was asked, so an answer is kept only when all of
+this holds, and nothing it holds raises an error:
+
+| Check | Rule |
+|---|---|
+| Size | More than the 16 bytes of the header, at most 4096 bytes (`_ANNOUNCEMENT_LIMIT`); devices send 300 to 1500 |
+| Source | An IPv4 address that is private or on one of `networks`, and is neither unspecified, loopback, link-local nor `255.255.255.255` |
+| Content | The bytes after the header are a JSON object whose `result` is an object; the header itself is not examined |
+| `mac` | Six bytes of hexadecimal, with or without separators, written lower case with colons |
+
+`TapoKasaAnnouncement` then holds `host` (the source of the datagram, never
+the `ip` member, which is only what the device believes), `mac`, `model` and
+`device_type` (`None` when it is not a text). A model
+(`read_model`) is the part of `device_model` before the first `(`, trimmed,
+when it is 1 to 64 letters, digits, spaces, `+`, `/` and `-` that start with
+a letter or a digit, else `None`. No other member is read.
+
+**Answers kept.** The first answer of each MAC address is kept. A MAC
+address that answers from two addresses is left out altogether, since one of
+the two hosts is not the device and nothing tells which. The devices of
+`wanted` are always kept; the others up to 256 per search
+(`_OTHER_DEVICES`), the rest being ignored ("More than %s devices answered a
+search, the others are ignored", debug, once per search).
+
+**Families.** `CAMERA_FAMILIES` (`SMART.IPCAMERA`, `SMART.TAPODOORBELL`) are
+the devices a hub can list apart; `OFFERED_FAMILIES` adds `SMART.TAPOCHIME`,
+`SMART.TAPOHUB` and `SMART.KASAHUB`, the devices the search offers besides.
+An answer of any other family starts nothing.
+
+Unconfirmed: that a battery device asleep answers a broadcast on 20004 as it
+answers a datagram sent to it alone; a capture of a search with such a
+device on the network would confirm it.
 
 ### Decision rules of the integration
 
@@ -927,14 +998,14 @@ another type counts as absent.
 | 3 | Login version = `mgt_encrypt_schm.lv` when it is a positive integer, else the highest element of the top-level `encrypt_type` array that reads as a decimal number of at most four digits (text or integer), else none | `as_integer(..., 1)` (`client/models.py`), `_generation`, `_GENERATION_DIGITS = 4` |
 | 4 | SPAKE2+ offered when the array `tpap.pake` holds the integer 2 | `_SPAKE_SUITE = 2` |
 | 5 | Scheme = `mgt_encrypt_schm.encrypt_type` when it is a non-empty string, else `encrypt_info.sym_schm` when it is a non-empty string, else `AES` when HTTPS is announced and the login version is 3 (`SECURE_GENERATION`), else `TPAP` when SPAKE2+ is offered, else none | `_SCHEME_AES`, `_SCHEME_KLAP`, `_SCHEME_TPAP` |
-| 6 | Camera dialect when the family is `SMART.IPCAMERA` or `SMART.TAPODOORBELL` (`_CAMERA_FAMILIES`), or when HTTPS is announced and the scheme is `AES` or `TPAP` (`_CAMERA_SCHEMES`): the latter is how a camera hub (H200, H500) is told from a smart hub of the same family | |
+| 6 | Camera dialect when the family is `SMART.IPCAMERA` or `SMART.TAPODOORBELL` (`CAMERA_FAMILIES`), or when HTTPS is announced and the scheme is `AES` or `TPAP` (`_CAMERA_SCHEMES`): the latter is how a camera hub (H200, H500) is told from a smart hub of the same family | |
 | 7 | Transport (`TapoKasaEncryption`): in the camera dialect, `TPAP` when SPAKE2+ is offered or the scheme is `TPAP`, else `PASSTHROUGH`; in the SMART dialect, the transport of the scheme in `_SMART_SCHEMES` (`AES`, `KLAP` or `TPAP`), none for any other scheme | `_SMART_SCHEMES` |
 | 8 | HTTPS flag and announced port: in the camera dialect, HTTPS when announced, for `PASSTHROUGH`, and for `TPAP` when `tpap.tls` is a positive integer, with `tpap.port` (TPAP only) else `mgt_encrypt_schm.http_port`; for a SMART device on `TPAP`, the TLS setting and port of its offer, read by `offered_channel` (the usual settings for what it leaves out: `tls` 0, port 80, suite 2); otherwise the announced HTTPS flag and `mgt_encrypt_schm.http_port`. A port is kept when it is an integer from 1 to 65535 | `offered_channel` in `client/tpap.py` |
 | 9 | Refused with `TapoKasaUnsupportedError(scheme=<scheme in lower case>)` when the family does not start with `SMART` (`_FAMILY_PREFIX`), when it is `SMART.TAPOROBOVAC` (`_UNDRIVEN_FAMILIES`), when no transport was found, or when a SMART device offers a SPAKE2+ login the client cannot take (setup mode `pake` 0, no suite 2, `tls` other than 0 or 1, a port out of range); `dac` and `noc` are not looked at | |
 | 10 | Port = the port given by the caller, else the announced one, else `KLAP_PORT = 80` without HTTPS, `CAMERA_PORT = 443` in the camera dialect, `KLAP_HTTPS_PORT = 4433` otherwise | |
 | 11 | Dialect (`TapoKasaDialect`): `CAMERA` or `SMART` | |
 | 12 | Login version stored: for `KLAP`, `max(lv, 2)` when a version was found (every smart-dialect device speaks KLAP version 2), else none, in which case the KLAP transport checks both versions; for every other transport, as found | |
-| 13 | MAC address: `mac` with hyphens or colons removed must be 6 bytes of hexadecimal, stored lower case and colon separated (`_mac`); model: `device_model` before the first `(`, trimmed (`_model`) | |
+| 13 | MAC address: `mac` with hyphens or colons removed must be 6 bytes of hexadecimal, stored lower case and colon separated (`_mac`); model: `device_model` before the first `(`, trimmed, when it reads as a model (`read_model`, see [Search of a network](#search-of-a-network)), else `None` | |
 
 The `tpap_preferred` member of a UDP answer is not read: a device that
 announces `KLAP` or `AES` is driven with that scheme, and only its refusal
@@ -1035,9 +1106,9 @@ device that stays silent over UDP is reported unsupported (or unreachable).
 |---|---|---|
 | Family check | `custom_components/tapo_kasa/client/device.py`, `device_kind` | Run by the config flow when the probe revealed a family. A family ending in `HUB` is a hub in both dialects (smart hubs H100, H110, KH100; camera hubs H200, H500). Otherwise, in the smart dialect only a family containing `CHIME` is accepted; every other smart family (plugs, switches, bulbs) raises `TapoKasaUnsupportedError`, shown as `unsupported_device`. In the camera dialect a family containing `DOORBELL` is a doorbell, anything else a camera. A device identified over HTTP is checked the same way once its identity is read after login |
 | Login | `TapoKasaConfigFlow._async_login` | One login, with `retries=0`, so that a refused account is presented once. A device that refuses the login by announcing another scheme (`TapoKasaUnsupportedError` with a scheme the client speaks, `_announced_scheme`) is tried once more with that scheme, through `renewed_connection`, without any further attempt on the account. A login still refused that way gives `login_scheme`; a compatibility refusal gives `third_party_compatibility` |
-| Identity | `TapoKasaConfigFlow._async_bind`, `_async_claim` | The MAC address revealed by the probe is the unique id of the entry (`format_mac`). A device identified over HTTP gets the MAC address read at login; a device without a usable MAC address is refused. Before the login, a device without a known MAC address is matched with the entries by host and port |
-| Storage | `TapoKasaConfigFlow._async_login` | Entry data: `host`, `username`, `password`, `connection`, `kind` and `device_id`. `connection` holds `TapoKasaConnection.as_dict()` without the host: `port`, `encryption` (`passthrough`, `tpap`, `klap` or `aes`), `dialect` (`camera` or `smart`), `https`, `login_version`. `kind` is the kind of the device read at login and `device_id` the identifier it reported then. Every flow that logs in stores both: the addition of a device by hand or from its discovery, a reauthentication and a new address; the reconfiguration of the camera account alone does not log in and keeps them, and the setup of the entry never writes them |
-| Parameters found again | `custom_components/tapo_kasa/coordinator.py`, `renewed_connection` | Parameters found again (reconfigure, identification at setup, scheme change at login) must keep the dialect and must not name a weaker scheme (`_STRENGTHS`: `aes` below `klap` below `tpap` in the SMART dialect, `passthrough` below `tpap` in the camera dialect), else `TapoKasaUnsupportedError` without a scheme. They keep the highest login generation known: the one found or the one stored |
+| Identity | `TapoKasaConfigFlow._async_bind`, `_async_claim`, `_async_recognise` | The MAC address revealed by the probe is the unique id of the entry (`mac_identifier`). An address of all zeros or all ones counts as none, in the answer of the probe as at the login. Before the login, a device without a known MAC address is matched with the entries by host and port. The login gives the address and the identifier of the device for good (`_async_recognise`). The identifier comes first: the device of an entry is told by the one that entry keeps (`device_id`), whatever MAC address it reports, so that a flow that updates the entry goes on, and one that adds a device ends with `already_configured` and gives the entry the new host, except that the search of a hub entry only gives it to an entry that waits for its device under an IP address. For any other device, the MAC address read then outweighs the one of the probe, of the lease or of the search, an entry that already has it aborts the flow (`already_configured`), an entry being updated accepts no other device (`unique_id_mismatch`), and a device found by the search of a hub entry that turns out to be another one is dropped with `unsupported_device`. A device that reports no usable address keeps the one it was found with or the one of the probe, and is refused with `unsupported_device` without any |
+| Storage | `TapoKasaConfigFlow._async_login` | Entry data: `host`, `username`, `password`, `connection`, `kind` and `device_id`. `connection` holds `TapoKasaConnection.as_dict()` without the host: `port`, `encryption` (`passthrough`, `tpap`, `klap` or `aes`), `dialect` (`camera` or `smart`), `https`, `login_version`. `kind` is the kind of the device read at login and `device_id` the identifier it reported then. Every flow that logs in stores both: the addition of a device by hand or from its discovery, a reauthentication and a new address; the reconfiguration of the camera account alone does not log in and keeps them, and the setup of the entry never writes them. `connection` is stored at the login generation the device proved (`TapoKasaDevice.connection`, see [Downgrade protection](camera-channel.md#downgrade-protection)), by these flows and by every setup of the entry that opens the device |
+| Parameters found again | `custom_components/tapo_kasa/client/probe.py`, `renewed_connection` | Parameters found again (reconfigure, identification at setup, scheme change at login) must keep the dialect and must not name a weaker scheme (`_STRENGTHS`: `aes` below `klap` below `tpap` in the SMART dialect, `passthrough` below `tpap` in the camera dialect), else `TapoKasaUnsupportedError` without a scheme. They keep the highest login generation known: the one found or the one stored |
 | Automatic ports | `custom_components/tapo_kasa/client/const.py`, `AUTOMATIC_PORTS` | 443, 80 and 4433 are the ports the probe chooses by itself. Any other stored port was chosen by the user: it is passed again to `async_probe` and `async_probe_spake` when the device is identified anew, and offered back by the address form of a reconfiguration |
 
 ### Identification again after a firmware update
@@ -1060,7 +1131,7 @@ a firmware update changes it. It handles both cases at setup, in
 | SPAKE2+ first | When the stored scheme is not TPAP and the refusal is a compatibility refusal or names TPAP, `async_probe_spake` asks the device for the SPAKE2+ login alone, since its UDP answer may still announce the older scheme. Parameters found that way are opened at once; a device that refuses them in turn with `TapoKasaUnsupportedError` is logged ("%s refuses the SPAKE2+ login it offers, identifying it in full") and identified in full. A `TapoKasaCompatibilityError` of that login (a camera that refuses `pake_register`, see [tpap.md](tpap.md#third-party-compatibility)) settles the cause: the full identification is skipped and the failure row below applies, with the stored parameters kept. A camera that takes `pake_register` and refuses the proof raises `TapoKasaAuthError`, which starts the reauthentication |
 | Full identification | `async_probe` with the port above |
 | Check | `renewed_connection(known, found)`: another dialect or a weaker scheme is refused, the higher login generation is kept |
-| Login and storage | The device is opened with the parameters found; the entry data are updated only once that login succeeded, so that a transient or forged answer never replaces the parameters of the latest successful login |
+| Login and storage | The device is opened with the parameters found; the entry data are updated only once that login succeeded and the identity read told that the device is the one of the entry, so that a transient or forged answer never replaces the parameters of the latest successful login. They are stored at the login generation the device proved, as at every setup, and not at all when a flow changed the data of the entry meanwhile |
 | Failure | A compatibility refusal raises the `third_party_compatibility` repair issue at once and is not counted. Any other unsupported answer of these steps (`TapoKasaUnsupportedError`, with or without a scheme, from `async_probe_spake`, `async_probe`, `renewed_connection` or the login with the parameters found) adds one to the count of the entry in `_SCHEME_REFUSALS`, a counter by entry id kept in the data of Home Assistant, and the `login_scheme` repair issue is raised once the count reaches `_SCHEME_FAILURES` (2), since a device still starting after its update may offer nothing usable at first. The count is kept in memory only, so a restart of Home Assistant starts it over; a setup that fails for another reason (a device out of reach, refused credentials, a lockout, a compatibility refusal) leaves it as it is, so the two attempts need not follow each other; only a successful setup and the removal of the entry clear it. The setup raises `ConfigEntryNotReady`, retried after `_COMPATIBILITY_RETRY = 30` s for a compatibility refusal; a lockout met on the way raises the `device_locked` repair issue and is retried after the time the device announced, or after `LOCKOUT_DELAY` (1800 s, `custom_components/tapo_kasa/client/const.py`) when it announced none |
 | Success | The count of refused attempts and the repair issues of `_LOGIN_ISSUES` (`login_scheme`, `third_party_compatibility`, `device_locked`) are cleared |
 
@@ -1083,8 +1154,13 @@ AES-128-CBC) for the key of the probe. It can lose probes, send noise before
 the answer and refuse endpoints. Its descriptions `CAMERA`, `CAMERA_SPAKE`,
 `CAMERA_HUB`, `STORAGE_HUB`, `CHIME`, `CHIME_SPAKE`, `CHIME_KEY_EXCHANGE`,
 `HUB`, `HUB_KLAP`, `HUB_SPAKE`, `KASA_HUB` and `IR_HUB` are typical
-answers. `tests/test_client_probe.py` holds the decision cases summarised
-above, the frame vectors below, the legacy cases, the HTTP identification
+answers. For a search it hands out one endpoint that may broadcast, and answers each
+datagram with every neighbour (`DiscoveryNeighbour`) its destination
+reaches: the limited broadcast, a directed broadcast or one host.
+`tests/test_client_probe.py` holds the decision cases summarised
+above, the frame vectors below, the search of a network (ports by turn,
+answers refused, two hosts with one MAC address, bounds, failures of the
+socket), the legacy cases, the HTTP identification
 cases (each scheme, the `discover` offers, the camera that turns the client
 away, locked devices) and the cases of `async_probe_spake`.
 
@@ -1093,7 +1169,8 @@ away, locked devices) and the cases of `async_probe_spake`.
 | Feature | Status |
 |---|---|
 | Current probe, unicast to one host, ports 20002 and 20004, three sendings | Implemented |
-| Broadcast discovery of every device of a network | Not implemented |
+| Search of a network, by broadcast and by a sweep of a /24 network no broadcast reaches | Implemented for the entry of a hub that lists cameras or doorbells apart from its child list (H200, H500) |
+| Search of a network without such a hub | Not implemented: DHCP discovery finds the devices |
 | Decryption of `encrypt_info` | Not implemented (not needed for the parameters) |
 | Reading of the sleep and battery members of the 20004 answer of battery devices | Not implemented |
 | Legacy probe on UDP 9999 | Partially implemented: sent alongside the current probe to recognise a first-generation Kasa device, which is refused |
@@ -1174,6 +1251,7 @@ ciphertext
   whether cameras then leave `encrypt_info` out.
 - Whether devices echo the serial number of the probe in their answer.
 - Which devices answer only on UDP 20004 when awake.
+- Whether a battery device asleep answers a broadcast on UDP 20004.
 - The JSON types of `battery_charging`, `power_save_status` and `lens_mask`
   in the 20004 answer of a sleeping battery device; the short
   `"sleep": false` blips; that a device ignores a connection attempt from its

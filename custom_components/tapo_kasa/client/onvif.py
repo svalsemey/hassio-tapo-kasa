@@ -239,14 +239,14 @@ _TAPO_ITEMS: Final = {
 }
 
 # Detections by normalised topic and data item name. Evidence for each entry:
-# - CellMotionDetector/Motion: the motion sensor of the former Tapo
-#   integration came from this topic; IsMotion is the data item the ONVIF
-#   analytics specification defines for it, and the parser Home Assistant
-#   uses reads the first data item whatever its name, hence ANY_ITEM.
-# - the eight vendor topics with _TAPO_ITEMS: the Tapo parser of the ONVIF
-#   event parser package used by Home Assistant registers exactly these
-#   topics, and the former integration built its person, vehicle, pet, line
-#   crossing, intrusion, tamper and package sensors from them.
+# - CellMotionDetector/Motion: Tapo cameras tell motion on this topic;
+#   IsMotion is the data item the ONVIF analytics specification defines for
+#   it, and the parser Home Assistant uses reads the first data item whatever
+#   its name, hence ANY_ITEM.
+# - the eight vendor topics with _TAPO_ITEMS: Tapo cameras tell their person,
+#   vehicle, pet, line crossing, intrusion, tamper and package detections on
+#   them, and the Tapo parser of the ONVIF event parser package used by Home
+#   Assistant registers exactly these topics.
 # - FieldDetector/ObjectsInside and TamperDetector/Tamper: standard ONVIF
 #   rule engine topics with the data items IsInside and IsTamper, parsed by
 #   Home Assistant as field (intrusion) and tamper detections from their
@@ -376,12 +376,8 @@ class _Endpoint:
 
 
 class _DeviceClock(NamedTuple):
-    """Clock reading of the device, with its offset to the local clock.
+    """Daylight saving flag of the device, with its offset to the local clock."""
 
-    The time is None when the device does not tell a usable UTC clock.
-    """
-
-    time: datetime | None
     daylight_savings: bool
     offset: timedelta
 
@@ -906,16 +902,6 @@ class TapoKasaOnvifClient:
         """Return the local time at which the subscription ends, None without one."""
         return self._expires
 
-    async def async_get_time(self) -> datetime:
-        """Read the device clock in UTC and record its offset to the local clock.
-
-        The reading needs no credentials on most devices. A device that does
-        not tell a usable UTC clock raises TapoKasaResponseError.
-        """
-        if (clock := (await self._async_read_clock()).time) is None:
-            raise TapoKasaResponseError
-        return clock
-
     async def async_set_time(self, now: datetime) -> None:
         """Set the device clock manually to a UTC time.
 
@@ -1114,7 +1100,7 @@ class TapoKasaOnvifClient:
             element = await read(offset=timedelta())
         device, daylight_savings = parse_system_time(element)
         self._offset = timedelta() if device is None else device - self._clock()
-        return _DeviceClock(device, daylight_savings, self._offset)
+        return _DeviceClock(daylight_savings, self._offset)
 
     async def _async_offset(self) -> timedelta:
         """Return the offset of the device clock, read first when unknown.

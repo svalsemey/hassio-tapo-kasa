@@ -10,7 +10,9 @@ only the Tapo app changes. Most readings of a paired device come from the
 entry its hub lists it with, which the hub refreshes every few seconds. A
 camera a camera hub lists apart from its child list gets the settings the
 hub keeps for it, from the entry the hub lists it with: recording to the
-storage of the hub, continuous recording and a backup Wi-Fi network.
+storage of the hub, continuous recording and a backup Wi-Fi network. The
+hub feeds them on the device of the camera also when the camera has an
+entry of its own, which owns that device.
 
 A device spells a state as a JSON boolean, a value of a closed list or a
 number, and a sensor reads anything else as an unknown state rather than a
@@ -80,6 +82,7 @@ from .client import (
     catalog,
     log_unknown,
 )
+from .const import APART_MEMBERS
 from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
 from .entity import (
     TapoKasaEntity,
@@ -379,7 +382,8 @@ BINARY_SENSORS: Final = (
     # records around the clock, and whether it may fall back on a backup
     # Wi-Fi network. Their meaning and the spelling of their values come
     # from a single report and are unconfirmed, so the sensors are disabled
-    # by default.
+    # by default. They stay on the device of the camera whichever entry owns
+    # it, fed by the hub, whose list alone holds them.
     *(
         TapoKasaBinarySensorEntityDescription(
             key=key,
@@ -390,11 +394,7 @@ BINARY_SENSORS: Final = (
             path=(member,),
             value_fn=_setting,
         )
-        for key, member in (
-            ("hub_recording", "hub_storage_enabled"),
-            ("continuous_recording", "plan_24h_record"),
-            ("backup_wifi", "wifi_backup_enabled"),
-        )
+        for key, member in APART_MEMBERS.items()
     ),
 )
 

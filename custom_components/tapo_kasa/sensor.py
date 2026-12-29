@@ -38,7 +38,8 @@ unknown, since a temperature means nothing without it.
 Some sensors read the same notion from reads that no device answers
 together, the connection of a camera, the identity of a camera paired with a
 hub, the identity of a device of the SMART vocabulary and the entry of a
-sub-GHz device, and therefore share their key.
+sub-GHz device, and therefore share their key: only the entry that owns the
+device of a product builds them.
 
 The memory card is described in a list that the paths of the snapshot cannot
 step into, so its sensors read the card the coordinator finds in the snapshot
@@ -526,7 +527,10 @@ SENSORS: Final = (
     # reports its signal with its identity, nor from a device of the SMART
     # vocabulary, whose identity is read from no other device, nor from a
     # sub-GHz device, listed by its hub: no device answers two of these
-    # reads, hence the shared keys.
+    # reads. Only the entry that owns the device of a product builds these
+    # entities, a hub coordinator of a product another entry owns building
+    # only what the hub lists, so that a camera both reached directly and
+    # paired with a hub has one of them, hence the shared keys.
     _SIGNAL_STRENGTH,
     replace(
         _SIGNAL_STRENGTH,

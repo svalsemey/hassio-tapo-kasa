@@ -3,8 +3,8 @@
 The texts live in strings.json, which translations/en.json copies, and in
 one translation file per language that has exactly the keys and the
 placeholders of strings.json. The first tests compare the files with each
-other: same keys, same placeholders, no empty text and no reference, which
-only Home Assistant itself resolves.
+other: same keys, same placeholders, same names, menu steps and questions,
+no empty text and no reference, which only Home Assistant itself resolves.
 
 The next tests compare the texts with the code. The entity descriptions are
 read from the modules of the platforms, not from their source, so that a
@@ -20,8 +20,9 @@ The last test sets up devices with Home Assistant in English, in French
 and in a language written right to left, and checks that every entity is
 named from the translation file of that language without any warning.
 
-The quality of a translation is left to a human review: the tests only warn
-about a long text that a language copies from English.
+The quality of a translation is left to a human review: the tests only hold
+the words a file has settled on, and warn about a long text that a language
+copies from English.
 """
 
 import ast
@@ -44,8 +45,8 @@ from custom_components.tapo_kasa.client import (
     TapoKasaTriggerLog,
 )
 from custom_components.tapo_kasa.const import ATTR_ALARM_TIME
-from custom_components.tapo_kasa.coordinator import _REFUSAL_KEYS, error_translation
 from custom_components.tapo_kasa.entity import TapoKasaEventEntityDescription
+from custom_components.tapo_kasa.failures import _REFUSAL_KEYS, error_translation
 from custom_components.tapo_kasa.issues import TapoKasaIssue, async_raise_issue
 from custom_components.tapo_kasa.select import (
     TapoKasaAlarmMode,
@@ -116,6 +117,192 @@ TREES: Final = {
 
 # Placeholder of a text, such as {name}, with the name it stands for.
 _PLACEHOLDER: Final = re.compile(r"\{(\w+)\}")
+
+# Errors of the device of a product that several entries stand for -> the
+# placeholders their text names: the hub a device is shown through, and the
+# device whose deletion is refused with the hub that lists it.
+_PRODUCT_EXCEPTIONS: Final = {
+    "missing_unique_id": frozenset(),
+    "record_unreadable": frozenset(),
+    "relayed_by_hub": frozenset({"hub"}),
+    "remove_listed_camera": frozenset({"device", "hub"}),
+    "remove_listed_root_device": frozenset({"device", "hub"}),
+    "remove_paired_camera": frozenset({"device", "hub"}),
+}
+
+# Text about an account -> the words that tell the user which account it is,
+# and when a device has one: the TP-Link account opens every device, while the
+# camera account is the one of a camera or doorbell on mains power alone. The
+# form of the TP-Link password also tells why this account comes first and which
+# setting of the Tapo app lets Home Assistant in, the form of the camera account
+# where to create it, and the step before an older login what is at stake.
+_ACCOUNT_WORDS: Final = {
+    ("config", "error", "invalid_auth"): ("TP-Link account", "camera account"),
+    ("config", "error", "invalid_stream_auth"): (
+        "camera account",
+        "Advanced settings > Camera account",
+        "not those of your TP-Link account",
+    ),
+    ("config", "step", "account", "description"): (
+        "Home Assistant logs in to the device",
+        "**TP-Link account**",
+    ),
+    ("config", "step", "cloud_password", "description"): (
+        "**TP-Link account**, the one you sign in to the Tapo app with",
+        "It comes first because only this account can control the device",
+        "**Me > Third-Party Services** (**Me > Tapo Lab** in older versions)",
+        "Turn on **Third-Party Compatibility**",
+        "For a camera or doorbell on mains power",
+        "the **camera account**",
+    ),
+    ("config", "step", "cloud_password", "data_description", "password"): (
+        "TP-Link account",
+        "camera account",
+    ),
+    ("config", "step", "discovery_confirm", "description"): (
+        "TP-Link account",
+        "camera account",
+        "on mains power",
+    ),
+    ("config", "step", "discovery_confirm_hub", "description"): (
+        "the password of your **TP-Link account**, the one you use for the Tapo app",
+        "the **camera account**, if the device runs on mains power",
+    ),
+    ("config", "step", "older_login", "description"): (
+        "receives your TP-Link password before Home Assistant can check",
+        "**{host}**",
+        "close this window",
+    ),
+    ("config", "step", "reauth_confirm", "data_description", "password"): (
+        "TP-Link account",
+        "camera account",
+    ),
+    ("config", "step", "stream", "description"): (
+        "**camera account**",
+        "It is separate from your TP-Link account",
+        "**Advanced settings > Camera account**",
+        "leave both fields empty",
+    ),
+    ("config", "step", "stream", "data_description", "stream_username"): (
+        "not your email address",
+    ),
+    ("config", "step", "stream", "data_description", "stream_password"): (
+        "camera account",
+        "not the one of your TP-Link account",
+    ),
+    ("issues", "login_scheme", "description"): ("your TP-Link account",),
+}
+
+# Names that every language writes as English does.
+_NAMES: Final = ("Home Assistant", "Tapo", "Tapo Lab", "TP-Link")
+
+# Sign between two steps of a menu path of the Tapo app.
+_MENU_STEP: Final = ">"
+
+# Label at the end of a menu path that the sentence goes on with, word for word:
+# nothing tells the reader where the path ends.
+_REPEATED_LABEL: Final = re.compile(rf"{_MENU_STEP} (\w[\w ]*) \1", re.IGNORECASE)
+
+# Language -> its question mark, when it is not the one of English.
+_QUESTION_MARKS: Final = {"ar": "؟", "el": ";", "ja": "？", "zh-Hans": "？"}
+
+# Languages the Tapo app does not have: it shows its menus in English to their
+# users, who look for the labels of English.
+_ENGLISH_APP_LANGUAGES: Final = ("hi", "sl")
+
+# Labels of the Tapo app that the texts send the user to.
+_APP_LABELS: Final = (
+    "Advanced settings > Camera account",
+    "Me > Tapo Lab",
+    "Me > Third-Party Services",
+    "Third-Party Compatibility",
+    "Third-Party Services",
+)
+
+# Language -> the forms its texts leave aside for another one that they use for
+# the same thing: a term, a label of the Tapo app, the ending of a name, the
+# case after a colon, the way to address the user, or a wording that is
+# ambiguous or follows English word for word. In the Slavic languages, Finnish
+# and Hebrew, the word for a hub comes before the name of the hub, which stays as
+# the user wrote it, wherever the sentence asks for a case or a gender.
+_FORMS_LEFT_ASIDE: Final = {
+    "ar": (
+        r"إدخال (?:ال)?إعداد|من أنا >|\(أنا >|من قبل الوصول|يواصل أن|أيضًا الجهاز"
+        r"|إعداده بمفرده|يُرحّل|احذفه"
+    ),
+    "cs": (
+        r"\b[vz] Home Assistant\b|Pokročilá nastavení|\bs \{hub\}|uvedeno hubem"
+        r"|uvádí zařízení|přeposílá"
+    ),
+    "da": (
+        r"up to date|: (?!den, du)[a-zæøå]|svarer også på|genbruges, før"
+        r"|vises af|viser stadig|hvorefter den bliver|videresender|slet den"
+    ),
+    "de": (
+        r": (?!dem Konto)[a-zäöü]|[Ee]igenständig|führt auch|darüber bereit"
+        r"|leitet dieses"
+    ),
+    "el": (
+        r"περιλαμβάνει επίσης|TP-Link σας|να εμφανίζει τη|αναμεταδίδει"
+        r"|διαγράψτε την και"
+    ),
+    "en": r"drives its|lists of it|also lists|proved to be",
+    "es": r"sepáral|listad[oa] por|listando|aporta de él|retransmite",
+    "fi": (
+        r"striimit ja tunnistukset|kohtee(?:n|seen) \{hub\}|Myös laite|luettelee"
+        r"|jälkeen se jää|sen laitteen uudella|välittää tämän|poista se ja"
+    ),
+    "fr": r"répertorie aussi|relaie cet",
+    "he": r"הפעילו|(?:של|אל) \{hub\}|שממשיך להוסיף|מעבירה את ההתקן",
+    "hi": (
+        r"\{name\} \{hub\}|\) भी \{hub\}|सूचीबद्ध करता है:|रिले करता"
+        r"|नियंत्रणों, तस्वीरों|: इसे हटाएं|पुनः आरंभ"
+    ),
+    "hu": (
+        r"Assistantben|indítsd|amellyel a Tapo|Ezután megadja|ez is szerepel"
+        r"|közvetlenül éri el|hub (?:még )?listázza|önállóan|továbbítja ezt"
+        r"|törölje, és"
+    ),
+    "it": r"Anche \{name\}|fornisce di esso|inoltra questo dispositivo",
+    "ja": (
+        r"設定エントリ|統合|カメラアカウント|「自分」|リストに含|中継している"
+        r"|サードパーティ(?:サービス|互換性)"
+    ),
+    "ko": (
+        r"통합(?! 구성요소)|목록에는|이전 기기|남아 삭제|앱에서 허브에서|다음 구성 항목"
+        r"|중계|해당 기기의 새"
+    ),
+    "nb": (
+        r": (?!den du)[a-zæøå]|svarer også på|har om den|vises av|viser fortsatt"
+        r"|videresender|[Ss]lett den og|brukes på nytt, før|nye adressen til enheten$"
+    ),
+    "nl": (
+        r"opnamen ervan aansturen|reageert ook op|ervan bijhoudt|vermeld door"
+        r"|vermeldt het apparaat|geeft dit apparaat door|waarop het inloggen"
+    ),
+    "pl": r"\bz \{hub\}|do drzwi huba|przekazuje to|usuń go i",
+    "pt": r"listado pelo|a listar o|fornece sobre ele|retransmite",
+    "ro": r"detecți|reporniți|listat de|încă listează|detașea|retransmite",
+    "ru": r"\bс \{hub\}|потоки и обнаружения|ретранслирует|для имени её|удалите её и",
+    "sk": r"Assistante\b|a detekcia\b|\bs \{hub\}|uvádza (?:hub|zar)|preposiela",
+    "sl": (
+        r"tokovi in zaznavanja|[Ss]amostojno|\bz \{hub\}|navaja (?:zvezd|napravo)"
+        r"|posreduje to|izbrišite ga"
+    ),
+    "sv": (
+        r"svarar också|listas av|listar fortfarande|finns den sedan|vidarebefordrar"
+        r"|ta bort den och"
+    ),
+    "tr": (
+        r"\) de \{hub\}|tarafından listeleniyor|listeliyor|tek başına kurul"
+        r"|üzerinden aktarıyor"
+    ),
+    "uk": (
+        r"Розширені налаштування|\bіз \{hub\}|потоки та виявлення|ретранслює"
+        r"|видаліть його та"
+    ),
+    "zh-Hans": r"还列出了|收到可被重复使用的|被集线器|中继此",
+}
 
 # Word of a text, made of letters only.
 _WORD: Final = re.compile(r"[^\W\d_]+")
@@ -323,12 +510,18 @@ def _text(node: ast.expr | None) -> str | None:
 
 
 def _literals(node: ast.AST) -> set[str]:
-    """Return the string literals of an expression, such as both of a condition."""
-    return {
-        item.value
-        for item in ast.walk(node)
-        if isinstance(item, ast.Constant) and isinstance(item.value, str)
-    }
+    """Return the string literals an expression gives, such as both of a condition.
+
+    The test of a condition gives none, nor the members a value in it is
+    read by.
+    """
+    match node:
+        case ast.Constant(value=str() as value):
+            return {value}
+        case ast.IfExp(body=body, orelse=orelse):
+            return _literals(body) | _literals(orelse)
+        case _:
+            return set()
 
 
 def _dict_keys(node: ast.expr | None) -> frozenset[str] | None:
@@ -532,6 +725,85 @@ def test_same_placeholders(language: str) -> None:
     for path, text in _leaves(TRANSLATIONS[language]):
         assert _placeholders(text) == _placeholders(ENGLISH[path]), path
         assert not {"{", "}"} & set(_PLACEHOLDER.sub("", text)), path
+
+
+@pytest.mark.parametrize("path", _ACCOUNT_WORDS, ids=".".join)
+def test_accounts_told_apart(path: tuple[str, ...]) -> None:
+    """Test that a text about an account says which one, when, and what it needs."""
+    for words in _ACCOUNT_WORDS[path]:
+        assert words in ENGLISH[path], words
+
+
+@pytest.mark.parametrize("language", ["en", *LANGUAGES])
+def test_storage_issue_of_any_storage(language: str) -> None:
+    """Test that the repair issue of a storage suits a card and a built-in disk.
+
+    A device reports the health of either in the same answer: the title names
+    no SD card, which the description only gives as one of the two.
+    """
+    texts = TRANSLATIONS[language]["issues"]["sd_card"]
+    assert "SD" not in texts["title"]
+    assert texts["description"].count("SD") == 2
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_same_names_steps_and_questions(language: str) -> None:
+    """Test that every text of a language says as much as the English one.
+
+    It gives the names of English, the steps of the same menu paths and asks
+    the same questions, which a translation of an earlier wording would not. Its
+    paragraphs, its lists and its bold words are those of English, and a menu
+    path stands apart from the words that follow it.
+    """
+    mark = _QUESTION_MARKS.get(language, "?")
+    for path, text in _leaves(TRANSLATIONS[language]):
+        english = ENGLISH[path]
+        assert all(name in text for name in _NAMES if name in english), path
+        assert text.count(_MENU_STEP) == english.count(_MENU_STEP), path
+        assert text.count("\n") == english.count("\n"), path
+        assert text.count("**") == english.count("**"), path
+        assert _REPEATED_LABEL.search(text) is None, path
+        assert text.count(mark) == english.count("?"), path
+
+
+@pytest.mark.parametrize("language", _ENGLISH_APP_LANGUAGES)
+def test_labels_of_the_app_in_english(language: str) -> None:
+    """Test that a language the app does not have gives the labels it shows.
+
+    The capitals tell the label from the words of a sentence, which are
+    translated: a text may name the setting without its label.
+    """
+    for path, text in _leaves(TRANSLATIONS[language]):
+        for label in _APP_LABELS:
+            assert label not in ENGLISH[path] or label in text, path
+
+
+@pytest.mark.parametrize("language", sorted(_FORMS_LEFT_ASIDE))
+def test_one_form_for_one_thing(language: str) -> None:
+    """Test that a language keeps the form it has settled on in all its texts."""
+    for path, text in _leaves(TRANSLATIONS[language]):
+        assert re.search(_FORMS_LEFT_ASIDE[language], text) is None, path
+
+
+def test_confirmation_asks_before_it_adds() -> None:
+    """Test that the confirmations of a device ask whether to set it up.
+
+    The form of a device its hub was found to list only after the login has no
+    field: only its question says what submitting it does.
+    """
+    for step in ("discovery_confirm", "hub_confirm"):
+        assert "?" in STRINGS["config"]["step"][step]["description"], step
+
+
+@pytest.mark.parametrize("language", sorted(TRANSLATIONS))
+def test_product_exceptions(language: str) -> None:
+    """Test that a language tells the errors of the device of a product with their names.
+
+    Each text names the hub and the device it is about, and nothing else.
+    """
+    exceptions = TRANSLATIONS[language]["exceptions"]
+    for key, placeholders in _PRODUCT_EXCEPTIONS.items():
+        assert _placeholders(exceptions[key]["message"]) == placeholders, key
 
 
 @pytest.mark.parametrize("language", sorted(TRANSLATIONS))

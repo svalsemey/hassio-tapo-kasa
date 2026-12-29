@@ -128,7 +128,7 @@ its capabilities are only known at run time, from the components it lists
 (see [capability detection](#capability-detection)). The integration never
 relies on the model name: two models with the same name but different
 hardware or firmware can differ, and the same feature is detected the same
-way on every model. The status is the one of the integration, version 0.0.1.
+way on every model. The status is the one of the integration, version 0.0.3.
 
 ### Cameras
 
@@ -138,7 +138,7 @@ way on every model. The status is the one of the integration, version 0.0.1.
 | C101 | Mains | not recorded | hw 5.0, firmware 1.4.3 announces TPAP (`encrypt_type` `["4"]`, `tpap.pake` `[2]`, port 443, `tls` 1) | Supported |
 | C110 | Mains | not recorded | hw 2.0, firmware 1.4.3, secure password login | Supported |
 | C120 | Mains, indoor or outdoor | not recorded | | Supported |
-| C121 | Mains | not recorded | Unconfirmed: firmware 1.9.4 answers a login lockout with `result.sec_left` (see [Errors specific to cameras](#errors-specific-to-cameras)), and firmware 1.3.2 changed the audio of the recordings (see [system.md](system.md#quirks)) | Supported |
+| C121 | Mains | not recorded | Firmware 1.9.4 announces TPAP, answers a lockout of that login with `result.sec_left`, and answered `-40211` to the first login request on one of two units (see [Errors specific to cameras](#errors-specific-to-cameras)). Unconfirmed: firmware 1.3.2 changed the audio of the recordings (see [system.md](system.md#quirks)) | Supported |
 | C200 | Mains, pan and tilt | `ptz`, `patrol`, `smartTrack` | hw 1.0 firmware 1.3.17 secure password login; hw 5.0 firmware 1.4.6 announces TPAP | Supported |
 | C201 | Mains | not recorded | | Supported |
 | C206 | Mains | not recorded | | Supported |
@@ -988,7 +988,7 @@ therefore reads each image setting through the method that owns it.
 | `-40109` | The same request repeated within one second. | `RATE_CODES` (`TapoKasaRateError`): nothing ran, so the request is sent again once after a pause; a second refusal gives `method_refused`. |
 | `-40209` | Invalid arguments. Unconfirmed: a C520WS hardware 2.0 with firmware 1.2.6 answers it to `setLightFrequencyInfo` writing `inf_type`. | `INVALID_PARAMS_CODES` (`TapoKasaInvalidParamsError`): `invalid_params` with the method. |
 | `-40210` | Bad request; also the answer to most methods sent outside a batch. | In `INVALID_PARAMS_CODES`: a refused read is held back, then given up; a write gives `invalid_params`; the siren falls back to the status write. At the top of a batch it means a lost session: a read is attempted once more on a new session (`RETRYABLE_CODES`, `DEFAULT_RETRIES` 1); a write is not sent again, since the device may have run it. |
-| `-40211` | First login request refused for missing parameters: firmware that only accepts the TPAP login, or a request without `cnonce`. Unconfirmed: a device that did not get the *Third-Party Compatibility* setting of the Tapo app, typically because it was offline when the setting was turned on, answers it too (two C121 on the same firmware differed this way, and a C51A with firmware 1.3.4 answered it), and turning the setting off and on again while the device is online clears it. | The device is taken as one that only accepts the TPAP login (`CODE_MISSING_PARAMS`, `custom_components/tapo_kasa/client/passthrough.py`): `TapoKasaUnsupportedError` naming TPAP at once, without any other request. The SPAKE2+ login then tells whether the setting turns the client away, see [tpap.md](../../protocols/tpap.md#third-party-compatibility). |
+| `-40211` | First login request refused for missing parameters: firmware that only accepts the TPAP login, or a request without `cnonce`. A device on which the *Third-Party Compatibility* setting of the Tapo app is off or was not applied answers it too: of two identical C121 on firmware 1.9.4, one did, until the setting was turned off and on again while it was online. Unconfirmed: that it had missed the setting because it was offline when the setting was turned on, and that a C51A with firmware 1.3.4 answers the code for the same reason. | The device is taken as one that only accepts the TPAP login (`CODE_MISSING_PARAMS`, `custom_components/tapo_kasa/client/passthrough.py`): `TapoKasaUnsupportedError` naming TPAP at once, without any other request. The SPAKE2+ login then tells whether the setting turns the client away, see [tpap.md](../../protocols/tpap.md#third-party-compatibility). |
 | `-40214` | Unconfirmed: a move to a preset that sometimes fails (C210, C246D); meaning unknown. | `method_refused` |
 | `-40401`, `-40421`, `9999` | Session expired, token invalid, session timeout: log in again. | New session; a read is attempted once more (`RETRYABLE_CODES`, `DEFAULT_RETRIES` 1). A write is sent again once on the new session when the device turned the session down before running it (`TapoKasaSessionLostError`): any of these codes at the top of an encrypted envelope, and `-40401` alone in a plain one; otherwise it is not sent again. See [Camera HTTPS control channel](../../protocols/camera-channel.md#reply-decoding). |
 | `-40404` | Device blocked after too many failed logins (lockout). The seconds left come in `sec_left`, which some firmware puts in the `result` object of the answer, next to another code (C121 with firmware 1.9.4 during the TPAP login). | `sec_left` is read wherever it is (`_seconds_left` in `custom_components/tapo_kasa/client/transport.py`); no login is sent before the lockout ends (`TapoKasaLockoutError`). |
@@ -1008,7 +1008,7 @@ therefore reads each image setting through the method that owns it.
 | `66507` | An alarm write of a C420 paired with a hub refused (settings wrapped in `msg_alarm`, mode `sound`). | `method_refused` |
 
 The texts in the last column are the translation keys of `error_translation`
-and `_REFUSAL_KEYS` in `custom_components/tapo_kasa/coordinator.py`;
+and `_REFUSAL_KEYS` in `custom_components/tapo_kasa/failures.py`;
 `method_refused` is the generic refusal ("The device refused the request
 {method} with error code {code}"). The login codes are in
 [camera-channel.md](../../protocols/camera-channel.md).
@@ -1311,7 +1311,7 @@ them:
 
 ## How the integration models a camera
 
-This section describes version 0.0.1 of the integration. The code organisation
+This section describes version 0.0.3 of the integration. The code organisation
 and the map of every entity to its read and write are in
 [architecture.md](../../integration/architecture.md).
 
@@ -1319,8 +1319,11 @@ and the map of every entity to its read and write are in
 
 - `async_probe` in `custom_components/tapo_kasa/client/probe.py` identifies a
   host without credentials: it sends the discovery datagram to the host
-  alone on UDP 20002 and 20004 (never broadcast), and falls back on HTTP
-  probes when nothing answers. A device is driven in the camera dialect
+  alone on UDP 20002 and 20004, and falls back on HTTP probes when nothing
+  answers. (The entry of a hub also looks for the cameras it lists apart
+  with datagrams sent to the whole network, see
+  [camera-hubs.md](../camera-hubs.md#cameras-found-on-the-network).) A
+  device is driven in the camera dialect
   when its family is `SMART.IPCAMERA` or `SMART.TAPODOORBELL`, or when it
   announces HTTPS with the AES or TPAP scheme (which is how a camera hub is
   told from a sensor hub). TPAP is chosen when `tpap.pake` contains `2`.
@@ -1333,7 +1336,9 @@ and the map of every entity to its read and write are in
   login scheme after a firmware update is identified again once, at a login
   generation never lower than the one known (`_async_connect` in
   `custom_components/tapo_kasa/__init__.py`, `renewed_connection` in
-  `custom_components/tapo_kasa/coordinator.py`).
+  `custom_components/tapo_kasa/client/probe.py`). A camera that proves a
+  higher generation at the login of a setup has it stored there, without
+  being identified again.
 - `async_connect` in `custom_components/tapo_kasa/client/device.py` logs in
   and sends the negotiation batch: `getDeviceInfo`, `getAppComponentList`,
   `getAllChnInfo`, and for a hub `getChildDeviceList` and
@@ -1416,52 +1421,69 @@ Each device has its own `TapoKasaCoordinator`
   even while it sleeps.
 - Failures become translated `UpdateFailed` errors; refused credentials start
   the reauthentication (`ConfigEntryAuthFailed`); a login lockout is waited
-  out (`retry_after` from `lockout_delay`, the time the device told, or
+  out (`retry_after` from `lockout_delay` in
+  `custom_components/tapo_kasa/failures.py`, the time the device told, or
   `LOCKOUT_DELAY`, 1800 seconds, from `custom_components/tapo_kasa/client/const.py`,
   when it told none) and
   raises the repair issue `device_locked`; a changed login scheme, or a
   device that turns local applications away, reloads the entry. A first
   failure that may clear by itself (no answer, an unusable answer or a
   refused request, a refused login excepted) within two intervals of the
-  last success keeps the last readings. A mains powered camera that stays unreachable for two
-  hours raises the repair issue `device_unreachable` (see
+  last success keeps the last readings. Another device that answers at the
+  address of the camera makes the entities unavailable at once, until the
+  camera itself answers. A mains powered camera that stays
+  unreachable for two hours raises the repair issue `device_unreachable`, as
+  any camera does when the setup of its entry keeps failing for that long (see
   [integration/architecture.md](../../integration/architecture.md#repairs)).
 - When the identity changes (name, model, versions), the registry entry is
-  updated without a reload.
+  updated at once. Another firmware of a camera reached directly also reloads
+  the entry, once (`_async_follow_firmware`, see above).
 - `always_update` is off: a refresh that brings nothing new does not touch
   the entities.
 
 ### Device registry
 
-`build_device_info` registers each device with:
+A camera is one registry device for life, known by its MAC address, whether
+its own config entry reaches it, a hub relays for it or lists it, or both:
 
 | Registry field | Value |
 |---|---|
-| Identifiers | `(tapo_kasa, <entry id>)` for the device reached directly; `(tapo_kasa, <entry id>_<device id>)` for a camera paired with a hub or listed apart by it |
-| Connections | `("mac", <MAC address>)` when the MAC address is known, except for a camera of a hub whose MAC address another device of the entry is known by, such as a camera a hub would list with its own MAC address (Unconfirmed: that some hub firmware does) |
+| Identifiers | `(tapo_kasa, <MAC address>)`, in lower case with colons, and `(tapo_kasa, <hub MAC address>_<device id>)` for each hub that has linked it. A camera of a hub whose listed MAC address does not tell it apart (missing, malformed, the one of the hub or the one another device of the hub is already known by) has the second form alone, and the MAC address too once it has an entry of its own |
+| Connections | `("mac", <MAC address>)`, except for that last case while it has no entry of its own |
 | Manufacturer | `TP-Link` |
 | Model | `device_model` |
-| Name | `device_alias` |
+| Name | `device_alias`; until the first answer of the camera the title of its entry, or the `alias` the hub lists it with |
 | Hardware version | `hw_version` |
 | Software version | `sw_version` |
-| Via device | the hub, for a camera paired with it or listed apart by it |
+| Via device | the hub that lists the camera, whichever entry reaches it; none otherwise |
 
-The root coordinator registers the device reached directly at setup
-(`async_register_device` in `custom_components/tapo_kasa/coordinator.py`);
-a camera paired with a hub, or listed apart by it, is registered when the
-first list of its kind read in full (the child list, or the list of the
-cameras listed apart) holds it, and removed after three complete lists of
-that kind without it, without a reload of the entry. A camera the hub no
-longer lists, or whose latest list was not read in full, can be deleted
-from the device page; one that the latest list read in full still holds
-is refused with a message that tells to unpair it from the hub, or to
-remove it from the hub, in the Tapo app (see
-[camera-hubs.md](../camera-hubs.md#device-registry)). A camera or doorbell
-that has a config entry of its own is shown by that entry alone, even when a
-hub lists it, and the registry device the entry of the hub registered for
-it is removed even while the hub does not list it on the current
-connection (see
-[camera-hubs.md](../camera-hubs.md#one-device-per-product)).
+- The device of an entry is registered once the entry has connected to the
+  camera (`async_place_root` in `custom_components/tapo_kasa/placement.py`).
+  The same call takes over the device a hub registered earlier for the
+  camera, with its registry id, its name, its area and its entities. Until
+  then, a camera a hub lists stays with that hub, and so does one the hub
+  took over because its own entry could not reach it (see
+  [Relayed takeover](../camera-hubs.md#relayed-takeover)).
+- A camera paired with a hub, or listed apart by it, is registered when the
+  first list of its kind read in full (the child list, or the list of the
+  cameras listed apart) holds it. After three complete lists of that kind
+  without it, it loses its link to the hub and the entities the hub gave
+  it, without a reload of the entry, and its device stays.
+- The device of an entry is never deleted on its own: when that entry is
+  deleted, it goes to the hub that lists the camera when there is one, and
+  leaves otherwise. Of
+  the others, a camera the hub no longer lists, or whose latest list was not
+  read in full, can be deleted from the device page unless it has a disabled,
+  unreachable or never connected entry of its own; one that the latest
+  list read in full still holds is refused with a message that tells to
+  unpair it from the hub, or to remove it from the hub, in the Tapo app (see
+  [camera-hubs.md](../camera-hubs.md#device-registry)).
+- A camera both a hub and an entry of its own stand for belongs to its own
+  entry once that entry has connected, which provides all it answers; the hub
+  adds only the values it lists of a camera listed apart. While that entry is
+  disabled, the camera goes back to the hub, and a hub that relays for the
+  camera also takes it over while that entry cannot reach it (see
+  [camera-hubs.md](../camera-hubs.md#one-device-per-product)).
 
 ### Base entity and availability
 
@@ -1470,8 +1492,11 @@ every entity:
 
 - `_attr_has_entity_name` is set; the main camera entity has no name of its
   own, the others take their name from their translation key.
-- The unique id is the device identifier, the description key and, for an
-  entity that exists once per member of a list, the member, joined by `_`.
+- The unique id is the key of the device (its MAC address in lower case with
+  colons, or the link identifier for a camera of a hub known by it alone),
+  the description key and, for an entity that exists once per member of a
+  list, the member, joined by `_`: `00:00:5e:00:53:0a_privacy_mode`. It is
+  the same whichever entry provides the entity.
 - An entity is created only once its read answers with the value it shows
   (`async_track_entities`): a feature the camera does not have creates no
   entity, and a camera that sleeps through the setup gets its entities when

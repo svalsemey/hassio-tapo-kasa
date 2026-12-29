@@ -4,7 +4,7 @@ from typing import Any, Final
 
 from custom_components.tapo_kasa.client import catalog
 from custom_components.tapo_kasa.const import DOMAIN
-from custom_components.tapo_kasa.coordinator import TapoKasaConfigEntry
+from custom_components.tapo_kasa.coordinator import TapoKasaConfigEntry, entry_key
 from custom_components.tapo_kasa.services import (
     SERVICE_DELETE_PRESET,
     SERVICE_SAVE_PRESET,
@@ -13,6 +13,8 @@ from custom_components.tapo_kasa.services import (
 from freezegun.api import FrozenDateTimeFactory
 import probatio
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID, ATTR_NAME, Platform
 from homeassistant.core import HomeAssistant
@@ -26,6 +28,7 @@ from .conftest import (
     NO_SUCH_METHOD,
     REFUSED,
     advance,
+    async_add_own_entry,
     give_up,
 )
 from .fake_device import FakeCall, FakeDevice
@@ -349,7 +352,8 @@ async def test_once_per_device(
     lens, both of which act on the whole device.
     """
     device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, ENTRY_ID), ENTRY_ID
+        (DOMAIN, entry_key(hass.config_entries.async_get_known_entry(ENTRY_ID))),
+        ENTRY_ID,
     )
     assert device is not None
     assert len(hass.states.async_entity_ids("camera")) == 2
@@ -367,6 +371,47 @@ async def test_once_per_device(
             {"preset": {"set_preset": {"name": "Gate", "save_ptz": "1"}}},
         )
     ]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_once_on_a_device_a_hub_holds(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    fake_device: FakeDevice,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that an action on a camera with an entry of its own runs once, from that entry.
+
+    The hub keeps a coordinator of the camera, on the same device, which
+    builds no camera and sends nothing to it.
+    """
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=True
+    )
+    await hass.config_entries.async_setup(own.entry.entry_id)
+    # The relay that sees the owner change lets the coordinator of the hub
+    # go, and the next one gives the camera its held coordinator.
+    for _ in range(2):
+        await advance(hass, freezer)
+    held = init_integration.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert held.held
+    assert held.device_id is not None
+
+    await hass.services.async_call(
+        DOMAIN,
+        SERVICE_SAVE_PRESET,
+        {ATTR_DEVICE_ID: held.device_id, ATTR_NAME: "Gate"},
+        blocking=True,
+    )
+
+    assert own.device.requests("addMotorPostion") == [
+        FakeCall(
+            "addMotorPostion",
+            {"preset": {"set_preset": {"name": "Gate", "save_ptz": "1"}}},
+        )
+    ]
+    assert not fake_device.children[HUB_CAMERA_ID].requests("addMotorPostion")
 
 
 @pytest.mark.parametrize(

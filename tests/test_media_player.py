@@ -12,10 +12,16 @@ from custom_components.tapo_kasa.client import (
     TapoKasaAudioExtractor,
     media as client_media,
 )
-from custom_components.tapo_kasa.const import DOMAIN
+from custom_components.tapo_kasa.const import DOMAIN, SIGNAL_NEW_DEVICE
+from custom_components.tapo_kasa.coordinator import (
+    TapoKasaConfigEntry,
+    TapoKasaCoordinator,
+)
+from custom_components.tapo_kasa.products import NO_ENTRIES
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.media_player import (
@@ -24,7 +30,6 @@ from homeassistant.components.media_player import (
     ATTR_MEDIA_ANNOUNCE,
     ATTR_MEDIA_CONTENT_ID,
     ATTR_MEDIA_CONTENT_TYPE,
-    ATTR_MEDIA_ENQUEUE,
     ATTR_MEDIA_REPEAT,
     ATTR_MEDIA_TITLE,
     ATTR_MEDIA_VOLUME_LEVEL,
@@ -43,6 +48,7 @@ from homeassistant.components.media_player import (
     BrowseMedia,
     MediaClass,
     MediaPlayerEnqueue,
+    MediaPlayerServiceArgument,
     MediaPlayerState,
     MediaType,
     RepeatMode,
@@ -51,13 +57,16 @@ from homeassistant.components.media_source import PlayMedia
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    ATTR_RESTORED,
     MAX_LENGTH_STATE_STATE,
+    STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     Platform,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .conftest import (
     HUB_CAMERA_ID,
@@ -65,6 +74,7 @@ from .conftest import (
     INTEGRATION_LOGGER,
     REFUSED,
     advance,
+    async_add_own_entry,
     fixtures_to_set_up,
     flow_sources,
     setup_integration,
@@ -88,6 +98,10 @@ TRACKS_CUT: Final = (
 
 # Speaker of the camera paired with the hub.
 CHILD_SPEAKER: Final = "media_player.garden_camera_speaker"
+
+# Error Home Assistant logs when an entity is added under a unique id that
+# another entity still holds.
+DUPLICATE_UNIQUE_ID: Final = "does not generate unique IDs"
 
 # Fixtures of the devices without a lens, which have no speaker.
 WITHOUT_ENTITIES: Final = frozenset(fixtures_to_set_up()).difference(LENSED_FIXTURES)
@@ -416,7 +430,7 @@ async def test_play_media_cannot_queue(
 ) -> None:
     """Test that media cannot be queued after the audio playing."""
     with pytest.raises(ServiceValidationError) as raised:
-        await _play(hass, **{ATTR_MEDIA_ENQUEUE: enqueue})
+        await _play(hass, **{MediaPlayerServiceArgument.ENQUEUE: enqueue})
 
     assert raised.value.translation_key == "media_player_enqueue"
     assert not spawn.called
@@ -431,7 +445,9 @@ async def test_play_media_replaces_playback(
     await _play(hass)
     await media_wire.settle()
     second = spawn.return_value = FakeFfmpeg()
-    await _play(hass, **{ATTR_MEDIA_ENQUEUE: MediaPlayerEnqueue.REPLACE})
+    await _play(
+        hass, **{MediaPlayerServiceArgument.ENQUEUE: MediaPlayerEnqueue.REPLACE}
+    )
 
     assert first.killed
     assert _state(hass) == MediaPlayerState.PLAYING
@@ -487,6 +503,142 @@ async def test_unload_stops_playback(
     assert media_wire.last.closed
 
 
+async def test_unload_waits_for_playback(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    spawn: AsyncMock,
+) -> None:
+    """Test that the unload of the entry ends once the playback has ended.
+
+    The end of ffmpeg is held after it was killed: the unload waits for it,
+    so that ffmpeg has exited and the talk channel is free once the entry is
+    unloaded.
+    """
+    process = spawn.return_value = FakeFfmpeg(endless=True)
+    await _play(hass)
+    await media_wire.settle()
+    process.reaped.clear()
+
+    unload = hass.async_create_task(
+        hass.config_entries.async_unload(init_integration.entry_id)
+    )
+    await media_wire.settle()
+    assert process.killed
+    assert not unload.done()
+
+    process.reaped.set()
+    assert await unload
+    assert init_integration.state is ConfigEntryState.NOT_LOADED
+    await media_wire.settle()
+    assert media_wire.last.closed
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_moved_while_playing(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    entity_registry: er.EntityRegistry,
+    fake_device: FakeDevice,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    spawn: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that a speaker the hub plays on keeps its entity_id as its camera gets an entry.
+
+    The entry of its own of the camera moves the device of the camera,
+    which removes the speaker of the hub from the registry: its playback is
+    cancelled without waiting for its end, held here until the entry of its
+    own is set up, so that the speaker of that entry, under the same unique
+    id, takes the entity_id at once.
+    """
+    process = spawn.return_value = FakeFfmpeg(endless=True)
+    await _play(hass, entity_id=CHILD_SPEAKER)
+    await media_wire.settle()
+    process.reaped.clear()
+    assert (registered := entity_registry.async_get(CHILD_SPEAKER)) is not None
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=True, by_id=False
+    )
+
+    await hass.config_entries.async_setup(own.entry.entry_id)
+    await media_wire.settle()
+
+    assert (moved := entity_registry.async_get(CHILD_SPEAKER)) is not None
+    assert moved.config_entry_id == own.entry.entry_id
+    assert moved.unique_id == registered.unique_id
+    assert moved.device_id == registered.device_id
+    assert _state(hass, CHILD_SPEAKER) == MediaPlayerState.IDLE
+    assert hass.states.get(f"{CHILD_SPEAKER}_2") is None
+    assert DUPLICATE_UNIQUE_ID not in caplog.text
+    assert process.killed
+    assert process.returncode is None
+
+    process.reaped.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await media_wire.settle()
+    assert process.returncode is not None
+    assert media_wire.last.closed
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_speaker_of_a_coordinator_let_go_leaves(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    init_integration: TapoKasaConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that a speaker whose coordinator is let go while it is added leaves.
+
+    Its registry entry stays, whose state tells that nothing provides it, so
+    that the speaker of the coordinator the next relay brings takes the
+    entity_id and the registry id over, without a duplicate unique id.
+    """
+    coordinators = init_integration.runtime_data.coordinators
+    assert isinstance(coordinators, dict)
+    root = coordinators[init_integration.runtime_data.device.info.device_id]
+    signal = SIGNAL_NEW_DEVICE.format(init_integration.entry_id)
+    unpaired = coordinators.pop(HUB_CAMERA_ID)
+    assert (registered := entity_registry.async_get(CHILD_SPEAKER)) is not None
+    for entry in er.async_entries_for_device(entity_registry, registered.device_id):
+        entity_registry.async_remove(entry.entity_id)
+    await hass.async_block_till_done()
+    first, second = (
+        TapoKasaCoordinator(
+            hass, init_integration, unpaired.device, key=unpaired.identifier, hub=root
+        )
+        for _ in range(2)
+    )
+    for coordinator in (first, second):
+        root._async_place(coordinator, NO_ENTRIES)
+        await coordinator.async_refresh()
+
+    @callback
+    def _async_let_go(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        """Replace the first coordinator once its first entity is registered."""
+        if event.data["action"] == "create" and coordinators[HUB_CAMERA_ID] is first:
+            coordinators[HUB_CAMERA_ID] = second
+
+    unsubscribe = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _async_let_go)
+    coordinators[HUB_CAMERA_ID] = first
+    async_dispatcher_send(hass, signal)
+    await hass.async_block_till_done()
+    unsubscribe()
+    assert coordinators[HUB_CAMERA_ID] is second
+    assert (left := hass.states.get(CHILD_SPEAKER)) is not None
+    assert (left.state, left.attributes[ATTR_RESTORED]) == (STATE_UNAVAILABLE, True)
+    assert (kept := entity_registry.async_get(CHILD_SPEAKER)) is not None
+    assert kept.id == registered.id
+
+    async_dispatcher_send(hass, signal)
+    await hass.async_block_till_done()
+    assert _state(hass, CHILD_SPEAKER) == MediaPlayerState.IDLE
+    assert (restored := entity_registry.async_get(CHILD_SPEAKER)) is not None
+    assert restored.id == registered.id
+    assert DUPLICATE_UNIQUE_ID not in caplog.text
+
+
 async def test_disable_stops_playback(
     hass: HomeAssistant,
     init_integration: MockConfigEntry,
@@ -510,6 +662,38 @@ async def test_disable_stops_playback(
     assert "incorrectly being triggered" not in caplog.text
     await media_wire.settle()
     assert media_wire.last.closed
+    await hass.config_entries.async_unload(init_integration.entry_id)
+
+
+async def test_disable_waits_for_playback(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    media_wire: MediaWire,
+    spawn: AsyncMock,
+) -> None:
+    """Test that disabling the speaker removes it once its playback has ended.
+
+    The end of ffmpeg is held after it was killed: the speaker keeps its
+    state meanwhile, as Home Assistant does for an entity whose removal
+    waits, and leaves once ffmpeg has exited.
+    """
+    process = spawn.return_value = FakeFfmpeg(endless=True)
+    await _play(hass)
+    await media_wire.settle()
+    process.reaped.clear()
+
+    entity_registry.async_update_entity(
+        SPEAKER, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await media_wire.settle()
+    assert process.killed
+    assert hass.states.get(SPEAKER) is not None
+
+    process.reaped.set()
+    await hass.async_block_till_done()
+    assert process.returncode is not None
+    assert hass.states.get(SPEAKER) is None
     await hass.config_entries.async_unload(init_integration.entry_id)
 
 
@@ -781,7 +965,8 @@ async def test_play_media_after_close(
     hass: HomeAssistant, init_integration: MockConfigEntry, spawn: AsyncMock
 ) -> None:
     """Test that the speaker refuses to play once the media service is closed."""
-    await init_integration.runtime_data.media.async_close()
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    await coordinator.media.async_close()
 
     with pytest.raises(HomeAssistantError) as raised:
         await _play(hass)

@@ -16,7 +16,7 @@ thermostatic valves, cameras, doorbells, chimes, camera hubs, robot vacuums,
 locks and IR hubs. The same facts are given machine-readable in
 [catalogue.json](catalogue.json), one object per model.
 
-Statuses describe version 0.0.1 of the integration. A model is *Supported*
+Statuses describe version 0.0.3 of the integration. A model is *Supported*
 when the integration sets it up and creates entities for it, *Not supported*
 otherwise. A statement starting with "Unconfirmed:" still needs a device to be
 confirmed, and says what would confirm it.
@@ -389,8 +389,8 @@ their discovery answer would confirm them.
   (P316M, S515D).
 - The catalogue lists a model under its base name, with its variants and
   regions apart. The integration keeps the model of discovery without the
-  region (`_model` in `custom_components/tapo_kasa/client/probe.py`) and then
-  the model of the identity read (`TapoKasaDeviceInfo.model`).
+  region (`read_model` in `custom_components/tapo_kasa/client/probe.py`) and
+  then the model of the identity read (`TapoKasaDeviceInfo.model`).
 
 ### Kind of device from the identity
 
@@ -465,10 +465,11 @@ the reliable way to tell what the child is:
   S200B, T110, T310 and T315 next to a D230.
 - The H500 names the camera category `ipcamera` in the list of categories it
   can pair, next to `subg.trigger` and `subg.plugswitch` and without
-  `subg.trv` (1.3.18). No child list of an H500 holding a device has been
-  seen: on 1.3.20 both child lists come back with `start_index` 0, `sum` 0
-  and no list. Unconfirmed: whether its child list names its cameras
-  `camera` or `ipcamera`; the integration takes either.
+  `subg.trv` (1.3.18). No child list of an H500 holding a camera has been
+  seen: one on 1.3.18 listed its T100 motion sensor alone, and on 1.3.20
+  both child lists come back with `start_index` 0, `sum` 0 and no list.
+  Unconfirmed: whether its child list names its cameras `camera` or
+  `ipcamera`; the integration takes either.
 
 ## Matter
 
@@ -862,9 +863,10 @@ firmware reads.
 | **H100** | Tapo |  | AU, EU | 1.0 | `SMART.TAPOHUB` | smart | KLAP v2 80 lv2 (1.5.23); AES 80 lv2 (1.2.3, 1.5.5, 1.5.10); TPAP 80 (expected) | standalone parent; children `subg.plugswitch.switch`: S210, S220; `subg.trigger.motion-sensor`: T100; `subg.trigger.contact-sensor`: T110; `subg.trigger.water-leak-sensor`: T300; `subg.trigger.temp-hmdt-sensor`: T310, T315; `subg.trigger.button`: S200B, S200D; `subg.trv`: KE100 | yes (1.5.5, 1.5.10, 1.5.23) | [hubs.md](hubs.md) | Supported (`hub`) |
 
 - **KH100**: Kasa sensor hub, SMART dialect on HTTP 80; accepts children of categories subg.trv, subg.trigger, subg.plugswitch; lists the components tpap, noc, migrate and support_presence_sensor on 1.7.5 while still announcing KLAP. Firmware 1.8.0 announces the management scheme TPAP with lv 2, tpap_preferred true and the offer {"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}, and takes the SPAKE2+ login on port 80. MAC addresses starting with A8:42:A1, F0:A7:31 and 0C:EF:15 are seen; the DHCP matchers of the integration take host names starting with kh1 from each of them.
+- **KH100**: Unconfirmed: the password form (passwd_id) and the channel cipher of the TPAP login of firmware 1.8.0: a login capture would confirm them.
 - **KH100**: Unconfirmed: host names starting with kh1: a DHCP request of the hub would confirm it.
-- **H100**: Sensor hub, SMART dialect on HTTP 80; siren with alarm types; accepts children of categories subg.trigger, subg.trv, subg.plugswitch. EU firmware 1.2.3, 1.5.5 and 1.5.10 announce AES, AU 1.5.23 announces KLAP. MAC addresses starting with 3C:52:A1 (EU) and 9C:A2:F4 (AU) are seen; the DHCP matchers of the integration take host names starting with h1 from each of them.
-- **H100**: Unconfirmed: TPAP on firmware 1.7.10, which then answers the KLAP handshake with HTTP 403 while Third-Party Compatibility is off: a discovery answer of that firmware would confirm it.
+- **H100**: Sensor hub, SMART dialect on HTTP 80; siren with alarm types; accepts children of categories subg.trigger, subg.trv, subg.plugswitch. EU firmware 1.2.3, 1.5.5 and 1.5.10 announce AES, AU 1.5.23 announces KLAP. Firmware 1.7.10 announces TPAP and takes the SPAKE2+ login with the account password; it answers the KLAP handshake with HTTP 403 while Third-Party Compatibility is off. MAC addresses starting with 3C:52:A1 (EU) and 9C:A2:F4 (AU) are seen; the DHCP matchers of the integration take host names starting with h1 from each of them.
+- **H100**: Unconfirmed: the port (80 expected, as on the KH100), the password form (passwd_id) and the channel cipher of the TPAP login of firmware 1.7.10: a login capture would confirm them.
 - **H100**: Unconfirmed: host names starting with h1: a DHCP request of the hub would confirm it.
 
 Unconfirmed: whether an H100 or KH100 that announces AES also accepts KLAP;
@@ -964,7 +966,7 @@ See [Kasa cameras of the first generation](cameras/README.md#kasa-cameras-of-the
 | **C101** | Tapo |  | US | 5.0 | `SMART.IPCAMERA` | camera | Camera HTTPS 443 lv4 (1.4.3); TPAP 443 tls1 pake2 (1.4.3) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
 | **C110** | Tapo |  | EU | 2.0 | `SMART.IPCAMERA` | camera | Camera HTTPS 443 lv3 (1.4.3) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
 | **C120** | Tapo |  |  |  | `SMART.IPCAMERA` | camera | Camera HTTPS 443 (expected) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
-| **C121** | Tapo |  |  |  | `SMART.IPCAMERA` | camera | Camera HTTPS 443 (expected) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
+| **C121** | Tapo |  |  |  | `SMART.IPCAMERA` | camera | Camera HTTPS 443 lv4 (1.9.4); TPAP 443 (1.9.4) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
 | **C200** | Tapo |  |  | 1.0, 5.0 | `SMART.IPCAMERA` | camera | Camera HTTPS 443 lv3 (1.3.17); TPAP 443 (expected) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
 | **C201** | Tapo |  |  |  | `SMART.IPCAMERA` | camera | Camera HTTPS 443 (expected) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
 | **C206** | Tapo |  |  |  | `SMART.IPCAMERA` | camera | Camera HTTPS 443 (expected) | standalone |  | [cameras/README.md](cameras/README.md) | Supported (`camera`) |
@@ -1038,8 +1040,9 @@ See [Kasa cameras of the first generation](cameras/README.md#kasa-cameras-of-the
 - **KC420WS**: Kasa outdoor 2K camera with two spotlights and a siren, on mains power; video over the Kasa stream on HTTPS 19443, with the Kasa account e-mail and the Base64 form of its password.
 - **KC420WS**: Unconfirmed: type string, control channel, and whether it answers the legacy discovery on UDP 9999 as the first-generation cameras do, which the integration would refuse as legacy_iot rather than unknown_channel: a discovery answer would confirm them.
 - **C101**: Hardware 5.0 firmware 1.4.3 announces login generation 4 and a tpap object (key exchange suite 2, port 443, tls 1) in the same discovery answer; the SPAKE2+ login is then the one to use.
+- **C121**: Firmware 1.9.4 announces login generation 4 and TPAP in the same discovery answer. Of two identical units on it under the same account, one answered the first login request with -40211 and the other with the -40413 challenge, until Third-Party Compatibility was turned off and on again with the first one online. During a lockout, the TPAP login gives the seconds left in result.sec_left.
 - **C121**: Unconfirmed: not tested on this model; a diagnostics file would confirm it.
-- **C121**: Unconfirmed: firmware 1.9.x: one unit refused the first login request with -40211 while an identical unit answered the -40413 challenge, until Third-Party Compatibility was switched off and on with the camera online; firmware 1.9.4 gives the remaining lockout time in result.sec_left; firmware 1.3.2 changed the audio of its recordings: login captures and a recording of these firmware would confirm them.
+- **C121**: Unconfirmed: firmware 1.3.2 changed the audio of its recordings: a recording of that firmware would confirm it.
 - **C200**: Pan and tilt.
 - **C200**: Unconfirmed: TPAP on hardware 5.0 firmware 1.4.6: a discovery answer would confirm it.
 - **C210**: Pan and tilt.
@@ -1148,10 +1151,10 @@ a device of the SMART dialect the integration drives (see
 
 | Model | Brand | Variants | Regions | Hardware | Type strings | Dialect | Transports, ports, login (firmware seen) | Attachment | Matter | Document | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **D100C** | Tapo |  | US | 1.0 | `SMART.TAPOCHIME` | smart | KLAP v2 80 lv2 (1.1.3); TPAP 80 lv2 (expected) | standalone |  | [chimes.md](chimes.md) | Supported (`chime`) |
+| **D100C** | Tapo |  | US | 1.0 | `SMART.TAPOCHIME` | smart | KLAP v2 80 lv2 (1.1.3); TPAP 80 lv2 (1.3.1) | standalone |  | [chimes.md](chimes.md) | Supported (`chime`) |
 
-- **D100C**: Chime of the doorbells, SMART dialect over KLAP on HTTP 80; ringtone settings per paired doorbell.
-- **D100C**: Unconfirmed: TPAP on HTTP port 80 with lv 2 on firmware 1.3.1, or after some time of use, while the KLAP handshake answers HTTP 403: a discovery answer and a handshake1 of such a chime would confirm it.
+- **D100C**: Chime of the doorbells, SMART dialect over KLAP on HTTP 80; ringtone settings per paired doorbell. Firmware 1.3.1 announces TPAP on HTTP port 80 with lv 2 and answers the KLAP handshake1 with HTTP 403.
+- **D100C**: Unconfirmed: whether a reset of the chime on firmware 1.3.1, or turning Third-Party Compatibility off and on and restarting the chime, brings KLAP back: a discovery answer and a handshake1 after the remedy would confirm it.
 
 ### Camera hubs
 
@@ -1175,9 +1178,9 @@ cameras, speaks no known dialect (see
 - **H200**: Camera hub, camera dialect on HTTPS 443; pairs battery cameras and doorbells (category camera) and sub-GHz sensors and buttons; memory card for its cameras; siren. Firmware 1.6 and later also store the recordings of up to 4 Wi-Fi cameras (getGeneralDeviceList); firmware 1.7.5 serves its recordings on TCP 8800 with a SHA-256 digest.
 - **H200**: Unconfirmed: TPAP on port 443 on recent firmware, as for the cameras: a discovery answer of a recent firmware would confirm it.
 - **H200**: Unconfirmed: whether some firmware (1.3.6, EU) lists a camera with the MAC address of the hub instead of its own, and whether a camera is listed under the device_id it reports in its own identity, which alone then tells it apart: the child list of such a hub next to the identity of its cameras would confirm it.
-- **H500**: Camera hub (Smart HomeBase) with a built-in disk (component hardDisk) in place of a memory card; accepts the child category ipcamera; answers both child lists with start_index 0 and sum 0 and no list member, whatever is attached and whatever child_num says; lists its cameras and doorbells apart from its child list, with getGeneralDeviceList; siren volume as a numeric text.
+- **H500**: Camera hub (Smart HomeBase) with a built-in disk (component hardDisk) in place of a memory card; accepts the child category ipcamera; answers both child lists with start_index 0 and sum 0 and no list member, whatever cameras are attached and whatever child_num says, but for one on 1.3.18 that listed its T100 sensor; lists its cameras and doorbells apart from its child list, with getGeneralDeviceList; siren volume as a numeric text.
 - **H500**: Unconfirmed: TPAP on port 443 on later firmware, as for the cameras: a discovery answer announcing it would confirm it.
-- **H500**: Unconfirmed: which devices child_num counts (cameras and doorbells only, as five hubs suggest), whether its child list ever holds a device, and whether it lists sub-GHz devices there: a child list of an H500 with sensors paired would confirm it.
+- **H500**: Unconfirmed: which devices child_num counts (cameras and doorbells only, as five hubs suggest), whether its child list ever holds a camera, and whether it lists sub-GHz buttons and switches there as it lists its sensors: a child list of an H500 with such devices paired would confirm it.
 - **H500**: Unconfirmed: the list of its cameras apart from its child list (getGeneralDeviceList), seen on 1.3.20 only and possibly refused on 1.3.18, with its 16 members per camera: the answer of an H500 on other firmware would confirm them.
 
 ### Robot vacuums
@@ -1232,7 +1235,7 @@ profiles it stores are listed among its children (see
 | **H110C** | Tapo |  |  |  | `SMART.TAPOHUB` | smart | KLAP v2 80 (expected) | standalone parent |  | [ir-hubs.md](ir-hubs.md) | Supported (`hub`) |
 | **IR remote** | Tapo |  |  |  | `SMART.TAPOREMOTE` | smart | via parent | virtual child of H110 (`ir.remote`) |  | [ir-hubs.md](ir-hubs.md) | Not supported (`hub_child_category`) |
 
-- **H110**: H1-series hub with an infrared blaster; stores IR remote profiles as children of type SMART.TAPOREMOTE and category ir.remote, listed in its child list (1.4.4). Lists subg.trv, subg.trigger and subg.plugswitch next to ir.remote among the categories it can pair (1.4.4). From firmware 1.5.4 its SPAKE2+ (TPAP) login asks for the password unchanged (passwd_id 4). The MAC address of an EU unit (1.4.4) starts with 18:69:45, from which the DHCP matchers of the integration take host names starting with h1.
+- **H110**: H1-series hub with an infrared blaster; stores IR remote profiles as children of type SMART.TAPOREMOTE and category ir.remote, listed in its child list (1.4.4). Lists subg.trv, subg.trigger and subg.plugswitch next to ir.remote among the categories it can pair (1.4.4). On firmware 1.5.4 its SPAKE2+ (TPAP) login asks for the password unchanged (passwd_id 4). The MAC address of an EU unit (1.4.4) starts with 18:69:45, from which the DHCP matchers of the integration take host names starting with h1.
 - **H110**: Unconfirmed: whether it hosts sub-GHz devices on every firmware (an S200B and sensors are reported paired), and an internal remote entry whose identifier is the identifier of the hub followed by a suffix: its child list with a sub-GHz device paired would confirm them.
 - **H110**: Unconfirmed: the port of the TPAP login of firmware 1.5.4, 80 as on the other SMART hubs: a discovery answer would confirm it.
 - **H110**: Unconfirmed: its host name: a DHCP request of the hub would confirm it.
@@ -1286,7 +1289,7 @@ without region and the type string when discovery revealed them.
      login generation 3 (`SECURE_GENERATION`), else `TPAP` when SPAKE2+ is
      offered;
    - the device speaks the camera dialect when its family is
-     `SMART.IPCAMERA` or `SMART.TAPODOORBELL` (`_CAMERA_FAMILIES`), or when it
+     `SMART.IPCAMERA` or `SMART.TAPODOORBELL` (`CAMERA_FAMILIES`), or when it
      announces `AES` or `TPAP` over HTTPS (`_CAMERA_SCHEMES`): this is how an
      H200 (`SMART.TAPOHUB` over HTTPS) is told from an H100 (`SMART.TAPOHUB`
      over HTTP);
@@ -1430,16 +1433,21 @@ entry; a write to a child the hub reports out of reach is refused at once
 (`TapoKasaChildOfflineError`). The children are added and removed while the
 entry runs, without a reload: a child appears with the first list read in
 full that holds it (at most 64 new devices a day per entry, the others waiting), and
-is removed once missing from three complete lists in a row,
-or at once after an unpair from Home Assistant. A list that ends short, or
+is let go once missing from three complete lists in a row,
+or at once after an unpair from Home Assistant: a sub-GHz device then leaves
+Home Assistant, a camera or a doorbell stays there without its link to the
+hub. A list that ends short, or
 that a hub answers without the list itself, is not complete and adds or
 removes nothing, whatever count of devices a camera hub announces in its
 identity (`child_num`, which is used nowhere), while a list present and
 empty is complete. A camera hub can also list cameras and doorbells apart
 from its child list (`getGeneralDeviceList`, every camera of an H500), each a
-device of the hub's entry with a few settings, and a camera or doorbell that
-has a config entry of its own is left to that entry (see
-[camera-hubs.md](camera-hubs.md#one-device-per-product)). The entries left to the hub
+device with a few settings, which the entry of the hub looks for on the
+network and offers to set up on its own (see
+[camera-hubs.md](camera-hubs.md#cameras-found-on-the-network)). A camera or
+doorbell that also has a config entry of its own stays one device: its own
+entry provides what the camera answers, and the hub what only its list tells
+(see [camera-hubs.md](camera-hubs.md#one-device-per-product)). The entries left to the hub
 are logged once at debug level and listed, by category and model, under
 `skipped` in the diagnostics. An entry with a malformed identifier, or with
 a member of the wrong type, is skipped for that list, in the child list and
@@ -1512,10 +1520,10 @@ code used in [catalogue.json](catalogue.json):
   `_async_connect` in `custom_components/tapo_kasa/__init__.py` identifies
   the device again (the TPAP login alone first when the device names it or
   turns local logins away), opens it with the parameters found and stores
-  them once the login succeeded; `renewed_connection` in
-  `custom_components/tapo_kasa/coordinator.py` refuses another dialect or a
-  weaker scheme (AES, then KLAP, then TPAP) and never lowers the login
-  generation already known. During a refresh the coordinator reloads the
+  them once the login succeeded, at the login generation the device proved;
+  `renewed_connection` in `custom_components/tapo_kasa/client/probe.py`
+  refuses another dialect or a weaker scheme (AES, then KLAP, then TPAP) and
+  never lowers the login generation already known. During a refresh the coordinator reloads the
   entry (`async_handle_failure`), which does the same. A device that turns
   local logins away raises the `third_party_compatibility` repair issue at
   once. The `login_scheme` repair issue counts instead: each setup attempt
@@ -1602,10 +1610,12 @@ and in its `unconfirmed` member in [catalogue.json](catalogue.json).
   KH100 and H110: a DHCP log of the device.
 - Whether an H100 or KH100 that announces AES also accepts KLAP: a KLAP
   handshake sent to such a hub.
-- TPAP on the H100 firmware 1.7.10, whose KLAP handshake is then answered
-  with HTTP 403: a discovery answer of that firmware.
-- TPAP on the D100C firmware 1.3.1, whose KLAP handshake is then answered
-  with HTTP 403: a discovery answer and a handshake of that firmware.
+- The port of the TPAP login of the H100 firmware 1.7.10, and the password
+  form and the channel cipher it and the KH100 firmware 1.8.0 ask for: a
+  login capture of each.
+- Whether a reset of the D100C on firmware 1.3.1, or turning Third-Party
+  Compatibility off and on and restarting it, brings KLAP back: a discovery
+  answer and a handshake1 after the remedy.
 - What `support_presence_sensor` on the KH100 1.7.5 enables.
 - Whether the H110 hosts sub-GHz sensors on every firmware, and the port of
   the TPAP login of its firmware 1.5.4; the type string and transport of the
@@ -1623,6 +1633,6 @@ and in its `unconfirmed` member in [catalogue.json](catalogue.json).
 - The models not tested with the integration (C121, C230, C235WB, C400,
   C411, C51A, C530W, C545D, C615F, TC46, TC71, TC90, D210, D260, TD20) and
   the facts noted under their table: a diagnostics file of each.
-- Every transport marked "(expected)" in the tables (73 models have at
+- Every transport marked "(expected)" in the tables (71 models have at
   least one): a discovery answer of the model, which places it by more
   than its family.

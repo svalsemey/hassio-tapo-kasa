@@ -57,6 +57,15 @@ answered is not waited for. A query of the priority of writes is a write
 unless its caller tells it reads, as a read a user asked for does: it goes
 first and is attempted again like any read.
 
+A device logs in whoever has its account, so that the network may give the
+address of one device to another of the same account without a login telling
+it. The device layer hands over the read that tells the device apart and says
+after which queries the session open is known to be its own. A query of the
+priority of writes on any other session, a new one above all, starts with that
+read, and nothing of it leaves for another device: a write would change that
+device, and a read asked for at once would be taken for the state of this one,
+since no refresh reads the identity along with it.
+
 A request for a child travels inside a request to its parent: the envelope
 is the one of the parent, the methods are those of the child. A child of the
 dialect of its parent gets its methods in one relay, batched the way of that
@@ -148,6 +157,7 @@ from .errors import (
     TapoKasaDeviceError,
     TapoKasaDroppedError,
     TapoKasaError,
+    TapoKasaOtherDeviceError,
     TapoKasaRateError,
     TapoKasaRefusedError,
     TapoKasaResponseError,
@@ -761,6 +771,15 @@ class TapoKasaProtocol:
         # Whether a query of the connection succeeded: a device that never
         # answered is not waited for once it refuses the connection.
         self._answered = False
+        # Read that tells which device answers, with what raises for the
+        # answer of another one, and the session known to be the one of the
+        # device of the connection.
+        self._identity: tuple[TapoKasaRequest, Callable[[_Outcome], object]] | None = (
+            None
+        )
+        self._vouched: object | None = None
+        # Whether the connection was closed: nothing is sent on it any more.
+        self._closed = False
         # Devices only expect 24 characters of Base64 that stay the same for
         # the life of a client.
         self._terminal = b64encode(token_bytes(16)).decode()
@@ -787,6 +806,27 @@ class TapoKasaProtocol:
         """
         return self._spreading.state
 
+    def identify_by(
+        self, request: TapoKasaRequest, check: Callable[[_Outcome], object]
+    ) -> None:
+        """Tell the device of the connection apart by a read, before what goes first.
+
+        The network may give the address of the device to another one of the same
+        account, which takes the login: a query of the priority of writes then
+        only goes out on a session that vouch() or this read told to be the one
+        of the device. The check raises for the answer of another device.
+        """
+        self._identity = request, check
+
+    def vouch(self) -> None:
+        """Take the session open for the one of the device, just read on it.
+
+        The parameters its login proved are those the device is known by from
+        then on, and never those another device proved in its place.
+        """
+        self._vouched = self._transport.opened
+        self._transport.connection = self._transport.proven
+
     def forget(self, child_id: str) -> None:
         """Forget the batches relayed to a child that left its parent, and its turns."""
         self._inner.pop(child_id, None)
@@ -797,8 +837,17 @@ class TapoKasaProtocol:
         self._transport.reset()
 
     async def async_close(self) -> None:
-        """Close the transport."""
-        await self._transport.async_close()
+        """Close the transport once every query under way or waiting ended.
+
+        A query nobody cancels, such as the write of an action, may still run
+        as a config entry unloads: the next connection to the device, which a
+        reload opens at once, then never meets it on the wire. A query that
+        comes later, such as the next one of a refresh under way, is dropped
+        without any traffic, which raises TapoKasaDroppedError.
+        """
+        async with self._gate.async_hold(TapoKasaPriority.SLOW):
+            self._closed = True
+            await self._transport.async_close()
 
     async def async_query(
         self,
@@ -991,6 +1040,7 @@ class TapoKasaProtocol:
                         retries=retries,
                         write=write,
                         relayed=relayed,
+                        vouched=priority is TapoKasaPriority.WRITE,
                         deadline=limit.when(),
                     )
             # A request that runs out of time raises an error of the client,
@@ -1015,9 +1065,13 @@ class TapoKasaProtocol:
         for its children, are settled when refused instead, and stay given
         up whatever becomes of the query. A query without an owner holds the
         gate the way of any query, one with an owner as a slow read of that
-        device.
+        device. A query whose turn comes once the connection was closed
+        raises TapoKasaDroppedError.
         """
         async with self._gate.async_hold(priority, owner):
+            if self._closed:
+                _LOGGER.debug("Query dropped, its connection being closed")
+                raise TapoKasaDroppedError
             try:
                 yield
             except TapoKasaError, asyncio.CancelledError:
@@ -1037,6 +1091,7 @@ class TapoKasaProtocol:
         retries: int,
         write: bool,
         relayed: bool,
+        vouched: bool = False,
         deadline: float | None = None,
     ) -> T:
         """Run the attempts of one query until one succeeds or none can help.
@@ -1063,6 +1118,11 @@ class TapoKasaProtocol:
         out at, None without one. These attempts count apart from the retries,
         and once they are used up the refusal is raised.
 
+        With vouched, each attempt starts with the read that tells the device
+        apart, on a session not known to be its own. Another device at the
+        address ends the query at once, on the session as it is: it would answer
+        the next attempt as well.
+
         Any other failure ends the query at once, on a forgotten session since
         its state is unknown. A refusal of the credentials and a suspension of
         the logins are handed over to the transport first, so that no login
@@ -1074,6 +1134,8 @@ class TapoKasaProtocol:
         refused = iter(_REFUSED_PAUSES)
         while True:
             try:
+                if vouched:
+                    await self._async_vouch()
                 result = await attempt()
             except TapoKasaRateError:
                 if not early:
@@ -1105,8 +1167,8 @@ class TapoKasaProtocol:
                 )
                 await self._pause(pause)
                 continue
-            except TapoKasaConnectionError:
-                if left <= 0:
+            except TapoKasaConnectionError as err:
+                if left <= 0 or isinstance(err, TapoKasaOtherDeviceError):
                     raise
                 await self._pause(CONNECTION_PAUSE)
             except TapoKasaAuthError as err:
@@ -1124,6 +1186,15 @@ class TapoKasaProtocol:
             _LOGGER.debug(
                 "Query not completed by the device, %s attempts left", left + 1
             )
+
+    async def _async_vouch(self) -> None:
+        """Read which device answers, unless the session open is known to be its own."""
+        if self._identity is not None and (
+            (session := self._transport.opened) is None or session is not self._vouched
+        ):
+            request, check = self._identity
+            check(*await self._async_attempt([request], None, write=False))
+            self.vouch()
 
     async def _async_renewed(self, left: int) -> bool:
         """Forget the session, and tell whether a new one repeats the query.

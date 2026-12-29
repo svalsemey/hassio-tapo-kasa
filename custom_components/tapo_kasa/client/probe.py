@@ -51,6 +51,10 @@ login, or that turns local applications away, may keep announcing its
 older scheme over UDP. async_probe_spake asks such a device the discover
 request alone, on the channel of its dialect, before anything else.
 
+A device identified again keeps the strength of the login already known of it:
+renewed_connection never takes a weaker login scheme or another dialect, nor
+lowers the login generation, on the word of a device that was not logged in to.
+
 A host that answers nothing is reported as unreachable. A device that is
 recognised but belongs to a family, or announces a scheme, that the client
 does not drive is reported as unsupported, with the scheme it announced:
@@ -59,17 +63,32 @@ device that suspended its logins is reported as such. The login requests
 among these requests go through the memory of suspended logins the
 transports share: while a device suspends them, none is sent to it, and a
 suspension one of them meets is remembered.
+
+async_announcements searches a network for the devices that answer the same
+datagram, where async_probe asks one host. The datagram goes once to each
+broadcast address and once to each host it is given, spaced out, from one
+unconnected socket, since devices answer to the source address and port of
+the datagram; each answer is read for the address it came from and the MAC
+address, model and family it announces, and nothing else. sweep_hosts gives
+the hosts of the network of a device that no broadcast reaches.
+
+Nothing authenticates an answer, whoever is asked, so what one announces is
+never taken as it is: the address it comes from is one of a local network,
+and the model, the one text of an answer that is shown and logged, is only
+kept when it reads as a model.
 """
 
 import asyncio
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Collection, Mapping, Sequence
+from contextlib import closing, suppress
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from http import HTTPStatus
-from itertools import accumulate
+from ipaddress import AddressValueError, IPv4Address, IPv4Network
+from itertools import accumulate, chain
 import logging
-from operator import xor
+from operator import attrgetter, xor
+import re
 from secrets import randbits, token_bytes, token_hex
 from socket import AF_INET
 from struct import Struct
@@ -129,8 +148,9 @@ _LOGGER = logging.getLogger(__name__)
 _DISCOVERY_PORTS: Final = (20002, 20004)
 
 # Seconds a device is given to answer over UDP, and seconds between two
-# sendings of the datagram within that time. A datagram gets lost easily on
-# a busy wireless network, so it is sent three times.
+# sendings of the datagram to one host within that time. A datagram gets
+# lost easily on a busy wireless network, so it is sent three times to one
+# host; a search gives the answers the same time after its last datagram.
 _DISCOVERY_WINDOW: Final = 2.0
 _DISCOVERY_INTERVAL: Final = 0.7
 
@@ -150,6 +170,40 @@ _PROBE_FLAGS: Final = 0x11
 # computed, and offset of that field in the header.
 _CHECKSUM_SEED: Final = 0x5A6B7C8D
 _CHECKSUM_OFFSET: Final = 12
+
+# Largest answer read, well above the 300 to 1500 bytes devices send, so that
+# a forged datagram costs nothing to drop.
+_ANNOUNCEMENT_LIMIT: Final = 4096
+
+# Most devices, besides those asked for, whose answers one search keeps. Any
+# host may answer a search, as often as it likes and under any address, so
+# the answers kept are bounded: a home network has 253 hosts for devices of
+# every brand, fewer than the devices of this one alone kept here.
+_OTHER_DEVICES: Final = 256
+
+# What a model is made of: letters, digits and the few signs that join them,
+# such as in L930-5 or RV30 Max Plus, up to a length no model reaches. Any
+# other text is no model: Home Assistant shows the model of a device it found
+# as formatted text and logs it, where it could otherwise be a link, an image
+# or another line of the log.
+_MODEL: Final = re.compile(r"[0-9A-Za-z][0-9A-Za-z +/-]{0,63}")
+
+# Seconds between two datagrams of a search, at most 20 per second, so that a
+# sweep of a /24 takes about 13 s and floods nothing.
+_SWEEP_SPACING: Final = 0.05
+
+# Local address of the socket of a search: every IPv4 interface, on a port
+# the system chooses, to which the devices answer. Bandit reports any address
+# that covers every interface.
+_SEARCH_ADDRESS: Final = ("0.0.0.0", 0)  # nosec B104
+
+# Destination that reaches every device of the segment of the sender, which
+# no device answers from.
+_LIMITED_BROADCAST: Final = IPv4Address("255.255.255.255")
+
+# Prefix length of the network of a device that a sweep covers, the size of
+# the networks of homes.
+_SWEEP_PREFIX: Final = 24
 
 # Size in bits and public exponent of the RSA key a discovery datagram
 # carries, which are the ones of the vendor application.
@@ -195,8 +249,19 @@ _SMART_SCHEMES: Final = {
 # The other one, IOT, names the first generation of Kasa devices.
 _FAMILY_PREFIX: Final = "SMART"
 
-# Families that only speak the camera dialect, whatever scheme they announce.
-_CAMERA_FAMILIES: Final = frozenset({"SMART.IPCAMERA", "SMART.TAPODOORBELL"})
+# Families of the cameras and the doorbells, which only speak the camera
+# dialect, whatever scheme they announce.
+CAMERA_FAMILIES: Final = frozenset({"SMART.IPCAMERA", "SMART.TAPODOORBELL"})
+
+# Families of the devices that a search of the network offers for setup when
+# it finds one without entry, the kinds DHCP discovery offers by their host
+# names too; the other families are left to DHCP discovery, so that a search
+# repeated every quarter of an hour identifies nothing it would not set up.
+OFFERED_FAMILIES: Final = CAMERA_FAMILIES | {
+    "SMART.TAPOCHIME",
+    "SMART.TAPOHUB",
+    "SMART.KASAHUB",
+}
 
 # Family of the current dialects whose devices the client does not drive:
 # robot vacuums.
@@ -247,6 +312,31 @@ _NO_ACCOUNT: Final = TapoKasaCredentials(username="", password="")
 # whose login carries the digest of the password.
 _AES_LOGIN_VERSION: Final = 2
 
+# Login scheme of a device -> its strength within its dialect, from the
+# weakest: the AES passthrough hands whatever answers the password or its
+# SHA-1 digest, without any proof that it is the device, and the SPAKE2+
+# login gives it nothing to test passwords against. A scheme learned without
+# credentials never takes the place of a stronger one already known, since
+# whatever answers in place of the device could announce a weaker one.
+_STRENGTHS: Final = {
+    (dialect, scheme): strength
+    for dialect, schemes in (
+        (
+            TapoKasaDialect.SMART,
+            (TapoKasaEncryption.AES, TapoKasaEncryption.KLAP, TapoKasaEncryption.TPAP),
+        ),
+        (
+            TapoKasaDialect.CAMERA,
+            (TapoKasaEncryption.PASSTHROUGH, TapoKasaEncryption.TPAP),
+        ),
+    )
+    for strength, scheme in enumerate(schemes)
+}
+
+# Dialect and login scheme of connection parameters, the key of their
+# strength.
+_SCHEME: Final = attrgetter("dialect", "encryption")
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TapoKasaProbe:
@@ -262,6 +352,30 @@ class TapoKasaProbe:
     mac: str | None
     model: str | None
     device_type: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TapoKasaAnnouncement:
+    """What a device answered to a search of the network."""
+
+    # IPv4 source address of the answer, the address the device is reached at.
+    host: str
+    # MAC address the device announced, lower case with colons.
+    mac: str
+    # Model the device announced, without its region, None without one.
+    model: str | None
+    # Family the device announced, such as SMART.IPCAMERA, None without one.
+    device_type: str | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TapoKasaSearchResult:
+    """What a search of the network found."""
+
+    # MAC address -> what the device at it announced.
+    announcements: Mapping[str, TapoKasaAnnouncement]
+    # Whether a datagram left for one of the hosts of the sweep at least.
+    swept: bool
 
 
 def _frame(payload: bytes, serial: int) -> bytes:
@@ -491,9 +605,18 @@ def _mac(value: object) -> str | None:
     return None
 
 
-def _model(value: object) -> str | None:
-    """Return a model without the region it may carry between brackets."""
-    return value.partition("(")[0].strip() or None if isinstance(value, str) else None
+def read_model(value: object) -> str | None:
+    """Return a model without the region between brackets, None if it is not one.
+
+    Whoever shows a text any host of the network may have written in place
+    of a model reads it through this function first.
+    """
+    return (
+        model
+        if isinstance(value, str)
+        and _MODEL.fullmatch(model := value.partition("(")[0].strip())
+        else None
+    )
 
 
 def _identify(host: str, port: int | None, result: JsonObject) -> TapoKasaProbe:
@@ -536,7 +659,7 @@ def _identify(host: str, port: int | None, result: JsonObject) -> TapoKasaProbe:
             else None
         )
     )
-    camera = family in _CAMERA_FAMILIES or (https and scheme in _CAMERA_SCHEMES)
+    camera = family in CAMERA_FAMILIES or (https and scheme in _CAMERA_SCHEMES)
     encryption = (
         (
             TapoKasaEncryption.TPAP
@@ -596,7 +719,7 @@ def _identify(host: str, port: int | None, result: JsonObject) -> TapoKasaProbe:
             else login_version,
         ),
         mac=_mac(result.get(MAC_ADDRESS)),
-        model=_model(result.get("device_model")),
+        model=read_model(result.get("device_model")),
         device_type=family,
     )
 
@@ -949,3 +1072,247 @@ async def async_probe_spake(
     if (offer := spake_offer(reply)) is None and not any(login_codes(reply)):
         return None
     return _camera_spake(host, port, offer or {})
+
+
+def renewed_connection(
+    known: TapoKasaConnection, found: TapoKasaConnection
+) -> TapoKasaConnection:
+    """Return the parameters found for a device at the login generation known of it.
+
+    What is learned without credentials never weakens the login already
+    known, since whatever answers in place of the device could announce a
+    weaker one to learn the password: another dialect, or a login scheme
+    weaker than the known one, raises TapoKasaUnsupportedError rather than
+    being taken, and a lower login generation gives way to the known one.
+    Below the secure generation, a camera is sent the MD5 form of the
+    password, which can be replayed.
+    """
+    if found.dialect is not known.dialect or _STRENGTHS.get(
+        _SCHEME(found), -1
+    ) < _STRENGTHS.get(_SCHEME(known), -1):
+        raise TapoKasaUnsupportedError
+    return replace(
+        found,
+        login_version=max(found.login_version or 0, known.login_version or 0) or None,
+    )
+
+
+def read_announcement(
+    datagram: bytes, host: str, networks: Collection[IPv4Network] = ()
+) -> TapoKasaAnnouncement | None:
+    """Read the answer a host sent to a search, None when it is none to keep.
+
+    The answer is kept when it fits the size of an answer, comes from an
+    IPv4 address a device can have, and carries a description with a MAC
+    address. The address of the answer is its source, never the address the
+    description holds, which is only what the device believes it has. It is
+    a private address or one of the networks given, those of Home Assistant,
+    since a source is easily forged and nothing may be sent beyond the local
+    networks for it. The header is not examined, as for an identification.
+    Nothing raises: whatever a host sends gives an announcement or None.
+    """
+    with suppress(AddressValueError, TapoKasaResponseError):
+        if (
+            _HEADER.size < len(datagram) <= _ANNOUNCEMENT_LIMIT
+            and (
+                (source := IPv4Address(host)).is_private
+                or any(source in network for network in networks)
+            )
+            and not (
+                source.is_unspecified
+                or source.is_loopback
+                or source.is_link_local
+                or source == _LIMITED_BROADCAST
+            )
+            and (result := _description(datagram)) is not None
+            and (mac := _mac(result.get(MAC_ADDRESS))) is not None
+        ):
+            return TapoKasaAnnouncement(
+                host=str(source),
+                mac=mac,
+                model=read_model(result.get("device_model")),
+                device_type=as_text(result.get("device_type")),
+            )
+    return None
+
+
+def sweep_hosts(host: str, networks: Collection[IPv4Network]) -> tuple[str, ...]:
+    """Return the other hosts of the network of a device that no broadcast reaches.
+
+    A device at a private IPv4 address outside every network given, such as
+    a hub that Home Assistant reaches through a router or the translation of
+    a container, has its /24 network swept, but for its own address, the
+    network address and the broadcast address, in ascending order. A host
+    name, a public address, a loopback or link-local one and an address on
+    one of the networks give nothing.
+    """
+    with suppress(AddressValueError):
+        if (
+            (address := IPv4Address(host)).is_private
+            and not address.is_loopback
+            and not address.is_link_local
+            and not any(address in network for network in networks)
+        ):
+            return tuple(
+                str(other)
+                for other in IPv4Network(
+                    f"{address}/{_SWEEP_PREFIX}", strict=False
+                ).hosts()
+                if other != address
+            )
+    return ()
+
+
+class _AnnouncementProtocol(asyncio.DatagramProtocol):
+    """Receiver of the answers to a search of the network.
+
+    The devices asked for are kept whatever else answers, and the others up
+    to a number no home reaches: however many answers a host forges, they
+    take a bounded memory and never the place of a device asked for.
+    """
+
+    def __init__(
+        self, wanted: Collection[str], networks: Collection[IPv4Network]
+    ) -> None:
+        """Start without any answer or error, for the MAC addresses asked for."""
+        self._wanted = frozenset(wanted)
+        # Networks of Home Assistant, whose addresses are local ones.
+        self._networks = networks
+        # First announcement of each MAC address, and the addresses another
+        # host announced as well.
+        self._first: dict[str, TapoKasaAnnouncement] = {}
+        self._disputed: set[str] = set()
+        # Devices kept that were not asked for, and whether one more was left
+        # out.
+        self._others = 0
+        self._full = False
+        # Datagrams that could not be sent, and the error of the latest one.
+        self.unsent = 0
+        self.error: Exception | None = None
+
+    @property
+    def announcements(self) -> dict[str, TapoKasaAnnouncement]:
+        """Return the announcements by MAC address, each from a single host.
+
+        A MAC address announced from two hosts is left out: one of them
+        stands for a device it is not, and nothing tells which.
+        """
+        return {
+            mac: announcement
+            for mac, announcement in self._first.items()
+            if mac not in self._disputed
+        }
+
+    @override
+    def datagram_received(self, data: bytes, addr: tuple[str | Any, int]) -> None:
+        """Keep what an answer announces, by its MAC address and its source."""
+        if (announcement := read_announcement(data, addr[0], self._networks)) is None:
+            return
+        mac, other = announcement.mac, announcement.mac not in self._wanted
+        if (first := self._first.get(mac)) is not None:
+            if first.host != announcement.host:
+                self._disputed.add(mac)
+        elif not other or self._others < _OTHER_DEVICES:
+            self._first[mac] = announcement
+            self._others += other
+        elif not self._full:
+            self._full = True
+            _LOGGER.debug(
+                "More than %s devices answered a search, the others are ignored",
+                _OTHER_DEVICES,
+            )
+
+    @override
+    def error_received(self, exc: Exception) -> None:
+        """Count a datagram that could not be sent, and keep its error."""
+        self.unsent += 1
+        self.error = exc
+
+
+async def _async_pause(delay: float) -> None:
+    """Wait between two datagrams of a search, or for the answers to the last."""
+    await asyncio.sleep(delay)
+
+
+async def async_announcements(
+    broadcasts: Collection[IPv4Address],
+    *,
+    turn: int,
+    hosts: Sequence[str] = (),
+    sweep_turn: int = 0,
+    wanted: Collection[str] = (),
+    networks: Collection[IPv4Network] = (),
+) -> TapoKasaSearchResult:
+    """Search the network for devices and return what they announce, by MAC address.
+
+    The current datagram goes once to each broadcast address, in ascending
+    order, then once to each host, in their order, each sending a spacing
+    after the previous one, and the answers are awaited for the time a
+    device is given after the last. The datagrams leave one socket bound to
+    no peer, since devices answer to the source address and port of the
+    datagram, from wherever they are; the legacy datagram is not sent, since
+    only devices of the first Kasa generation answer it, none of which the
+    client drives. Each answer is read for its source, a private address or one
+    of the networks given, and what it announces, and a MAC address
+    announced from two hosts is dropped, since neither can be trusted. The
+    answers of the wanted MAC addresses are always kept, and those of the
+    other devices up to a number no home reaches.
+
+    One datagram per address and search keeps the search gentle on the
+    network. The broadcasts go to the port of the turn of the search and the
+    hosts to the port of the turn of the sweep, each turn of either taking
+    the next port: an even turn reaches the port most devices answer on, an
+    odd one the only port a battery camera or doorbell answers on while it
+    sleeps, so that consecutive searches reach both.
+
+    A datagram that cannot be sent leaves the others and their answers as
+    they are: an address may have no route, as the limited broadcast without
+    a default route, while the others do. The result tells whether the sweep
+    reached a host at all. A socket that cannot be opened, and a search none
+    of whose datagrams could be sent, raise TapoKasaConnectionError; the
+    socket is closed in every case.
+    """
+    loop = asyncio.get_running_loop()
+    datagram = _frame(await loop.run_in_executor(None, _payload), randbits(32))
+    try:
+        transport, receiver = await loop.create_datagram_endpoint(
+            partial(_AnnouncementProtocol, wanted, networks),
+            local_addr=_SEARCH_ADDRESS,
+            family=AF_INET,
+            allow_broadcast=True,
+        )
+    except OSError as err:
+        raise TapoKasaConnectionError from err
+    unsent = 0
+    with closing(transport):
+        for index, destination in enumerate(
+            chain(
+                (
+                    (str(address), _DISCOVERY_PORTS[turn % len(_DISCOVERY_PORTS)])
+                    for address in sorted(broadcasts)
+                ),
+                (
+                    (host, _DISCOVERY_PORTS[sweep_turn % len(_DISCOVERY_PORTS)])
+                    for host in hosts
+                ),
+            )
+        ):
+            if index:
+                await _async_pause(_SWEEP_SPACING)
+            if index == len(broadcasts):
+                unsent = receiver.unsent
+            transport.sendto(datagram, destination)
+        await _async_pause(_DISCOVERY_WINDOW)
+    if receiver.error is not None:
+        if receiver.unsent == (total := len(broadcasts) + len(hosts)):
+            raise TapoKasaConnectionError from receiver.error
+        _LOGGER.debug(
+            "%s of the %s datagrams of a search could not be sent: %r",
+            receiver.unsent,
+            total,
+            receiver.error,
+        )
+    return TapoKasaSearchResult(
+        announcements=receiver.announcements,
+        swept=receiver.unsent - unsent < len(hosts),
+    )

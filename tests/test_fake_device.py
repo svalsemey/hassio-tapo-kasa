@@ -672,7 +672,7 @@ async def test_transport_delivers() -> None:
     device = FakeDevice(TapoKasaDialect.SMART, {"get_device_info": {"model": "D100C"}})
     transport = FakeTransport(device)
 
-    assert transport._connection == TapoKasaConnection(
+    assert transport.connection == TapoKasaConnection(
         host="192.0.2.1",
         port=443,
         encryption=TapoKasaEncryption.PASSTHROUGH,
@@ -701,7 +701,7 @@ async def test_transport_delivers() -> None:
     credentials = TapoKasaCredentials(username="user@example.com", password="synthetic")
     transport = FakeTransport(device, connection, credentials)
 
-    assert transport._connection is connection
+    assert transport.connection is connection
     assert transport._credentials is credentials
 
 

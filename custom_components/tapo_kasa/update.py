@@ -117,12 +117,7 @@ from .client import (
     log_unknown,
 )
 from .const import DOMAIN
-from .coordinator import (
-    TapoKasaConfigEntry,
-    TapoKasaCoordinator,
-    TapoKasaTranslation,
-    translation,
-)
+from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
 from .entity import (
     TapoKasaEntity,
     TapoKasaEntityDescription,
@@ -131,6 +126,7 @@ from .entity import (
     integer,
     whole_number,
 )
+from .failures import TapoKasaTranslation, translation
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -538,10 +534,6 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
 
     entity_description: TapoKasaUpdateEntityDescription
 
-    # Whether an installation started from this entity is running. It keeps
-    # the entity available while the device restarts.
-    _installing = False
-
     # Whether the entity was removed, by a reload of the entry for instance,
     # which ends the wait of an installation still running.
     _removed = False
@@ -570,7 +562,7 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
     @override
     def available(self) -> bool:
         """Return True while an installation runs, otherwise as for any entity."""
-        return self._installing or super().available
+        return self.coordinator.installing or super().available
 
     @override
     def _apply(self, snapshot: TapoKasaSnapshot) -> None:
@@ -598,7 +590,9 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
         elif self._held is None:
             self._held = held + _HELD_MARGIN
         self._attr_in_progress = (
-            self._installing or description.progress_fn(snapshot) or bool(self._held)
+            self.coordinator.installing
+            or description.progress_fn(snapshot)
+            or bool(self._held)
         )
         self._attr_update_percentage = (
             percentage_fn(snapshot)
@@ -773,7 +767,7 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
         The device installs a firmware from this entity, its hub reports it
         out of reach, or its hub does not answer.
         """
-        if self._installing:
+        if self.coordinator.installing:
             return translation("update_check_installing")
         if (coordinator := self.coordinator).online:
             return None
@@ -829,7 +823,7 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
         coordinator = self.coordinator
         start = coordinator.data.info.sw_version
         cleared = self._failure(coordinator.data) is None
-        self._installing = self._attr_in_progress = True
+        coordinator.installing = self._attr_in_progress = True
         self.async_write_ha_state()
         try:
             await async_execute(coordinator, self._async_start())
@@ -882,7 +876,7 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
                     )
                     break
         finally:
-            self._installing = False
+            coordinator.installing = False
         await self._async_check()
 
     def _failure(self, snapshot: TapoKasaSnapshot) -> TapoKasaTranslation | None:

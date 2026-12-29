@@ -16,6 +16,12 @@ subscription is then cancelled, the device having only a few of them to
 offer. While it runs, the manager pulls the pending messages and renews the
 subscription when half of its lifetime is spent.
 
+No subscription is held while another device answers at the address of the
+entry, as after the network gave the address of the camera to another one:
+that device may take the same camera account, and what it detects would show
+under the name of this one. The subscription given up then is not cancelled,
+and a new one is created once the device answers again.
+
 A pull the device closes without answering, which some firmware does to a
 pull held for long, is sent again after a short pause: it is no failure, and
 it does not tell that the events work. A pull or a renewal that times out or
@@ -69,13 +75,13 @@ from functools import partial
 import logging
 from typing import Any, Final, Never, Protocol
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from . import coordinator
 from .client import (
     SUBSCRIPTION_LIFETIME,
     TapoKasaAuthError,
@@ -172,6 +178,21 @@ class TapoKasaOnvifFactory(Protocol):
         """Return a new client, told whether pull points use their own ports."""
 
 
+class TapoKasaEventRoot(Protocol):
+    """Coordinator of the device reached directly, as the events follow it."""
+
+    @property
+    def config_entry(self) -> ConfigEntry:
+        """Return the entry of the device."""
+
+    @property
+    def displaced(self) -> bool:
+        """Tell whether another device answers at the address of the entry."""
+
+    def async_add_listener(self, update_callback: CALLBACK_TYPE, /) -> CALLBACK_TYPE:
+        """Call a listener after each refresh of the device; return its removal."""
+
+
 def _issue_id(entry_id: str) -> str:
     """Return the identifier of the repair issue of an entry."""
     return f"{_ISSUE_PREFIX}_{entry_id}"
@@ -224,21 +245,21 @@ def stream_credentials(data: Mapping[str, Any]) -> TapoKasaCredentials | None:
 
 def onvif_factory(
     hass: HomeAssistant,
-    entry: coordinator.TapoKasaConfigEntry,
+    data: Mapping[str, Any],
     info: TapoKasaDeviceInfo,
 ) -> TapoKasaOnvifFactory | None:
     """Return what creates an ONVIF client of the device reached by an entry.
 
-    The result is None unless the device is a mains powered camera or
-    doorbell and the entry has its camera account. Each call of the factory
-    returns a new client.
+    The data are those of the entry. The result is None unless the device is a
+    mains powered camera or doorbell and the entry has its camera account. Each
+    call of the factory returns a new client.
     """
-    if not info.streams or (account := stream_credentials(entry.data)) is None:
+    if not info.streams or (account := stream_credentials(data)) is None:
         return None
     return partial(
         TapoKasaOnvifClient,
         async_get_clientsession(hass),
-        entry.data[CONF_HOST],
+        data[CONF_HOST],
         account,
     )
 
@@ -249,12 +270,16 @@ class TapoKasaEventManager:
     def __init__(
         self,
         hass: HomeAssistant,
-        entry: coordinator.TapoKasaConfigEntry,
+        root: TapoKasaEventRoot,
         client_factory: TapoKasaOnvifFactory,
     ) -> None:
-        """Prepare the manager of an entry; nothing is sent before it starts."""
+        """Prepare the manager of an entry; nothing is sent before it starts.
+
+        The root is the coordinator of the device reached directly.
+        """
         self.hass = hass
-        self.entry = entry
+        self.root = root
+        self.entry = root.config_entry
         self._client_factory = client_factory
         # Whether the entry setup added the entities, after which the
         # subscription is held while a detection is listened for.
@@ -290,14 +315,20 @@ class TapoKasaEventManager:
     def async_listen(
         self, detection: TapoKasaOnvifDetection, listener: TapoKasaDetectionListener
     ) -> CALLBACK_TYPE:
-        """Call a listener with each update of a detection; return its removal."""
+        """Call a listener with each update of a detection; return its removal.
+
+        The subscription follows the device meanwhile, whose refreshes tell
+        when another one answers in its place.
+        """
         listeners = self._listeners.setdefault(detection, set())
         listeners.add(listener)
+        unfollow = self.root.async_add_listener(self._async_update)
         self._async_update()
 
         @callback
         def async_remove() -> None:
             """Remove the listener, and the subscription with the last one."""
+            unfollow()
             listeners.discard(listener)
             self._async_update()
 
@@ -313,10 +344,11 @@ class TapoKasaEventManager:
     def _async_update(self) -> None:
         """Hold the subscription while a detection is listened for, and only then.
 
-        Without any listener, the subscription is cancelled, and the failures
-        it counted and the repair issue they raised are forgotten.
+        Without any listener, or while another device answers in place of the
+        device, no subscription is held, and the failures it counted and the
+        repair issue they raised are forgotten.
         """
-        if any(self._listeners.values()):
+        if any(self._listeners.values()) and not self.root.displaced:
             if self._started and self._task is None:
                 self._task = self.entry.async_create_background_task(
                     self.hass,
@@ -337,7 +369,8 @@ class TapoKasaEventManager:
         A failure leaves the subscription to a new client after the delay it
         calls for, without cancelling the one given up. Each client reaches
         the pull points on the ports the previous one used. The subscription
-        held when the task ends is cancelled, within a short time limit.
+        held when the task ends is cancelled, within a short time limit, unless
+        another device answers in place of the device, which is sent nothing.
         """
         client: TapoKasaOnvifClient | None = None
         try:
@@ -352,7 +385,7 @@ class TapoKasaEventManager:
                 await asyncio.sleep(delay)
         finally:
             self._async_set_available(False)
-            if client is not None:
+            if client is not None and not self.root.displaced:
                 with suppress(TimeoutError):
                     async with asyncio.timeout(_STOP_TIMEOUT):
                         await client.async_unsubscribe()

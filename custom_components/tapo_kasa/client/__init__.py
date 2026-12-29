@@ -10,12 +10,14 @@ performs the single exchanges on top of them, and everything that talks to a
 device goes through it. A transport owns the session with a device under one
 protection scheme, and the request layer turns the methods of a caller into
 requests sent through a transport. Probing identifies a device without any
-credential and selects its connection parameters, the catalogue declares what
-can be read from a device, and the device layer logs in, negotiates the
-capabilities and refreshes the readings of a device and of the devices paired
-to it. The tracker of a trigger log tells, from the pages of the log of a
-paired device, which entries are new. The values a device sends that are
-not known are logged once each through one bounded helper.
+credential and selects its connection parameters, never weaker than those
+already known of it, and searches the network for the devices that answer its
+datagram, the catalogue declares what can be read from a device, and the device
+layer logs in, negotiates the capabilities and refreshes the readings of a
+device and of the devices paired to it. The tracker of a trigger log tells,
+from the pages of the log of a paired device, which entries are new. The values
+a device sends that are not known are logged once each through one bounded
+helper.
 
 Beside the control channel, a camera serves other channels that the device
 layer does not drive. The recordings listing reads what the memory card
@@ -32,13 +34,14 @@ a press, shared by every device of the process.
 The names a user of the package needs are exported here: the exceptions to
 catch, the data types to build and read with the kind table of the devices a
 hub pairs, the ports and time limits that apply unless the user decides
-otherwise, the probe, the device layer, the request layer, the transports,
-the tracker of trigger logs and the log of unknown values, then the
-recordings listing, the media session and its audio helpers, the ONVIF
-client with its events and topic table, the stream addresses and the ring
-listener. The catalogue is used through its own module. Importing the
-transport classes here is also what registers them: the transport of any
-supported scheme can be created as soon as the package is imported.
+otherwise, the probe with the search of the network and the families it offers,
+the device layer, the request layer, the transports, the tracker of trigger
+logs and the log of unknown values, then the recordings listing, the media
+session and its audio helpers, the ONVIF client with its events and topic
+table, the stream addresses and the ring listener. The catalogue is used
+through its own module. Importing the transport classes here is also what
+registers them: the transport of any supported scheme can be created as soon as
+the package is imported.
 """
 
 from .aes import TapoKasaAesTransport
@@ -66,6 +69,7 @@ from .errors import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaOtherDeviceError,
     TapoKasaRateError,
     TapoKasaRefusedError,
     TapoKasaResponseError,
@@ -136,7 +140,20 @@ from .onvif import (
     TapoKasaOnvifSubscriptionError,
 )
 from .passthrough import TapoKasaPassthroughTransport
-from .probe import TapoKasaProbe, async_probe, async_probe_spake
+from .probe import (
+    CAMERA_FAMILIES,
+    OFFERED_FAMILIES,
+    TapoKasaAnnouncement,
+    TapoKasaProbe,
+    TapoKasaSearchResult,
+    async_announcements,
+    async_probe,
+    async_probe_spake,
+    read_announcement,
+    read_model,
+    renewed_connection,
+    sweep_hosts,
+)
 from .protocol import TapoKasaProtocol
 from .recordings import TapoKasaRecording, TapoKasaRecordings
 from .ring import RING_DEBOUNCE, RING_PORT, TapoKasaRingCallback, TapoKasaRingListener
@@ -150,6 +167,7 @@ __all__ = [
     "AUTOMATIC_PORTS",
     "BUTTON_KINDS",
     "CAMERA_CATEGORIES",
+    "CAMERA_FAMILIES",
     "CAMERA_PORT",
     "CHIME_KINDS",
     "CLIMATE_SENSOR_KINDS",
@@ -163,6 +181,7 @@ __all__ = [
     "LENSED_KINDS",
     "MEDIA_PORT",
     "MOTION_SENSOR_KINDS",
+    "OFFERED_FAMILIES",
     "ONVIF_PORT",
     "ONVIF_TOPICS",
     "PULL_TIMEOUT",
@@ -178,6 +197,7 @@ __all__ = [
     "JsonObject",
     "TapoKasaAesTransport",
     "TapoKasaAlarmVolume",
+    "TapoKasaAnnouncement",
     "TapoKasaAudioChunk",
     "TapoKasaAudioCodec",
     "TapoKasaAudioExtractor",
@@ -211,6 +231,7 @@ __all__ = [
     "TapoKasaOnvifDetection",
     "TapoKasaOnvifEvent",
     "TapoKasaOnvifSubscriptionError",
+    "TapoKasaOtherDeviceError",
     "TapoKasaPassthroughTransport",
     "TapoKasaPriority",
     "TapoKasaProbe",
@@ -225,6 +246,7 @@ __all__ = [
     "TapoKasaRetryableError",
     "TapoKasaRingCallback",
     "TapoKasaRingListener",
+    "TapoKasaSearchResult",
     "TapoKasaSessionLostError",
     "TapoKasaSnapshot",
     "TapoKasaStream",
@@ -243,6 +265,7 @@ __all__ = [
     "as_object",
     "as_objects",
     "as_text",
+    "async_announcements",
     "async_connect",
     "async_probe",
     "async_probe_spake",
@@ -251,6 +274,10 @@ __all__ = [
     "decode_text",
     "device_kind",
     "log_unknown",
+    "read_announcement",
+    "read_model",
     "refusal",
+    "renewed_connection",
     "rtsp_url",
+    "sweep_hosts",
 ]

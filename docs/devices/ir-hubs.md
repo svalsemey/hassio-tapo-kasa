@@ -10,7 +10,7 @@ a sub-GHz sensor hub with a siren, like the H100: that side is described in
 [hub-children.md](hub-children.md).
 
 **Status: Supported as a sensor hub; the infrared functions are Not
-implemented.** Version 0.0.1 of the integration drives the H110 as it
+implemented.** Version 0.0.3 of the integration drives the H110 as it
 drives the H100 (siren, LED, firmware, pairing, trigger logs and the
 sub-GHz devices paired with it) and leaves its infrared remotes to the hub
 (see [What the integration does today](#what-the-integration-does-today)).
@@ -59,7 +59,7 @@ one and gathered in [Unconfirmed points](#unconfirmed-points).
 
 | Model | Family (`device_type`) | Dialect | Transport | Firmware known | Children | Status |
 |---|---|---|---|---|---|---|
-| H110 | `SMART.TAPOHUB` | smart, with camel-case IR methods | KLAP version 2 on HTTP port 80. Unconfirmed: TPAP on firmware 1.5.4 | 1.4.4, 1.5.4 | IR remotes (`SMART.TAPOREMOTE`), and the sub-GHz children of [hub-children.md](hub-children.md) | Supported as a sensor hub; IR remotes Not implemented |
+| H110 | `SMART.TAPOHUB` | smart, with camel-case IR methods | KLAP version 2 on HTTP port 80; TPAP on firmware 1.5.4 | 1.4.4, 1.5.4 | IR remotes (`SMART.TAPOREMOTE`), and the sub-GHz children of [hub-children.md](hub-children.md) | Supported as a sensor hub; IR remotes Not implemented |
 
 - The H110 shares its family `SMART.TAPOHUB` with the H100 sensor hub and
   with the H200 and H500 camera hubs. Only the model (`H110`) tells it
@@ -99,10 +99,13 @@ app shows as the state of an air conditioner is the last state the hub sent.
   Unconfirmed: some EU firmware is not identified correctly from its
   discovery answer, while KLAP version 2 on port 80 works; what that
   firmware announces is not known either.
-- **TPAP.** Unconfirmed: firmware 1.5.4 moved to TPAP, and its login
-  answers with `extra_crypt` of type `password_shadow` and `passwd_id` 4,
-  which means that the SPAKE2+ secret is built from the password unchanged
-  (see [protocols/tpap.md](../protocols/tpap.md)). The test data of this
+- **TPAP.** Firmware 1.5.4 takes the SPAKE2+ login: it answers the TPAP
+  discover request on port 80 with an offer, and its login answers with
+  `extra_crypt` of type `password_shadow` and `passwd_id` 4, which means that
+  the SPAKE2+ secret is built from the password unchanged (see
+  [protocols/tpap.md](../protocols/tpap.md#extra_crypt)). Unconfirmed: the
+  port that offer names (80 expected), what the discovery answer of this
+  firmware announces, and whether it also takes KLAP. The test data of this
   repository describes an H110 on 1.5.4 that announces KLAP.
 - **Credentials.** The Tapo account e-mail and password, as for every smart
   device. Unconfirmed: that an H110 can refuse both the account and the factory
@@ -389,7 +392,7 @@ particular the component that stands for the IR functions.
 
 ## Entities a Home Assistant implementation would expose
 
-None of the remote entities exists in version 0.0.1: the integration has no
+None of the remote entities exists in version 0.0.3: the integration has no
 `remote` platform, and its `climate` platform drives the thermostatic
 valves of [hub-children.md](hub-children.md) only. The translation keys are
 proposals. Each remote would be a device of its own, attached to the hub
@@ -473,8 +476,9 @@ not implemented.
 
 - Discovery answer and full component list of the H110, its region
   suffixes, DHCP host name, and its MAC ranges other than `18:69:45`.
-- Whether firmware 1.5.4 announces TPAP, KLAP, or either depending on the
-  region.
+- Whether firmware 1.5.4, which takes the TPAP login, announces TPAP, KLAP,
+  or either depending on its *Third-Party Compatibility* setting or its
+  region, and the port of its TPAP login.
 - Whether the `ir.remote` entry whose `device_id` is the hub's followed by
   `030B0001` is an internal child of the infrared side, listed once remotes
   are programmed, or a stored remote; its other members, and the

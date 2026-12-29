@@ -116,12 +116,12 @@ jobs:
 
   # Only the scheduled run maintains the issue of the nightly failures, in a
   # job of its own: the job that reads the dumps holds no write permission.
+  # It waits for every other job and runs whatever their results: a job that
+  # reaches its time limit ends as cancelled, which is a failure as well.
   report:
-    name: Report the nightly replay
-    needs: replay
-    if: >-
-      always() && github.event_name == 'schedule'
-      && (needs.replay.result == 'success' || needs.replay.result == 'failure')
+    name: Report the nightly run
+    needs: [replay, properties, histories]
+    if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -140,15 +140,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RESULT: ${{ needs.replay.result }}
+          REPLAY: ${{ needs.replay.result }}
+          PROPERTIES: ${{ needs.properties.result }}
+          HISTORIES: ${{ needs.histories.result }}
           TABLE: ${{ needs.replay.outputs.table }}
-        run: printf '%s\n' "$TABLE" | python -I tests/conformance/report.py issue "$RESULT"
+        run: >-
+          printf '%s\n' "$TABLE" | python -I tests/conformance/report.py issue
+          "replay=$REPLAY" "properties=$PROPERTIES" "histories=$HISTORIES"
 
   properties:
     name: Property tests (nightly profile)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -173,10 +177,51 @@ jobs:
       # an idle worker takes over the tests another one has not started
       # yet, so that the longest state machines do not run one after the
       # other. The slowest durations tell how close the tests come to their
-      # time limits.
+      # time limits, the longest of which stays below the one of the job. The
+      # histories of a hub entry have a job of their own.
       - name: Run the property tests
         env:
           HYPOTHESIS_PROFILE: nightly
         run: >-
           pytest -n logical --dist worksteal --durations=20
           -m hypothesis -p no:cacheprovider --timeout=600
+          --deselect tests/test_hub_machine.py::test_random_histories_of_a_hub_entry
+
+  # A process that plays the thousands of histories of the nightly profile
+  # takes up to an hour and grows to ten gigabytes, over half the memory of a
+  # runner: each set of hubs of the test has a runner of its own. The time
+  # limit of the job stays above the one of the test, so that a test that hangs
+  # is named with the stack of its threads.
+  histories:
+    name: Histories of a hub entry (${{ matrix.hub }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        hub:
+          - hub_h100
+          - hub_h200_sensors
+          - hub_h500_cameras
+          - hub_h500_cameras+hub_h200_sensors
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - name: Install test requirements
+        run: pip install -r requirements_test.txt
+      - name: Play the histories
+        env:
+          HYPOTHESIS_PROFILE: nightly
+          HUB: ${{ matrix.hub }}
+        run: >-
+          pytest --durations=1 -p no:cacheprovider
+          "tests/test_hub_machine.py::test_random_histories_of_a_hub_entry[$HUB]"

@@ -8,7 +8,6 @@ import logging
 from typing import Any, Final
 from unittest.mock import patch
 
-from aiohttp import ClientConnectionError
 from custom_components.tapo_kasa import (
     async_remove_config_entry_device,
     event as event_platform,
@@ -41,6 +40,8 @@ from custom_components.tapo_kasa.const import (
     SIGNAL_NEW_DEVICE,
 )
 from custom_components.tapo_kasa.event import TRIGGER_EVENTS, TapoKasaTriggerEventType
+from custom_components.tapo_kasa.identity import mac_identifier
+from custom_components.tapo_kasa.rings import ring_signal
 from freezegun.api import FrozenDateTimeFactory
 from hypothesis import given, strategies as st
 import pytest
@@ -58,6 +59,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     EVENT_HOMEASSISTANT_STOP,
     EVENT_STATE_CHANGED,
+    STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     Platform,
 )
@@ -72,9 +74,12 @@ from .conftest import (
     ENTRY_ID,
     HUB_CAMERA_ID,
     HUB_FIXTURE,
+    OWN_HOST,
     advance,
+    async_add_own_entry,
     entry_data,
     fixtures_to_set_up,
+    identity,
     setup_integration,
 )
 from .fake_device import (
@@ -167,7 +172,10 @@ LATER: Final = 1766300000
 LATEST: Final = LATER + 100
 
 # Warning logged when the ring port cannot be opened.
-PORT_WARNING: Final = "Doorbell rings cannot be received on UDP port"
+PORT_WARNING: Final = (
+    "Doorbell rings cannot be received on UDP port 20005, they may come late or"
+    " be missed"
+)
 
 # Warning logged when an announcement of the hub fires none of its doorbells,
 # which it names with their models.
@@ -794,7 +802,6 @@ async def test_hub_with_a_doorbell_listed_apart_only(
 @pytest.mark.parametrize(("fixture_name", "paired_doorbells"), [(HUB_FIXTURE, 2)])
 async def test_hub_doorbells_held_by_their_own_entries(
     hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
     freezer: FrozenDateTimeFactory,
     fake_device: FakeDevice,
     mock_config_entry: MockConfigEntry,
@@ -803,15 +810,15 @@ async def test_hub_doorbells_held_by_their_own_entries(
 ) -> None:
     """Test that the announcements of a hub count the doorbells other entries hold.
 
-    Once the porch doorbell has an entry of its own, here one whose device
-    does not answer, the back door is the only doorbell the entry of the
-    hub holds, but not the only one the hub pairs: an announcement of the
-    hub has the back door read rather than rung at once, and rings it only
-    when its last alarm reports a new ring, since the porch may be the one
-    that rang, which no warning tells. The porch is never read through the
-    hub. Once the back door has an entry of its own too, the entry of the
-    hub holds no doorbell and withdraws from the ring listener, which closes
-    its socket.
+    Once the porch doorbell has an entry of its own that is loaded, here
+    without any entity, the back door is the only doorbell the entry of the
+    hub holds, but not the only one the hub pairs: an announcement of the hub
+    has the back door read rather than rung at once, and rings it only when
+    its last alarm reports a new ring, since the porch may be the one that
+    rang, which no warning tells. The porch is never read through the hub, and
+    its event entity waits, unavailable, for the entry that took it to add it.
+    Once the back door has an entry of its own too, the entry of the hub holds
+    no doorbell and withdraws from the ring listener, which closes its socket.
     """
     await setup_integration(hass, mock_config_entry)
     doorbells = [
@@ -821,17 +828,14 @@ async def test_hub_doorbells_held_by_their_own_entries(
     porch, back_door = doorbells
 
     async def hand_over(doorbell: FakeDevice, host: str) -> None:
-        """Add an entry of its own for a doorbell, whose device does not answer."""
-        PassthroughWire(aioclient_mock, doorbell, host=host).fail_login(
-            *[ClientConnectionError()] * 1000
+        """Load an entry of its own for a doorbell, without its platforms."""
+        own = MockConfigEntry(
+            domain=DOMAIN,
+            unique_id=format_mac(doorbell.identity["mac"]),
+            data=entry_data(doorbell, TapoKasaEncryption.PASSTHROUGH, host=host),
         )
-        await hass.config_entries.async_add(
-            MockConfigEntry(
-                domain=DOMAIN,
-                unique_id=format_mac(doorbell.identity["mac"]),
-                data=entry_data(doorbell, TapoKasaEncryption.PASSTHROUGH, host=host),
-            )
-        )
+        own.add_to_hass(hass)
+        own.mock_state(hass, ConfigEntryState.LOADED)
         await hass.async_block_till_done(wait_background_tasks=True)
 
     await hand_over(porch, "192.0.2.43")
@@ -842,7 +846,7 @@ async def test_hub_doorbells_held_by_their_own_entries(
     await _ring(hass, ring_port, HOST)
 
     assert _state(hass, BACK_DOOR_EVENT).state == STATE_UNKNOWN
-    assert hass.states.get(PORCH_EVENT) is None
+    assert _state(hass, PORCH_EVENT).state == STATE_UNAVAILABLE
     assert len(back_door.requests("getLastAlarmInfo")) == back_door_reads + 1
     assert _lost_rings(caplog) == []
 
@@ -858,6 +862,96 @@ async def test_hub_doorbells_held_by_their_own_entries(
     await hand_over(back_door, "192.0.2.44")
 
     assert not ring_port.listening
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_doorbell_listed_apart_with_its_own_entry(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    ring_port: RingWire,
+) -> None:
+    """Test that a doorbell the hub lists apart and that has an entry of its own rings once.
+
+    The entry of its own, keyed by the address the hub lists, owns the
+    device of the doorbell and its ring entity, and the entry of the hub
+    keeps a coordinator of the same product, which reads and fires nothing.
+    The ring the doorbell announces fires that entity once, the ring the hub
+    announces fires the doorbell it pairs alone, and the ring signal of the
+    coordinator of the hub never reaches the entity of the entry of its own,
+    as signals are named after what identifies a device within its entry.
+    """
+    _list_gate_apart(fake_device)
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, GATE_ID, reachable=True, by_id=False
+    )
+    await setup_integration(hass, mock_config_entry)
+    held = mock_config_entry.runtime_data.coordinators[GATE_ID]
+    runtime = own.entry.runtime_data
+    root = runtime.coordinators[runtime.device.info.device_id]
+    assert (held.held, held.identifier) == (True, root.identifier)
+    assert held.device_id == root.device_id
+    assert held.device_id is not None
+    (gate,) = (
+        entity.entity_id
+        for entity in er.async_entries_for_device(entity_registry, held.device_id)
+        if entity.domain == Platform.EVENT
+    )
+    assert entity_registry.async_get(gate).config_entry_id == own.entry.entry_id
+    events = async_capture_events(hass, EVENT_STATE_CHANGED)
+
+    async_dispatcher_send(hass, ring_signal(held))
+    await hass.async_block_till_done()
+    assert _state(hass, gate).state == STATE_UNKNOWN
+
+    await _ring(hass, ring_port, str(OWN_HOST))
+    assert _rang_now(hass, gate)
+    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+
+    await _ring(hass, ring_port, HOST)
+    assert _rang_now(hass, PORCH_EVENT)
+    assert [
+        event.data["entity_id"]
+        for event in events
+        if event.data["entity_id"].startswith(f"{Platform.EVENT}.")
+    ] == [gate, PORCH_EVENT]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_hub_rings_a_doorbell_its_own_entry_cannot_reach(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    aioclient_mock: AiohttpClientMocker,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    ring_port: RingWire,
+) -> None:
+    """Test that a hub rings the doorbell it relays while its own entry cannot reach it.
+
+    Once the entry of its own waits to set up again, the next relay gives
+    the hub the device of the doorbell, with a coordinator that is not
+    held, and its ring entity: the announcement of the hub rings it at
+    once, as the only doorbell the hub pairs.
+    """
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=False, by_id=False
+    )
+    await setup_integration(hass, mock_config_entry)
+    await advance(hass, freezer)
+    porch = mock_config_entry.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert own.entry.state is ConfigEntryState.SETUP_RETRY
+    assert not porch.held
+    registered = entity_registry.async_get(PORCH_EVENT)
+    assert registered is not None
+    assert registered.config_entry_id == mock_config_entry.entry_id
+
+    await _ring(hass, ring_port, HOST)
+
+    assert _rang_now(hass, PORCH_EVENT)
+    assert _pressed(hass, PORCH_EVENT) == _now()
 
 
 @pytest.mark.parametrize(("fixture_name", "paired_doorbells"), [(HUB_FIXTURE, 2)])
@@ -1443,7 +1537,11 @@ async def test_rings_learned_by_polling_without_socket(
     ring_port: RingWire,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Test that a doorbell still rings from its last alarm when the port is taken."""
+    """Test that a doorbell rings from its last alarm alone when the port is taken.
+
+    The doorbell only tells its last alarm, so that a ring another alarm
+    follows before the next read is missed.
+    """
     ring_port.error = OSError("Address already in use")
     with caplog.at_level(logging.WARNING):
         await setup_integration(hass, mock_config_entry)
@@ -1455,6 +1553,12 @@ async def test_rings_learned_by_polling_without_socket(
     _report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
     assert _rang_now(hass, DOORBELL_EVENT)
+
+    rang = _state(hass, DOORBELL_EVENT).state
+    _report_alarm(fake_device, str(LATEST))
+    _report_alarm(fake_device, str(LATEST + 1), "motion")
+    await advance(hass, freezer)
+    assert _state(hass, DOORBELL_EVENT).state == rang
 
 
 async def _add_second_doorbell(
@@ -1582,8 +1686,9 @@ def _trigger_unique_ids(hub: FakeDevice) -> set[str]:
     calls for one, as the fixture of the hub tells.
     """
     components = _components(hub)
+    key = mac_identifier(identity(hub)["mac"])
     return {
-        f"{ENTRY_ID}_{device_id}_{TRIGGER_KEYS[category]}"
+        f"{key}_{device_id}_{TRIGGER_KEYS[category]}"
         for entry in listed_entries(hub.responses, hub.dialect)
         if (category := entry.get("category")) in TRIGGER_KEYS
         and "trigger_log" in components.get(device_id := entry["device_id"], ())

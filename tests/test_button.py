@@ -28,6 +28,7 @@ from custom_components.tapo_kasa.const import DOMAIN
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
@@ -37,9 +38,9 @@ from homeassistant.components.number import (
     SERVICE_SET_VALUE,
 )
 from homeassistant.components.select import (
-    ATTR_OPTION,
     DOMAIN as SELECT_DOMAIN,
     SERVICE_SELECT_OPTION,
+    SelectServiceArgument,
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
@@ -60,8 +61,10 @@ from .conftest import (
     HUB_CAMERA_ID,
     HUB_FIXTURE,
     HUB_SENSOR_ID,
+    LONG_TEST_TIMEOUT,
     REFUSED,
     advance,
+    async_add_own_entry,
     fixtures_to_set_up,
     list_bare_addresses,
     setup_integration,
@@ -93,6 +96,11 @@ MOTOR_BUTTONS: Final = (
 
 # Button that sets the clock of the camera, which takes the camera account.
 SYNC_CLOCK: Final = "button.living_room_camera_synchronize_clock"
+
+# Memory card in working order, as a device describes it.
+NORMAL_CARD: Final = {
+    "hd_info_1": {"disk_name": "1", "status": "normal", "detect_status": "normal"}
+}
 
 # Buttons of the chime.
 PLAY_CHIME: Final = "button.hallway_chime_play_chime"
@@ -180,14 +188,23 @@ async def _press(hass: HomeAssistant, entity_id: str) -> None:
     )
 
 
-def _cache_recording(hass: HomeAssistant, folder: Path) -> Path:
-    """Write a cached thumbnail of the entry under a configuration folder.
+def _cache_recording(
+    hass: HomeAssistant,
+    folder: Path,
+    entry_id: str = ENTRY_ID,
+    device_id: str | None = None,
+) -> Path:
+    """Write a cached thumbnail of a recording under a configuration folder.
 
-    Return the path of the thumbnail.
+    It is one of the device of the entry unless another registry device is
+    given. Return the path of the thumbnail.
     """
     hass.config.config_dir = str(folder)
-    path = Path(hass.config.cache_path(DOMAIN, ENTRY_ID)) / "x-1-2.jpg"
-    path.parent.mkdir(parents=True)
+    if device_id is None:
+        (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), ENTRY_ID)
+        device_id = device.id
+    path = Path(hass.config.cache_path(DOMAIN, entry_id)) / f"{device_id}-1-2.jpg"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"jpeg")
     return path
 
@@ -519,7 +536,7 @@ async def test_motor_needs_pan_and_tilt(
 ) -> None:
     """Test that a camera without a pan and tilt motor gets no button for it."""
     assert {
-        entry.unique_id.removeprefix(f"{ENTRY_ID}_")
+        entry.unique_id.removeprefix(f"{init_integration.unique_id}_")
         for entry in er.async_entries_for_config_entry(
             entity_registry, init_integration.entry_id
         )
@@ -543,12 +560,75 @@ async def test_format_sd_card(
 async def test_format_deletes_cached_recordings(
     hass: HomeAssistant, init_integration: MockConfigEntry, tmp_path: Path
 ) -> None:
-    """Test that a format deletes the recordings cached for the entry."""
-    cached = _cache_recording(hass, tmp_path)
+    """Test that a format deletes the recordings cached of the device.
+
+    So do those another entry cached while it owned the device, such as the
+    hub the camera is paired with, whose other devices keep theirs.
+    """
+    erased = [
+        _cache_recording(hass, tmp_path, entry_id) for entry_id in (ENTRY_ID, "hub")
+    ]
+    kept = [
+        _cache_recording(hass, tmp_path, entry_id, "other")
+        for entry_id in (ENTRY_ID, "hub")
+    ]
 
     await _press(hass, FORMAT)
 
-    assert not await hass.async_add_executor_job(cached.parent.exists)
+    assert [path.exists() for path in erased] == [False, False]
+    assert [path.exists() for path in kept] == [True, True]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("held", [False, True])
+async def test_format_of_a_hub_deletes_cached_recordings(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    tmp_path: Path,
+    held: bool,
+) -> None:
+    """Test that the format of the card of a hub deletes the recordings of its cameras.
+
+    The card holds those of every camera paired with the hub, whether the
+    hub relays the camera or the camera has an entry of its own. The devices
+    of no camera of the hub keep theirs.
+    """
+    fake_device.set("getSdCardStatus", {"harddisk_manage": {"hd_info": [NORMAL_CARD]}})
+    fake_device.set("formatSdCard", {})
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=held, add=held
+    )
+    if held:
+        assert await hass.config_entries.async_setup(own.entry.entry_id)
+    await setup_integration(hass, mock_config_entry)
+    camera = mock_config_entry.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert camera.held is held
+    erased = [
+        _cache_recording(hass, tmp_path, entry_id, camera.device_id)
+        for entry_id in (ENTRY_ID, own.entry.entry_id)
+    ]
+    kept = [
+        _cache_recording(hass, tmp_path, entry_id, "other")
+        for entry_id in (ENTRY_ID, own.entry.entry_id)
+    ]
+
+    await _press(hass, "button.hallway_hub_format_sd_card")
+
+    assert [path.exists() for path in erased] == [False, False]
+    assert [path.exists() for path in kept] == [True, True]
+
+
+async def test_other_buttons_keep_cached_recordings(
+    hass: HomeAssistant, init_integration: MockConfigEntry, tmp_path: Path
+) -> None:
+    """Test that a press that erases nothing of the card leaves the cache as it is."""
+    cached = _cache_recording(hass, tmp_path)
+
+    await _press(hass, PAN_LEFT)
+
+    assert await hass.async_add_executor_job(cached.exists)
 
 
 async def test_refused_format_keeps_cached_recordings(
@@ -646,7 +726,7 @@ async def test_format_needs_card(
     fake_device.set("getSdCardStatus", {"harddisk_manage": {"hd_info": disks}})
     await advance(hass, freezer)
     assert hass.states.get(entity_id).state == state
-    assert hass.states.get("sensor.workshop_camera_sd_card_status").state == card_state
+    assert hass.states.get("sensor.workshop_camera_storage_status").state == card_state
 
 
 async def test_restart(
@@ -783,11 +863,11 @@ async def test_hub(
             entity_registry, init_integration.entry_id
         )
     } == {
-        f"{ENTRY_ID}_restart",
-        f"{ENTRY_ID}_format_sd_card",
-        f"{ENTRY_ID}_pair",
-        f"{ENTRY_ID}_{HUB_SENSOR_ID}_restart",
-        f"{ENTRY_ID}_{HUB_SENSOR_ID}_unpair",
+        f"{init_integration.unique_id}_restart",
+        f"{init_integration.unique_id}_format_sd_card",
+        f"{init_integration.unique_id}_pair",
+        f"{init_integration.unique_id}_{HUB_SENSOR_ID}_restart",
+        f"{init_integration.unique_id}_{HUB_SENSOR_ID}_unpair",
     }
     assert hass.states.get("button.hallway_hub_format_sd_card").state == (
         STATE_UNAVAILABLE
@@ -979,7 +1059,7 @@ async def test_play_chime_parameters(
     await hass.services.async_call(
         SELECT_DOMAIN,
         SERVICE_SELECT_OPTION,
-        {ATTR_ENTITY_ID: RING_TONE, ATTR_OPTION: "4"},
+        {ATTR_ENTITY_ID: RING_TONE, SelectServiceArgument.OPTION: "4"},
         blocking=True,
     )
     await _set_number(hass, "number.hallway_chime_ring_volume", 3)
@@ -1020,7 +1100,7 @@ async def test_play_chime_parameters_disabled(
     await hass.services.async_call(
         SELECT_DOMAIN,
         SERVICE_SELECT_OPTION,
-        {ATTR_ENTITY_ID: RING_TONE, ATTR_OPTION: "4"},
+        {ATTR_ENTITY_ID: RING_TONE, SelectServiceArgument.OPTION: "4"},
         blocking=True,
     )
     await _set_number(hass, "number.hallway_chime_ring_volume", 3)
@@ -1306,7 +1386,7 @@ async def test_pair(
     assert OFFERED["device_id"] not in caplog.text
     assert entry.state is ConfigEntryState.LOADED
     assert device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{OFFERED['device_id']}"), ENTRY_ID
+        (DOMAIN, f"{entry.unique_id}_{OFFERED['device_id']}"), ENTRY_ID
     )
     assert hass.states.get("button.shed_door_unpair_device") is not None
 
@@ -1576,7 +1656,7 @@ async def test_unpair(
     entry = entity_registry.async_get(entity_id)
     assert entry is not None
     assert entry.entity_category is EntityCategory.CONFIG
-    identifier = (DOMAIN, f"{ENTRY_ID}_{child_id}")
+    identifier = (DOMAIN, f"{init_integration.unique_id}_{child_id}")
     assert device_registry.async_get_device_by_identifier(identifier, ENTRY_ID)
 
     await _press(hass, entity_id)
@@ -1642,7 +1722,7 @@ async def test_unpair_refused(
         "method": "remove_child_device_list"
     }
     assert device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{LIGHT_ID}"), ENTRY_ID
+        (DOMAIN, f"{init_integration.unique_id}_{LIGHT_ID}"), ENTRY_ID
     )
     assert hass.states.get(LIGHT_UNPAIR) is not None
     assert LIGHT_ID in init_integration.runtime_data.coordinators
@@ -1673,7 +1753,7 @@ async def test_unpair_device_hub_forgot(
     assert raised.value.translation_key == "child_removed"
     assert _written(fake_device, before) == []
     assert device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{LIGHT_ID}"), ENTRY_ID
+        (DOMAIN, f"{init_integration.unique_id}_{LIGHT_ID}"), ENTRY_ID
     )
 
 
@@ -1727,6 +1807,7 @@ async def test_state_follows_device(
     )
 
 
+@pytest.mark.timeout(LONG_TEST_TIMEOUT)
 @pytest.mark.freeze_time(WRITE_TIME)
 @pytest.mark.parametrize("fixture_name", fixtures_to_set_up())
 async def test_writes(

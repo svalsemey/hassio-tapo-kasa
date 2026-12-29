@@ -50,6 +50,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaOtherDeviceError,
     TapoKasaRateError,
     TapoKasaRefusedError,
     TapoKasaResponseError,
@@ -110,6 +111,10 @@ def test_hierarchy(
         (TapoKasaConnectionError(), "Connection to the device failed"),
         (TapoKasaTimeoutError(), "No answer from the device within the time limit"),
         (TapoKasaRefusedError(), "Connection refused by the device"),
+        (
+            TapoKasaOtherDeviceError(),
+            "Another device answers at the address of the device",
+        ),
         (TapoKasaResponseError(), "Unexpected answer from the device"),
         (TapoKasaDeviceError(), "Request refused by the device"),
         (TapoKasaRetryableError(), "Session lost or refused by the device"),

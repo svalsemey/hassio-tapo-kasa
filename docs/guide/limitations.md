@@ -7,10 +7,11 @@ confirmed yet are listed in
 
 ## Cameras and doorbells
 
-- Battery cameras and doorbells, and the cameras paired with a hub, serve no
-  video stream and no detection: they show stills, taken no more often than
-  they are read, and their detection binary sensors do not exist. Their
-  clock cannot be synchronised.
+- Battery cameras and doorbells, and the cameras shown through a hub, show
+  still pictures at most: no video stream and no detection. The pictures are
+  taken no more often than the camera is read, and the clock of these cameras
+  cannot be synchronised. A camera on mains power added on its own has both
+  the stream and the detections.
 - The camera account must exist on the device for the streams, the
   detections and the clock; the integration does not create it. It is
   created in the Tapo app, under the settings of the device,
@@ -39,11 +40,11 @@ confirmed yet are listed in
   does not appear on the map.
 - A preset name made of digits only is refused, since digits designate a
   preset by its identifier.
-- A device whose firmware goes back below the secure camera login is
-  refused: the integration never lowers the login generation it knows of a
-  device, since the older login sends the password in a form that can be
-  replayed. Reauthentication does not identify the device again: remove the
-  device and add it again.
+- A device whose firmware goes back to an older version, with a less safe
+  login, is refused: the integration never sends the password in a form that
+  can be replayed to a device that logged in more safely before. Update its
+  firmware in the Tapo app, or delete its entry and add the device again;
+  neither **Reauthenticate** nor **Reconfigure** is enough.
 
 Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-transport),
 [shared media service per device](../protocols/media.md#shared-media-service-per-device),
@@ -59,8 +60,10 @@ Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-tr
   while a chime or a hub is paired with it. A D205 on firmware 1.2.8 paired
   with nothing sent no announcement on a press. Without an announcement,
   the rings are only learned from the last alarm of the doorbell, at its
-  next read. Unconfirmed: a sleeping battery doorbell may not update its
-  last alarm, and its rings can then be missed.
+  next read. The doorbell keeps only its last alarm: a ring followed by
+  another alarm, such as a motion, before that read is missed. Unconfirmed:
+  that every doorbell reports its rings as its last alarm; a sleeping
+  battery doorbell may not update it, and its rings can then be missed.
 - The announcement of a hub tells that one of its doorbells rang, not which
   one. With several doorbells on one hub, those added on their own
   included, the ring is given to the doorbell whose last alarm reports it; a
@@ -69,11 +72,11 @@ Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-tr
   its hub announces from its last alarm, at its next read, unless it
   announces them itself.
 - When UDP port 20005 cannot be opened, for example because another program
-  holds it without sharing it, a warning is logged and the rings are only learned
-  when the doorbells are read, up to 30 seconds later (10 minutes for a
-  battery doorbell). A socket lost while running is logged as a warning and
-  only opened again when an entry registers a doorbell anew, as when an
-  entry is reloaded.
+  holds it without sharing it, a warning is logged and the rings are only
+  looked for when the doorbells are read, up to 30 seconds later (10 minutes
+  for a battery doorbell). A socket lost while running is logged as a
+  warning and only opened again when an entry registers a doorbell anew, as
+  when an entry is reloaded.
 - A ring announcement can be sent by any device of the local network: treat
   it as a hint for automations, never as a proof that someone is at the
   door.
@@ -84,25 +87,29 @@ Details: [ring announcement](../devices/doorbells.md#ring-announcement-on-udp-po
 
 ## Hubs and paired devices
 
-- The cameras and doorbells a camera hub lists apart from its child list, as
-  an H200 from firmware 1.6 lists the Wi-Fi cameras that keep their
-  recordings on it and an H500 lists its cameras, get no stream, no still,
-  no settings and no ring through the hub, since the hub relays no request
-  to them: they only get the three diagnostic binary sensors of that list.
-  Add such a camera on its own, by its address, for everything it offers
-  directly: the hub then no longer shows it. Unconfirmed: which firmware of
-  the H500 lists these cameras (one H500 on firmware 1.3.18 answered that
-  the read is not supported), and what the three settings of their entries
-  mean.
-- A camera that moves between the child list of a camera hub and the list
-  of the cameras it lists apart is set up again: once a complete child list
-  adopts it, or once 3 complete child lists in a row missed it, its device
-  and entities go at one read of the hub and come back at the next under
-  the same identifiers, with the entities of the list that now holds it.
-- The devices paired with a hub are devices of the entry of the hub, with
-  an identity of their own: a device paired again with another hub becomes
-  a new device in Home Assistant, with new entity IDs, and leaves the entry
-  of its earlier hub once that hub no longer lists it.
+What a hub relays:
+
+- The cameras and doorbells on your Wi-Fi that a camera hub lists, which are
+  all those of an H500 and those that keep their recordings on an H200 from
+  firmware 1.6, get no stream, no still, no settings and no ring through the
+  hub, since the hub relays no request to them: they only get the three
+  diagnostic sensors *Recording to hub storage*, *Continuous recording* and
+  *Backup Wi-Fi*, disabled by default. Add such a camera on its own for
+  everything it offers directly, from its offer under *Discovered* or by its
+  address: it stays the same device, and keeps these three sensors (see
+  [Cameras a hub lists](configuration.md#cameras-a-hub-lists)). Unconfirmed:
+  which firmware of the H500 lists these cameras (one H500 on firmware 1.3.18
+  answered that the read is not supported), and what the three diagnostic
+  sensors mean.
+- The recordings an H500 keeps for its cameras, and an H200 for the Wi-Fi
+  cameras that record on it, are not shown in Home Assistant, even once the
+  camera is added on its own: watch them in the Tapo app. Such a camera only
+  shows the recordings of its own memory card.
+- A camera that goes from one kind to the other, as when a battery camera an
+  H200 relayed by radio joins your Wi-Fi and keeps its recordings on the hub,
+  is set up again on the same device: its entities go once the hub lists it
+  the other way, after a minute or two at most, and the others come at the
+  next read of the hub.
 - The firmware of a battery device paired with a hub is passed on by the
   hub when the device wakes up, which can take long: the installation
   started from Home Assistant may end before the device runs the new
@@ -110,14 +117,70 @@ Details: [ring announcement](../devices/doorbells.md#ring-announcement-on-udp-po
 - The restart of a paired device and the minimum and maximum temperatures
   of a valve are disabled by default, and so are the comfort sensors of a
   temperature and humidity sensor. Unconfirmed: that a paired device
-  restarts on request, the outer bounds of the set point range of a valve,
-  and the sign of the humidity deviation below the comfort range (see
+  restarts on request, the lowest and highest temperatures a valve accepts,
+  and that *Humidity comfort* shows *Too dry*, not *Too humid*, when the air
+  is drier than the comfort range (see
   [Test status](test-status.md#behaviours-not-confirmed-on-real-devices)).
 - A hub may keep listing a device as within reach for a while after it
   stopped answering, for example once its battery is flat: the *Battery
   low* sensor gives the earlier warning.
 
+One device per product:
+
+- A sensor, button, switch or valve paired with another hub becomes a new
+  device in Home Assistant, with new entity IDs, and leaves the entry of its
+  earlier hub once that hub no longer lists it. Only cameras and doorbells
+  keep their device from one hub to another.
+- A camera with an entry of its own shows its own recordings only: any its
+  hub keeps for it are shown when the hub shows the camera, that is while its
+  own entry is disabled, deleted or unable to reach it, and only for a battery
+  camera an H200 relays by radio.
+- A camera whose own entry cannot reach it is shown in full through its hub
+  only when the hub relays it. A camera on your Wi-Fi, as those of an H500,
+  has nothing but the three diagnostic sensors of the hub until its own entry
+  reaches it again.
+- A camera that two hubs list is linked to one of them. The other one takes it
+  over once the first stops listing it, or once the entry of the first is
+  disabled, deleted or fails to be set up, not when the first hub merely stops
+  answering. When the entry of the first is deleted while the other hub is not
+  connected, the camera only comes back once that hub answers, and the helpers
+  that followed its entities are lost.
+- Unconfirmed: whether a hub lists a camera paired again under a new
+  identifier. If it does, the camera waits until the hub drops the earlier
+  one, a minute or two later. Unconfirmed: whether a hub can refuse one of its
+  two lists alone and for good; the camera would then only come back once the
+  entry of the hub is reloaded.
+- A hub that lists a camera under another MAC address than the one the camera
+  gives itself, which no hub is known to do, is recognised as long as the
+  device or its own entry exists. When both are deleted, nothing joins the
+  two any more, and the camera starts afresh.
+- The link to a recording saved in a dashboard or an automation before the
+  camera changed entries no longer opens: pick the recording again in the
+  media browser.
+- When the power is cut within seconds of the deletion of an entry while every
+  entry left is disabled, Home Assistant starts without running the
+  integration, and the devices of the deleted entry leave for good: a camera
+  added again then gets a new device, without its area, name and labels.
+
+Search of the cameras a hub lists:
+
+- It finds the cameras on the networks Home Assistant is on, or next to the
+  hub when the hub is on another network; any other is added by its address.
+- A battery camera that sleeps is found later than the others: about a quarter
+  of an hour later at the soonest, or 6 hours later when the hub is on another
+  network. Unconfirmed: that a battery camera asleep answers the search at
+  all; one that is not offered is added by its address.
+- Two devices that answer with the same MAC address are both ignored: give
+  the camera a fixed address in your router and add it by that address.
+- An offer keeps the address its device was found at, even when the device
+  takes another one while the offer waits: add the device by its current
+  address then, which closes the offer.
+- An offer that ended without an entry comes back only once the entry of the
+  hub is reloaded, Home Assistant is restarted, or the hub lists the camera
+  again.
+
 Details: [cameras listed apart](../devices/camera-hubs.md#cameras-listed-apart-getgeneraldevicelist),
+[one device per product](../devices/camera-hubs.md#one-device-per-product),
 [device registry of a hub entry](../devices/camera-hubs.md#device-registry),
 [firmware of a paired device](../devices/hub-children.md#firmware),
 [writes of a valve](../devices/hub-children.md#writes) and
@@ -199,10 +262,10 @@ Details: [infrared functions of the H110](../devices/ir-hubs.md),
 - Unconfirmed: a hub accepts few sessions, so that another program that
   logs in to it locally with the same account can end the session of this
   integration every few seconds. The integration then logs in again, sends
-  once more a request the hub turned down for its session before running
-  it, never sends again a write the hub may have run and never fires an
-  event twice, but its entities can become unavailable meanwhile. Set each hub up in one
-  integration only.
+  once more a request the hub turned down without carrying it out, never
+  sends twice a change the hub may already have made and never fires an
+  event twice, but its entities can become unavailable meanwhile. Set each
+  hub up in one integration only.
 
 Details: [quirks and failure modes of a hub](../devices/hubs.md#quirks-and-failure-modes).
 
@@ -210,8 +273,8 @@ Details: [quirks and failure modes of a hub](../devices/hubs.md#quirks-and-failu
 
 The integration does not offer the following features and options:
 
-- A sound detection sensor: use the FFmpeg Noise integration of Home
-  Assistant, set up in YAML only, with the input
+- A sound detection sensor: use the noise detection of Home Assistant based
+  on FFmpeg, set up in YAML only, with the input
   `rtsp://<camera user>:<camera password>@<host>:554/stream1` (`stream2`
   for the standard definition). Percent-encode the user name and password,
   and keep the whole address in `secrets.yaml`, since it holds the camera
@@ -227,8 +290,8 @@ The integration does not offer the following features and options:
   played by the stream integration of Home Assistant.
 - Options for custom stream addresses.
 - A *Show on map* option: the location of a device is not exposed.
-- ONVIF webhooks: the detections come through an ONVIF pull-point
-  subscription, which works whatever the address of Home Assistant.
+- ONVIF webhooks: Home Assistant asks the device for its detections over
+  ONVIF, which works whatever the address of Home Assistant.
 - An option to turn the motion sensors off: disable the detection entities
   that are not wanted; with all of them disabled, the ONVIF subscription
   stops.

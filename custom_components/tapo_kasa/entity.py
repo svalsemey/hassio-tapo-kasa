@@ -18,6 +18,12 @@ in the form Home Assistant identifies devices by, and its name into the
 placeholders of its translated name, and is unavailable while the device no
 longer lists it.
 
+Every entity is attached to the registry device its coordinator placed,
+which belongs to another entry for the entities a hub provides for a
+product that has an entry of its own: those are only the values the lists of
+the hub tell. The unique id of an entity is built on the key of its product,
+whichever entry provides it.
+
 Entities are created on demand. A platform hands its descriptions to
 async_track_entities, which builds, for each device of the config entry, the
 entities whose value the device reports and whose capability tests agree,
@@ -88,7 +94,7 @@ once do not set back each other's.
 """
 
 from collections.abc import Awaitable, Callable, Collection, Mapping
-from contextlib import nullcontext, suppress
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -99,18 +105,23 @@ import re
 from typing import Any, Final, override
 
 from homeassistant.components.event import EventEntityDescription
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import MAX_LENGTH_STATE_STATE, UnitOfTemperature
 from homeassistant.core import CALLBACK_TYPE, HassJob, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import EntityDescription
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    async_get_current_platform,
+)
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .client import (
     JsonObject,
+    TapoKasaDeviceInfo,
     TapoKasaDeviceKind,
     TapoKasaError,
     TapoKasaQuery,
@@ -126,12 +137,10 @@ from .client import (
     log_unknown,
 )
 from .const import DOMAIN, SIGNAL_NEW_DEVICE, TapoKasaParameter
-from .coordinator import (
-    TapoKasaConfigEntry,
-    TapoKasaCoordinator,
-    credentials_refused,
-    mac_identifier,
-)
+from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
+from .failures import credentials_refused
+from .handover import async_claim
+from .identity import mac_identifier
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -158,6 +167,11 @@ _INTEGER: Final = re.compile(r"[+-]?[0-9]{1,18}")
 # holds could never be shown as one.
 _MOST_OPTIONS: Final = 64
 _LONGEST_OPTION: Final = MAX_LENGTH_STATE_STATE
+
+# Reads a hub answers about a device from its own lists: the only values it
+# provides for a product another entry owns, whose other values that entry
+# reads from the device itself.
+_HUB_LISTS: Final = frozenset({catalog.CHILD_ENTRY, catalog.GENERAL_ENTRY})
 
 # Temperature unit a device is set to -> the unit Home Assistant shows.
 _TEMPERATURE_UNITS: Final = {
@@ -205,15 +219,15 @@ def measurement(value: Any) -> float | None:
     """Return a measurement sent as a JSON number, None for anything else.
 
     A boolean is a JSON true or false, not a number, even though Python
-    counts it as one. The JSON parser also takes NaN, the infinities and
-    integers too large for a float, which no device measures and on which
-    isfinite raises.
+    counts it as one. The answers of a device may also hold NaN and the
+    infinities, as which a number too large for a float reads: no device
+    measures them.
     """
-    if type(value) is int or type(value) is float:
-        with suppress(OverflowError):
-            if isfinite(value):
-                return value
-    return None
+    return (
+        value
+        if (type(value) is int or type(value) is float) and isfinite(value)
+        else None
+    )
 
 
 def is_child(snapshot: TapoKasaSnapshot) -> bool:
@@ -507,12 +521,16 @@ class TapoKasaEntityDescription(EntityDescription):
         """
         return mac_identifier(member) if self.members_fn in _MAC_MEMBERS else member
 
+    def concerns(self, info: TapoKasaDeviceInfo) -> bool:
+        """Tell whether the kind and the components of a device allow the entity."""
+        return (self.kinds is None or info.kind in self.kinds) and (
+            self.component is None or self.component in info.components
+        )
+
     def applies(self, snapshot: TapoKasaSnapshot) -> bool:
         """Tell whether the kind and capabilities of a device call for the entity."""
-        return (
-            (self.kinds is None or snapshot.info.kind in self.kinds)
-            and (self.component is None or self.component in snapshot.info.components)
-            and (self.exists_fn is None or self.exists_fn(snapshot))
+        return self.concerns(snapshot.info) and (
+            self.exists_fn is None or self.exists_fn(snapshot)
         )
 
     def unit(self, snapshot: TapoKasaSnapshot) -> str | None:
@@ -613,6 +631,29 @@ class TapoKasaEventEntityDescription(TapoKasaEntityDescription, EventEntityDescr
         return {} if self.attributes_fn is None else self.attributes_fn(log)
 
 
+def entity_unique_id(
+    coordinator: TapoKasaCoordinator,
+    description: TapoKasaEntityDescription,
+    member: str | None,
+) -> str:
+    """Return the unique id of the entity of a description, for one member or none.
+
+    The id starts with the key of the product, which every entry that
+    provides an entity of the product shares, then the key of the
+    description, then what the member gives, for an entity of a member.
+    """
+    return "_".join(
+        filter(
+            None,
+            (
+                coordinator.identifier,
+                description.key,
+                None if member is None else description.member_id(member),
+            ),
+        )
+    )
+
+
 class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
     """Entity bound to one value of the snapshots of a device.
 
@@ -641,25 +682,44 @@ class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
         super().__init__(coordinator, context=description.query)
         self.entity_description = description
         self.member = member
-        self._attr_unique_id = "_".join(
-            filter(
-                None,
-                (
-                    coordinator.identifier,
-                    description.key,
-                    None if member is None else description.member_id(member),
-                ),
-            )
-        )
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, coordinator.identifier)}
-        )
+        self._attr_unique_id = entity_unique_id(coordinator, description, member)
+        self.device_entry = coordinator.async_device_entry()
         if member is not None and description.members_fn is not None:
             self._attr_translation_placeholders = {
                 MEMBER_PLACEHOLDER: description.members_fn(coordinator.data)[member]
             }
         self._refresh_later: CALLBACK_TYPE | None = None
         self._apply(coordinator.data)
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Listen to the coordinator, or leave when it was let go.
+
+        A coordinator the entry no longer keeps, or that dropped its
+        entities, was let go while its entities were being added: such an
+        entity leaves once its state is written, which Home Assistant does
+        after this method returns, so that the entity of the coordinator that
+        replaces it keeps the entity_id.
+        """
+        if self.coordinator.dropped or not self.coordinator.kept:
+            self.hass.loop.call_soon(self._async_leave)
+            return
+        await super().async_added_to_hass()
+
+    @callback
+    def _async_leave(self) -> None:
+        """Remove the entity, whose registry entry stays for the next coordinator.
+
+        The registry entry may be gone already, with the device deleted as
+        Home Assistant announced the entity, before the entity listened to
+        its removal: the state then goes too, or it would keep the entity_id.
+        """
+        self.hass.async_create_task(
+            self.async_remove(
+                force_remove=er.async_get(self.hass).async_get(self.entity_id) is None
+            ),
+            f"Removal of {self.entity_id}",
+        )
 
     @property
     @override
@@ -956,12 +1016,13 @@ def async_track_entities[DescriptionT: TapoKasaEntityDescription](
     Each description gives one entity per device, or per member of a device,
     that reports its value. The devices are looked at again after each of
     their refreshes, until the entry is unloaded, and an entity is never
-    created twice. The devices of the entry are looked up again when the
-    coordinator of a hub announces devices paired at run time: a new
+    created twice. An entity takes over the registry entry another config
+    entry left for its value. The devices of the entry are looked up again
+    when the coordinator of a hub announces devices paired at run time: a new
     coordinator is watched from then on, and one the entry no longer holds
     is let go.
     """
-    runtime = entry.runtime_data
+    runtime, domain = entry.runtime_data, async_get_current_platform().domain
     hass = runtime.coordinators[runtime.device.info.device_id].hass
     # Coordinator watched -> the removal of the listener that watches it.
     watched: dict[TapoKasaCoordinator, CALLBACK_TYPE] = {}
@@ -970,32 +1031,78 @@ def async_track_entities[DescriptionT: TapoKasaEntityDescription](
     def _async_add_reported(
         coordinator: TapoKasaCoordinator, added: set[tuple[int, str | None]]
     ) -> None:
-        """Add the entities a device calls for and that do not exist yet."""
+        """Add the entities a device calls for and that do not exist yet.
+
+        Nothing is added while the device of the coordinator is not in the
+        registry or belongs to another entry than the one the coordinator
+        provides its entities for: the descriptions skipped stay out of
+        added, so their entities come once the device is back. A
+        coordinator held for another entry adds only what the lists of the
+        hub tell. Nothing is added either while the entry unloads: a refresh or
+        a relay under way may still end once the platform is gone, and the next
+        setup of the entry adds what they bring.
+        """
+        if (
+            entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS
+            or (device := coordinator.async_device_entry()) is None
+            or device.config_entry_id != (coordinator.owner or entry.entry_id)
+        ):
+            return
         snapshot = coordinator.data
         if reported := [
             (index, description, member)
             for index, description in enumerate(descriptions)
-            if description.applies(snapshot)
+            if (not coordinator.held or description.query in _HUB_LISTS)
+            and description.applies(snapshot)
             for member in description.members(snapshot)
             if (index, member) not in added and description.reported(snapshot, member)
         ]:
             added.update((index, member) for index, _, member in reported)
+            for _, description, member in reported:
+                unique_id = entity_unique_id(coordinator, description, member)
+                async_claim(coordinator, domain, unique_id)
+                coordinator.provided.add(unique_id)
             async_add_entities(
                 entity_class(coordinator, description, member)
                 for _, description, member in reported
             )
 
     @callback
+    def _async_awaited(coordinator: TapoKasaCoordinator) -> list[str]:
+        """Return the keys of the descriptions a read may still give an entity.
+
+        The device has not answered the read of the description yet, or the
+        test of the description fails, which any read it has not answered yet
+        may change. A coordinator held for another entry reads nothing.
+        """
+        unanswered = () if coordinator.held else coordinator.device.unanswered
+        return [
+            description.key
+            for description in descriptions
+            if unanswered
+            and description.concerns(coordinator.data.info)
+            and (
+                description.query in unanswered
+                or not description.applies(coordinator.data)
+            )
+        ]
+
+    @callback
     def _async_watch() -> None:
-        """Watch the coordinators the entry holds, and only them."""
+        """Watch the coordinators the entry holds, and only them.
+
+        The entry can let coordinators go, and get others, which are
+        announced in turn, while Home Assistant adds the entities of one.
+        """
         current = set(runtime.coordinators.values())
         for coordinator in watched.keys() - current:
             watched.pop(coordinator)()
-        for coordinator in runtime.coordinators.values():
-            if coordinator not in watched:
+        for coordinator in tuple(runtime.coordinators.values()):
+            if coordinator.kept and coordinator not in watched:
                 watched[coordinator] = coordinator.async_add_listener(
                     add_reported := partial(_async_add_reported, coordinator, set())
                 )
+                coordinator.awaited.append(partial(_async_awaited, coordinator))
                 add_reported()
 
     @callback

@@ -2,13 +2,13 @@
 
 The log hunt, the checks every platform test runs, the wait at a gate and
 the check of the locks of the concurrency scenarios, the fault plan and the
-order in which the jobs of worker threads end judge the integration in
-other modules: a log hunt that misses a secret or a platform module, a
+order in which the timers run and the jobs of worker threads end judge the
+integration in other modules: a log hunt that misses a secret or a platform module, a
 check that never reads a device again, a wait at a gate that ends before
 the request arrives, a lock taken that goes unseen, a fault plan that files
-a step under the wrong kind, or a job that ends when the machine lets it,
-would let a defect through unnoticed. Their rules are checked here on
-records, devices, locks, requests and jobs written by hand.
+a step under the wrong kind, or a timer or a job that runs when the machine
+lets it, would let a defect through unnoticed. Their rules are checked here on
+records, devices, locks, requests, timers and jobs written by hand.
 
 The secrets of every wire fake are checked against the sessions the real
 client opens with it: each secret, in the renderings a careless record
@@ -75,6 +75,7 @@ from .conftest import (
     INTEGRATION_LOGGER,
     PLATFORM_MODULES,
     Wire,
+    advance,
     async_set_up_entities,
     connection_of,
     hunted_leaks,
@@ -532,9 +533,9 @@ async def test_secrets_of_an_onvif_token_leak(
 ) -> None:
     """Test that the password digest and the nonce of an ONVIF token leak.
 
-    The camera asks a token to read its clock. The digest, the nonce and
-    the bytes the nonce encodes are found by the log hunt once it is given
-    the wire fake, and only then.
+    The camera asks a token to read and to set its clock. The digest, the
+    nonce and the bytes the nonce encodes are found by the log hunt once it is
+    given the wire fake, and only then.
     """
     wire = OnvifWire(aioclient_mock, host=HOST)
     wire.secure_clock = True
@@ -544,7 +545,7 @@ async def test_secrets_of_an_onvif_token_leak(
         TapoKasaCredentials(username=CAMERA_USERNAME, password=CAMERA_PASSWORD),
         clock=lambda: DEVICE_TIME,
     )
-    await client.async_get_time()
+    await client.async_set_time(DEVICE_TIME)
     tokens = [call.token for call in wire.calls if call.token]
 
     assert tokens
@@ -879,6 +880,25 @@ async def test_jobs_of_a_worker_thread_end_at_the_next_turn(
             jobs[1].result()
         assert jobs[-1].cancelled()
     assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+async def test_timers_due_together_run_in_the_order_they_were_set(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Test that the timers due at the same time run in the order they were set.
+
+    A later timer set first makes the heap of the event loop hold them in
+    another order.
+    """
+    ran: list[int] = []
+    due = hass.loop.time() + 1
+    hass.loop.call_at(due + 1, ran.append, 4)
+    for rank in (1, 2, 3):
+        hass.loop.call_at(due, ran.append, rank)
+
+    await advance(hass, freezer)
+
+    assert ran == [1, 2, 3, 4]
 
 
 @pytest.mark.parametrize(

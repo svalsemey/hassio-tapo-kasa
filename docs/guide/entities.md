@@ -11,16 +11,23 @@ device gets only the ones it supports, a camera paired with a hub that
 sleeps through the setup gets its entities when it wakes up, and a device
 paired with a hub after the setup gets its entities at the next read of the
 hub. Settings are configuration entities, and technical readings are
-diagnostic entities. Entities marked *No* in the *Enabled* column are
-disabled by default and can be enabled from the entity settings.
+diagnostic entities.
+
+Entities marked *No* in the *Enabled* column are disabled by default. To
+enable one, open the page of its device, select *+… disabled entities*, open
+the entity, then its settings (gear icon), and turn **Enabled** on. It shows
+after about half a minute.
 
 After every change made from Home Assistant, the device is read again: an
 entity shows what the device reports, not what was asked.
 
 In the tables below, *(device name)* stands for the main entity of a device,
-which takes the name of the device, *hub cameras* for the cameras and
-doorbells reached through a camera hub, and *paired devices* for the
-sensors, buttons, switches and valves paired with a hub over its radio.
+which takes the name of the device, *hub cameras* for the battery cameras
+and doorbells an H200 relays by radio, and *paired devices* for the sensors,
+buttons, switches and valves paired with a hub over its radio. The cameras
+on your Wi-Fi, such as all those of an H500, only get three diagnostic
+sensors through the hub (see [Binary sensors](#binary-sensors)), and count as
+cameras or doorbells once added on their own.
 
 Details: [platforms](../integration/architecture.md#platforms),
 [base entity and availability](../devices/cameras/README.md#base-entity-and-availability),
@@ -67,16 +74,18 @@ the hub.
 | Overheated | Smart hubs and chimes that report it | Yes | |
 | Cloud connection | Smart hubs, chimes and paired devices that report it | Yes | Whether the device reaches the TP-Link cloud; read every hour |
 
-Cameras and doorbells that a camera hub (H200, H500) lists apart from its
-child list: their settings come with every read of the hub. A camera added
-on its own as well has none of them, which then only show in the
-diagnostics of the hub. Unconfirmed: what these settings mean.
+The cameras and doorbells on your Wi-Fi that a camera hub lists, which are all
+those of an H500 and those that keep their recordings on an H200 from firmware
+1.6 (see [Cameras a hub lists](configuration.md#cameras-a-hub-lists)), get
+three diagnostic sensors, updated at every read of the hub. A camera added on
+its own as well keeps them on its device, next to everything it offers
+directly. Unconfirmed: what these three sensors mean.
 
 | Entity | Devices | Enabled | Notes |
 |---|---|---|---|
-| Recording to hub storage | Cameras listed apart by a camera hub | No | Whether the camera records to the storage of the hub |
-| Continuous recording | Cameras listed apart by a camera hub | No | Whether the hub records the camera around the clock |
-| Backup Wi-Fi | Cameras listed apart by a camera hub | No | Whether the camera has a backup Wi-Fi network |
+| Recording to hub storage | Cameras on your Wi-Fi that a camera hub lists | No | Whether the camera records to the storage of the hub |
+| Continuous recording | Cameras on your Wi-Fi that a camera hub lists | No | Whether the hub records the camera around the clock |
+| Backup Wi-Fi | Cameras on your Wi-Fi that a camera hub lists | No | Whether the camera has a backup Wi-Fi network |
 
 Details: [detections](../devices/cameras/detection.md#integration-summary),
 [ONVIF binary sensors](../protocols/events.md#binary-sensors),
@@ -90,7 +99,7 @@ Details: [detections](../devices/cameras/detection.md#integration-summary),
 |---|---|---|---|
 | Restart | Every device reached directly | Yes | |
 | Restart | Devices paired with a hub over its radio | No | Relayed by the hub |
-| Format SD card | Devices reached directly with a memory card | No | Unavailable while no card is inserted. Also deletes the recordings Home Assistant converted and cached for the entry |
+| Format SD card | Devices reached directly with a memory card | No | Unavailable while no card is inserted. Also deletes the recordings of the device that Home Assistant converted and cached, those played through its hub included; on a hub, those of every device paired with it |
 | Pan left, Pan right, Tilt up, Tilt down | Pan and tilt cameras | Yes | Moves by the *Move step*; unavailable while privacy mode is on |
 | PTZ calibrate | Pan and tilt cameras | No | Unavailable while privacy mode is on |
 | Play chime | Chimes | Yes | Plays the *Ring tone* at the *Ring volume* for the *Ring duration*; without them, the setting of the first paired doorbell |
@@ -142,21 +151,20 @@ Details: [how the integration uses RTSP](../protocols/media.md#how-the-integrati
 - The action shows heating while the valve says it heats, off in the off
   mode, and idle otherwise.
 - Temperatures are in the unit the valve is set to, which Home Assistant
-  converts for display. The target moves by half degrees on a valve whose
-  temperature control is of the second version or later, as on a KE100 from
-  firmware 2.15.0, and by whole degrees otherwise, within the range of the
-  valve (see *Minimum temperature* and *Maximum temperature* under
-  [Numbers](#numbers)). Unconfirmed: in which form a KE100 on firmware
-  2.15.0 takes a target in half degrees.
+  converts for display. The target moves by half degrees on the valves that
+  take them, such as a KE100 from firmware 2.15.0, and by whole degrees on
+  the others, within the range of the valve (see *Minimum temperature* and
+  *Maximum temperature* under [Numbers](#numbers)). Unconfirmed: in which
+  form a KE100 on firmware 2.15.0 takes a target in half degrees.
 - Setting the target temperature leaves the mode as it is, unless the action
   gives a mode too: both are then sent in one request.
 - There are no presets, and no separate frost protection switch: the off
   mode is that setting.
 - The thermostat is unavailable while the valve does not report its unit,
   its range or its target, since no target could be set right.
-- A write the valve may have run is never sent again: when the hub reports
-  a failure, the valve is read again at once, and the failure is only shown
-  when what the hub lists does not tell that the write took effect.
+- A change the valve may already have made is never sent twice: when the hub
+  reports a failure, the valve is read again at once, and the failure is only
+  shown when what the hub lists does not tell that the change took effect.
 
 Details: [KE100 radiator valve](../devices/hub-children.md#ke100-thermostatic-radiator-valve),
 [KE110 radiator valve](../devices/hub-children.md#ke110-thermostatic-radiator-valve),
@@ -166,7 +174,7 @@ Details: [KE100 radiator valve](../devices/hub-children.md#ke100-thermostatic-ra
 
 | Entity | Devices | Enabled | Event types |
 |---|---|---|---|
-| Doorbell | Doorbells, reached directly or paired with a hub | Yes | `ring`, with the time of the press in the `alarm_time` attribute: the time of the last alarm of the doorbell, or the time the announcement arrived for a ring announced on the network |
+| Doorbell | Doorbells reached directly, and those an H200 relays by radio | Yes | `ring`, with the time of the press in the `alarm_time` attribute: the time of the last alarm of the doorbell, or the time the announcement arrived for a ring announced on the network |
 | *(device name)* | Buttons (S200B) and remote dimmers (S200D) | Yes | `single_press`, `double_press`, `rotate_clockwise` and `rotate_counterclockwise`, with the angle of the turn in degrees in the `degrees` attribute. A turn logged without an angle fires nothing |
 | Motion | Motion sensors (T100) | No | `motion` |
 | Contact | Contact sensors (T110) | No | `opened`, `closed`, `left_open` |
@@ -230,7 +238,7 @@ Details: [the speaker](../protocols/media.md#speaker-media-player),
 | Motion detection digital sensitivity | Cameras, doorbells, hub cameras | Yes | 1–100 |
 | Spotlight intensity | Cameras and doorbells with a white lamp | Yes | |
 | Siren volume | Cameras, doorbells and hub cameras that report it, camera hubs | Yes | 1–10 |
-| Siren duration | Cameras, doorbells and hub cameras that report it, hubs | Yes | Seconds: 1–6000 on camera hubs, 1–600 on smart hubs, 1–300 on cameras and doorbells, and 0–300 on those whose alarm settings come in the alarm section of current firmware, which stores 0 unless told otherwise. Unconfirmed: what a duration of 0 stands for on a camera |
+| Siren duration | Cameras, doorbells and hub cameras that report it, hubs | Yes | Seconds: 1–6000 on camera hubs, 1–600 on smart hubs, 1–300 on cameras and doorbells, or 0–300 on those with recent firmware, where it is 0 until you change it. Unconfirmed: what a duration of 0 stands for on a camera |
 | Move step | Pan and tilt cameras | Yes | 5–120; kept by Home Assistant for the move buttons, nothing is sent to the device |
 | Doorbell *N* volume | Chimes, one per paired doorbell | Yes | 1–15 |
 | Doorbell *N* duration | Chimes, one per paired doorbell | Yes | 0 or 5–30 seconds |
@@ -267,7 +275,7 @@ Details: [audio settings](../devices/cameras/system.md#audio-settings),
 | Baby cry, Dog bark, Cat meow, Glass break detection sensitivity | Devices with the detection | Yes | Low, medium, high. Picking the level shown writes nothing |
 | Tamper detection sensitivity | Devices with tamper detection | No | Low, medium, high. Picking the level shown writes nothing |
 | Preset | Pan and tilt cameras | Yes | Moves to the preset picked; shows no current option. Presets that share a name are each followed by their identifier. Unavailable while privacy mode is on or without presets |
-| Patrol | Pan and tilt cameras | Yes | Starts a horizontal or vertical patrol, or stops it; shows no current option |
+| Patrol | Pan and tilt cameras | Yes | Starts a horizontal or vertical patrol, or stops it; shows no current option. Unavailable while privacy mode is on |
 | Spotlight duration | Cameras and doorbells with a white lamp | Yes | 5, 10, 15 or 30 minutes |
 | Quick response | Doorbells | Yes | Plays the message picked; shows no current option. When the doorbell answers that the message picked does not exist, a doorbell reached directly is read again, which brings the messages it has |
 | Lens linkage | Dual-lens cameras | Yes | Off, continuous, fixed view |
@@ -301,9 +309,9 @@ Details: [day and night switching](../devices/cameras/image-and-light.md#day-and
 | Clock offset | Smart hubs | No | Seconds the clock of the hub is ahead of Home Assistant, negative when behind |
 | Memory usage | Smart hubs | No | % |
 | Alarm source | Smart hubs | No | What set off the siren of the hub |
-| SD card status | Devices with a memory card | Yes | Normal, no card |
-| SD card total space, SD card free space | Devices with a memory card | No | |
-| SD card usage | Devices with a memory card | Yes | % |
+| Storage status | Devices with a memory card or built-in storage | Yes | Normal, no card |
+| Storage total space, Storage free space | Devices with a memory card or built-in storage | No | |
+| Storage usage | Devices with a memory card or built-in storage | Yes | % |
 | Oldest recording | Devices with a memory card | No | Start of the oldest recording kept |
 | Last automatic reboot | Devices with an automatic reboot | Yes | |
 | Last alert | Cameras, doorbells, hub cameras | Yes | Time of the last detection, read at each refresh |
@@ -320,6 +328,9 @@ Details: [day and night switching](../devices/cameras/image-and-light.md#day-and
 | Humidity offset | KE110 | No | Correction applied to the humidity measured; read-only |
 | Radio noise level | Paired devices | No | dBm, noise the radio of the device hears |
 | Report interval | Paired sensors | No | Seconds between two reports of the sensor to its hub |
+
+On an H500, the *Storage* sensors describe its built-in storage. A hub with
+built-in storage has no *Format SD card* button.
 
 Details: [network of a camera](../devices/cameras/system.md#network),
 [clock and time zone](../devices/cameras/system.md#clock-and-time-zone),
@@ -348,15 +359,14 @@ Details: [network of a camera](../devices/cameras/system.md#network),
   it starts.
 - The siren of a camera takes no parameter: it plays the alarm settings of
   the camera. Some cameras do not report whether their alarm is sounding:
-  their siren shows an assumed state, and is started or stopped by the first
-  order the camera accepts among a manual alarm order, in either of its two
-  forms, the alarm status, and the preview of the alarm sound. A start the
-  camera answers with the seconds the alarm lasts (1 to 6000) shows the
-  siren on until they have passed, with one second more, then off; a start
-  answered without them shows an unknown state. A stop shows the siren off,
-  or keeps the state unknown while no start told its duration. An order the
-  camera refuses as unsupported is not sent to it again until its firmware
-  changes or the entry is reloaded.
+  their siren shows an assumed state, and Home Assistant tries the known ways
+  to start or stop it one after the other, until the camera accepts one. When
+  the camera answers a start with the seconds the alarm lasts (1 to 6000),
+  the siren shows on until they have passed, with one second more, then off;
+  when it does not, the siren shows an unknown state. A stop shows the siren
+  off, or keeps the state unknown while no start told its duration. A way the
+  camera refuses as unsupported is not tried again until its firmware changes
+  or the entry is reloaded.
 
 Details: [manual start and stop of a camera alarm](../devices/cameras/alarm.md#manual-start-and-stop),
 [the siren of a camera hub](../devices/cameras/alarm.md#hub-siren),
@@ -371,7 +381,7 @@ Details: [manual start and stop of a camera alarm](../devices/cameras/alarm.md#m
 | Privacy mode | Cameras, doorbells, hub cameras | Yes | Masks the lens |
 | Privacy zones | Cameras, doorbells | Yes | |
 | LED | Every device reached directly but the smart hubs, which have *LED mode* | Yes | Status light |
-| LED | Battery light switches | No | Status light of the switch: the request of a chime is sent, and once the switch refuses it, the request of its other settings from then on. Unconfirmed: which of the two a switch takes |
+| LED | Battery light switches | No | Status light of the switch. Unconfirmed: that a battery light switch accepts the change |
 | Child lock | Radiator valves | Yes | Locks the controls of the valve |
 | Notifications | Cameras, doorbells, hub cameras | Yes | Notifications of the Tapo app |
 | Rich notifications | Cameras, doorbells, hub cameras | No | |
@@ -452,6 +462,11 @@ day, newest first, with a picture for the detection recordings. Playing a
 recording downloads it from the device, converts it to MP4 with FFmpeg and
 keeps it in a cache: a recording played again starts at once. A recording
 that is still being written cannot be played yet.
+
+The recordings an H500 keeps for its cameras, and an H200 for the Wi-Fi
+cameras that record on it, are not shown in Home Assistant, even once the
+camera is added on its own: watch them in the Tapo app. Such a camera only
+shows the recordings of its own memory card.
 
 Details: [media source and recordings view](../devices/cameras/storage-and-recordings.md#media-source-and-recordings-view),
 [recordings stored on a camera hub](../protocols/media.md#recordings-stored-on-a-camera-hub),

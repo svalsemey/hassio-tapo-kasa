@@ -20,7 +20,7 @@ or H500 in [camera-hubs.md](camera-hubs.md).
 
 **Status: Supported**, for every child type below, whether it is paired with
 an H100, a KH100, the sub-GHz side of an H110, an H200 or an H500. Version
-0.0.1 of the integration makes each child a device of its own, linked to its
+0.0.3 of the integration makes each child a device of its own, linked to its
 hub, with the entities listed per type; a few settings are Not implemented
 (see [What the integration does today](#what-the-integration-does-today)).
 
@@ -975,7 +975,7 @@ listed 10 children. Its firmware 1.7.5 lists the component
 ## What the integration does today
 
 **Status of every child type of this document: Supported.** Checked in the
-code of version 0.0.1:
+code of version 0.0.3:
 
 | Point | Status | Where | Behaviour |
 |---|---|---|---|
@@ -986,7 +986,8 @@ code of version 0.0.1:
 | Slow reads | Implemented | `custom_components/tapo_kasa/client/catalog.py` | `get_connect_cloud_state` and `get_fw_download_state` hourly, `get_latest_fw` daily, `get_double_click_info` hourly, `get_temperature_correction` daily, `get_device_usage` and the relayed `get_device_info` of valves every 10 minutes, each only when its component is listed and an enabled entity needs it. |
 | Relay | Implemented | `custom_components/tapo_kasa/client/protocol.py` | `control_child` with an inner batch on an H100, KH100 or H110; one `controlChild` element per method on an H200 or H500, answers matched by position, so that no batch is relayed inside a sub-GHz child's element. Partially implemented on camera hubs: a batch of the hub's own methods refused as a whole has no method-by-method fallback in the camera dialect (see [camera-hubs.md](camera-hubs.md)). |
 | Availability | Implemented | `custom_components/tapo_kasa/client/device.py`, `_reachable` | See [Availability](#availability). |
-| Adding and removing | Implemented | `custom_components/tapo_kasa/coordinator.py` | Live, from complete lists only; removal after 3 complete lists without the child, or at the first one after an unpair from Home Assistant. Deleting a child by hand from the device registry is refused while the latest read of the child list got the list in full and that list holds it, with the translated error "{device} is still paired with {hub}: unpair it with its Unpair device button or in the Tapo app, after which it leaves Home Assistant by itself or can be deleted" (`remove_paired_device`, with the names the child and the hub show); it is allowed once a complete list missed it, or while the latest read did not get the list in full, and the child then comes back only once a list read in full after the deletion holds it again; a child deleted while the entry is not loaded comes back at the next setup if the hub still lists it (`async_remove_config_entry_device` in `custom_components/tapo_kasa/__init__.py`). The hub itself cannot be deleted on its own ("{device} stands for its config entry and cannot be deleted on its own: delete the config entry instead", `remove_root_device`). |
+| Device | Implemented | `custom_components/tapo_kasa/identity.py`, `link_identifier`; `custom_components/tapo_kasa/placement.py`, `async_place_child` | One registry device per child, known by `<hub MAC address>_<device_id>`, with no MAC connection, linked to the hub; the unique ids of its entities start with the same text (see [hubs.md](hubs.md#device-registry)). |
+| Adding and removing | Implemented | `custom_components/tapo_kasa/hub.py` | Live, from complete lists only; removal after 3 complete lists without the child, or at the first one after an unpair from Home Assistant; the same device comes back with its settings when the hub lists it again under the same `device_id`. A child the hub stopped listing while Home Assistant was stopped is told from a camera by its Unpair button, enabled or not, in the entity registry: one whose button was deleted from that registry is kept without entities, and can be deleted. Deleting a child by hand from the device registry is refused while the latest read of the child list got the list in full and that list holds it, with the translated error "{device} is still paired with {hub}: unpair it with its Unpair device button or in the Tapo app, after which it leaves Home Assistant by itself or can be deleted" (`remove_paired_device`, with the names the child and the hub show); it is allowed once a complete list missed it, or while the latest read did not get the list in full, and the child then comes back only once a list read in full after the deletion holds it again; while the entry is not loaded, the deletion of a child linked to the hub is refused alike (`async_remove_config_entry_device` in `custom_components/tapo_kasa/__init__.py`). The hub itself cannot be deleted on its own ("{device} stands for its config entry and cannot be deleted on its own: delete the config entry instead", `remove_root_device`). |
 | Trigger logs | Implemented | `custom_components/tapo_kasa/hub_events.py` | Read only for the children with an enabled event entity, every 1 to 5 seconds (see [hubs.md](hubs.md#reading-the-log-without-losing-or-repeating-events)). |
 | Entities | Implemented | the platforms | Listed per type above and summed up [below](#summary-of-the-entities). |
 | Writes | Implemented | `custom_components/tapo_kasa/entity.py` | Refused locally with `child_offline` while the child is out of reach; the child is read again after each write, and a failed write is only reported when the values read do not show it. |
@@ -1012,6 +1013,8 @@ Every child also has the [entities common to every child](#entities-common-to-ev
 
 ## Unconfirmed points
 
+- Whether a hub gives a child paired again the `device_id` it had: a new one
+  makes it a new device in Home Assistant.
 - `bind_count` and `status_follow_edge`: meaning.
 - `device_reboot` on a child.
 - T100 sensitivity: read and write.

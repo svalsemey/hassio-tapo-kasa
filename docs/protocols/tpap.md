@@ -16,7 +16,7 @@ C101 hardware 5.0 on firmware 1.4.3, a C510W on firmware 1.3.4), and plugs,
 switches, hubs and robot vacuums of the SMART family on recent firmware (for
 example P110 EU 1.4.0, P100 UK 1.4.0, EP25 1.4.1, KP125M 1.4.1, HS200 1.4.0,
 S505D 1.4.0, RV20 1.3.0, H110 1.5.4, KH100 1.8.0). The integration
-(`custom_components/tapo_kasa`, version 0.0.1) implements TPAP for the camera
+(`custom_components/tapo_kasa`, version 0.0.3) implements TPAP for the camera
 dialect and for the devices of the SMART dialect it drives (smart hubs and
 chimes), with the password forms and the channel cipher listed below; the
 other forms and ciphers are refused as unsupported.
@@ -56,7 +56,7 @@ Scalars are big-endian unsigned integers.
 |---|---|---|---|
 | `SMART.IPCAMERA`, `SMART.TAPODOORBELL`, camera hubs (`SMART.TAPOHUB` with `is_support_https: true`) | Discovery: top-level `encrypt_type: ["4"]` with `tpap: {"noc":1,"pake":[2],"port":443,"tls":1}`, or management scheme `TPAP`. HTTP: the first request of the older login answered `{"error_code":-40211}` | 443, `https` | Supported (`TapoKasaEncryption.TPAP`, `TapoKasaDialect.CAMERA`) |
 | `SMART.TAPOPLUG`, `SMART.KASAPLUG`, `SMART.KASASWITCH`, `SMART.TAPOSWITCH` on recent firmware | Discovery: `tpap` with `tls: 0`, `port: 80`, `pake: [2]` (or `[2, 5]`), `dac` and `noc` both 0 or both 1, and `tpap_preferred: true` | 80, `http` | The login is implemented for the SMART dialect, but these families are not supported as devices: `device_kind` refuses them after the identification. |
-| `SMART.TAPOHUB` (H100, H110), `SMART.KASAHUB` (KH100), `SMART.TAPOCHIME` | Discovery: management scheme `TPAP`, or a `tpap` offer holding `pake` `2`. KH100 1.7.5 lists the component `tpap` and announces `tpap_preferred: false` while it speaks KLAP. An H110 on firmware 1.5.4 answers `discover` on port 80 with an offer and asks the `passwd_id` 4 form, which is the password unchanged. An H100 on firmware 1.7.10 announces TPAP and takes the SPAKE2+ login with the account password. A KH100 on firmware 1.8.0 announces `tpap` `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}`, `tpap_preferred: true` and the management scheme `TPAP` with `lv` 2, and takes the login on port 80. Unconfirmed: which `passwd_id` and channel ciphers the H100 and the KH100 ask for | 80, `http` | Supported (`TapoKasaEncryption.TPAP`, `TapoKasaDialect.SMART`); see [Hubs](../devices/hubs.md). |
+| `SMART.TAPOHUB` (H100, H110), `SMART.KASAHUB` (KH100), `SMART.TAPOCHIME` | Discovery: management scheme `TPAP`, or a `tpap` offer holding `pake` `2`. KH100 1.7.5 lists the component `tpap` and announces `tpap_preferred: false` while it speaks KLAP. An H110 on firmware 1.5.4 answers `discover` on port 80 with an offer and asks the `passwd_id` 4 form, which is the password unchanged. An H100 on firmware 1.7.10 announces TPAP and takes the SPAKE2+ login with the account password. A KH100 on firmware 1.8.0 announces `tpap` `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}`, `tpap_preferred: true` and the management scheme `TPAP` with `lv` 2, and takes the login on port 80. Unconfirmed: that a D100C on firmware 1.3.1, which announces TPAP, takes this login; which `passwd_id` and channel ciphers the H100, the KH100 and that chime ask for; and the port the offers of the H100 and the H110 name (80 expected, as on the KH100) | 80, `http` | Supported (`TapoKasaEncryption.TPAP`, `TapoKasaDialect.SMART`); see [Hubs](../devices/hubs.md). |
 | `SMART.TAPOROBOVAC` (RV20 1.3.0) | `tpap` with `tls: 2`, `port: 4433`, `dac: 1` | 4433, `https` with a certificate of the vendor authority | Not supported. |
 
 A firmware update can move a device from one transport to another (AES or
@@ -77,7 +77,7 @@ The `tpap` object appears in the UDP discovery answer (see
 | `dac` | integer | `0` or `1`: whether the device holds a device attestation certificate, of which a client may ask a proof in `pake_share`. The proof is optional: devices that announce `dac` 1 (a KH100 on 1.8.0, plugs on 1.4.x) take the login without it. The integration never asks for it and never sends `dac_nonce`: the confirmation of the SPAKE2+ exchange already proves that the device holds the password, so `dac` takes no part in the choice of the channel. `1` is seen with `tls` 2 on a robot vacuum and with `tls` 0 on plugs, switches and hubs. Unconfirmed: the exchange itself, a random `dac_nonce` (B64 of 32 bytes) sent in `pake_share` and answered with the certificate chain (`dac_ca`, `dac_ica`) and `dac_proof`, an ECDSA P-256 signature over the shared key followed by the nonce. |
 | `noc` | integer | `0` or `1`: whether the device takes a login with an operational certificate issued to the account; the vendor application tries that login first when it holds such a certificate, and falls back to SPAKE2+. `1` on cameras (C101 5.0 1.4.3, C510W 1.3.4, which send no `dac`), on robot vacuums, and on plugs, switches and hubs that send `dac` 1. Nothing requires it for the SPAKE2+ login. Unconfirmed: the certificate exchange itself. |
 | `user_hash_type` | integer | Present in the `discover` answer of some cameras: `1` when the device expects the account name as `HEX(SHA256("admin"))`; absent or another value for `hex(MD5("admin"))`. |
-| `tpap_preferred` (top level of the discovery answer, next to `tpap`) | boolean | `true` when the device prefers TPAP; `false` when the firmware knows TPAP while *Third-Party Compatibility* is on. The older scheme may then still work (KH100 on 1.7.5, chimes), or refuse its first exchange: an HS200 on firmware 1.4.0 announces AES, answers its key exchange with `1003` and takes the SPAKE2+ login with the usual settings. |
+| `tpap_preferred` (top level of the discovery answer, next to `tpap`) | boolean | `true` when the device prefers TPAP; `false` when the firmware knows TPAP while *Third-Party Compatibility* is on. The older scheme may then still work (KH100 on 1.7.5), or refuse its first exchange: an HS200 on firmware 1.4.0 announces AES, answers its key exchange with `1003` and takes the SPAKE2+ login with the usual settings. |
 
 ### How the integration chooses TPAP
 
@@ -768,7 +768,7 @@ integration notices it by the login, never by a timer:
   setting (`TapoKasaCompatibilityError`), which settles the cause: the
   repair issue is then raised at once and the stored parameters stay.
   Implemented.
-- The parameters found go through `renewed_connection` (`coordinator.py`):
+- The parameters found go through `renewed_connection` (`client/probe.py`):
   another dialect, or a scheme weaker than the stored one (SMART: AES, then
   KLAP, then TPAP; camera: passthrough, then TPAP; `_STRENGTHS`), is refused
   with `TapoKasaUnsupportedError`, since whatever answers in place of the
@@ -1076,7 +1076,9 @@ second frame):
   C510W on 1.3.4 does.
 - The default passcode formula has not been checked against a device in
   setup mode.
-- Which `passwd_id` values other than 2 an H100 on firmware 1.7.10 asks
-  for, and whether it chooses another channel cipher than `aes_128_ccm`
-  (that firmware speaks TPAP).
+- Which password form (`passwd_id`) and which channel cipher an H100 on
+  firmware 1.7.10 and a KH100 on 1.8.0 ask for; both take the SPAKE2+ login
+  with the account password.
+- The port the offers of an H100 on firmware 1.7.10 and of an H110 on 1.5.4
+  name (80 expected, as on the KH100).
 - The PBKDF2 iteration count of the smart hubs.

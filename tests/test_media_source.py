@@ -6,9 +6,13 @@ from typing import Any, Final
 
 from custom_components.tapo_kasa.client import JsonObject
 from custom_components.tapo_kasa.const import DOMAIN
+from custom_components.tapo_kasa.coordinator import entry_key
+from custom_components.tapo_kasa.identity import link_identifier
+from custom_components.tapo_kasa.media_view import has_recordings
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
@@ -29,7 +33,9 @@ from .conftest import (
     ENTRY_ID,
     HUB_CAMERA_ID,
     HUB_FIXTURE,
+    async_add_own_entry,
     fixtures_to_set_up,
+    setup_integration,
 )
 from .fake_device import LENSED_FIXTURES, FakeDevice
 from .wire_media import device_clock
@@ -41,14 +47,15 @@ NOW: Final = datetime(2026, 3, 10, 12, tzinfo=UTC)
 # Device id the simulated camera reached directly reports.
 CAMERA_ID: Final = "1d038b0f0aa8b83c000bd14fa192791c66895e3a"
 
+# Fixed id of a config entry of the domain other than the test entry.
+OTHER_ENTRY_ID: Final = "01KTAPOKASATESTENTRY000002"
+
 # Stand-ins for the device registry ids of the device reached directly and
 # of the camera paired with the hub, in the parts of an identifier and in
 # the snapshots, since the registry draws its ids at random.
 ROOT: Final = "<root device>"
 CHILD: Final = "<paired camera>"
 
-# Identifier in the device registry of the device each stand-in names.
-_REGISTERED: Final = {ROOT: ENTRY_ID, CHILD: f"{ENTRY_ID}_{HUB_CAMERA_ID}"}
 
 # Unix times of recordings of 10 March 2026 in Paris: a detection from 08:00
 # to 08:01, a continuous recording from 09:00 to 09:10, one of unknown type
@@ -106,12 +113,22 @@ def record(device: FakeDevice) -> None:
     device.set("searchVideoWithUTC", videos)
 
 
+def registered(hass: HomeAssistant) -> dict[str, str]:
+    """Return the identifier in the device registry of the device each stand-in names.
+
+    The device reached directly is known by the key of the test entry, and
+    the camera paired with the hub by its link to it.
+    """
+    key = entry_key(hass.config_entries.async_get_known_entry(ENTRY_ID))
+    return {ROOT: key, CHILD: link_identifier(key, HUB_CAMERA_ID)}
+
+
 def registry_ids(hass: HomeAssistant) -> dict[str, str]:
     """Return the device registry id each registered stand-in names."""
     registry = dr.async_get(hass)
     return {
         stand_in: device.id
-        for stand_in, identifier in _REGISTERED.items()
+        for stand_in, identifier in registered(hass).items()
         if (
             device := registry.async_get_device_by_identifier(
                 (DOMAIN, identifier), ENTRY_ID
@@ -213,7 +230,7 @@ async def test_browse_hub(
 ) -> None:
     """Test that a hub lists its cameras, by the names the user gave them, then their days."""
     device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}"), ENTRY_ID
+        (DOMAIN, registered(hass)[CHILD]), ENTRY_ID
     )
     assert device is not None
     device_registry.async_update_device(device.id, name_by_user="Back gate")
@@ -237,7 +254,7 @@ async def test_browse_hub_camera_names(
     The registry names the camera by the name it reports when it registers.
     """
     device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}"), ENTRY_ID
+        (DOMAIN, registered(hass)[CHILD]), ENTRY_ID
     )
     assert device is not None
     assert device.name
@@ -247,6 +264,82 @@ async def test_browse_hub_camera_names(
             child["title"] for child in (await browse(hass, ENTRY_ID))["children"]
         ] == [title]
         assert (await browse(hass, ENTRY_ID, CHILD))["title"] == title
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_browse_camera_held_for_its_own_entry(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a camera that has an entry of its own is browsed under that entry only.
+
+    The hub keeps a coordinator of the camera that reads nothing, even
+    though the components the hub lists for it tell recordings: the camera
+    leaves the folder of the hub, which then holds no recording device and
+    is not listed, and the registry id of its device names nothing under
+    the hub. That stays so while the device goes back to the hub, as when
+    the entry of its own is removed, until the hub replaces that
+    coordinator.
+    """
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=True
+    )
+    record(own.device)
+    await setup_integration(hass, mock_config_entry)
+    held = mock_config_entry.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert held.held
+    assert has_recordings(held.device.info)
+    assert held.device_id is not None
+
+    assert [child["title"] for child in (await browse(hass))["children"]] == [
+        own.entry.title
+    ]
+    assert (await browse(hass, ENTRY_ID))["children"] == []
+    assert (await browse_error(hass, ENTRY_ID, held.device_id)).translation_key == (
+        "recordings_unavailable"
+    )
+    assert (await browse(hass, own.entry.entry_id))["media_content_id"] == (
+        media_id(hass, own.entry.entry_id, held.device_id)
+    )
+
+    device_registry.async_update_device(
+        held.device_id, new_config_entry_id=mock_config_entry.entry_id
+    )
+
+    assert (await browse(hass))["children"] == []
+    assert (await browse(hass, ENTRY_ID))["children"] == []
+    assert (await browse_error(hass, ENTRY_ID, held.device_id)).translation_key == (
+        "recordings_unavailable"
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("init_integration")
+async def test_browse_camera_of_another_entry(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry
+) -> None:
+    """Test that a paired camera whose device another entry holds is left out of its hub.
+
+    This is the state of a device that moves from the hub to another entry
+    before the hub lets its coordinator go: the entry that owns the device
+    serves its recordings, so the hub neither lists nor browses it.
+    """
+    other = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=OTHER_ENTRY_ID,
+    )
+    other.add_to_hass(hass)
+    device_id = registry_ids(hass)[CHILD]
+    device_registry.async_update_device(device_id, new_config_entry_id=other.entry_id)
+
+    assert (await browse(hass))["children"] == []
+    assert (await browse(hass, ENTRY_ID))["children"] == []
+    assert (await browse_error(hass, ENTRY_ID, device_id)).translation_key == (
+        "recordings_unavailable"
+    )
 
 
 @pytest.mark.parametrize("fixture_name", RECORDING_FIXTURES)
@@ -355,7 +448,8 @@ async def test_browse_closed_media(
     hass: HomeAssistant, init_integration: MockConfigEntry
 ) -> None:
     """Test that a media service closed meanwhile gives its translated error."""
-    await init_integration.runtime_data.media.async_close()
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    await coordinator.media.async_close()
     error = await browse_error(hass, ENTRY_ID)
     assert error.translation_domain == DOMAIN
     assert error.translation_key == "media_closed"
@@ -498,10 +592,12 @@ async def test_no_device_id(
     assert device_id.lower() not in text
 
 
-def unregister(hass: HomeAssistant, identifier: str) -> None:
-    """Remove a device of the test entry from the device registry."""
+def unregister(hass: HomeAssistant, stand_in: str) -> None:
+    """Remove the device of the test entry a stand-in names from the device registry."""
     registry = dr.async_get(hass)
-    device = registry.async_get_device_by_identifier((DOMAIN, identifier), ENTRY_ID)
+    device = registry.async_get_device_by_identifier(
+        (DOMAIN, registered(hass)[stand_in]), ENTRY_ID
+    )
     assert device is not None
     registry.async_remove_device(device.id)
 
@@ -509,7 +605,7 @@ def unregister(hass: HomeAssistant, identifier: str) -> None:
 @pytest.mark.usefixtures("init_integration")
 async def test_browse_unregistered_camera(hass: HomeAssistant) -> None:
     """Test that a camera missing from the device registry has no identifier to be browsed by."""
-    unregister(hass, ENTRY_ID)
+    unregister(hass, ROOT)
     assert (await browse_error(hass, ENTRY_ID)).translation_key == (
         "recordings_unavailable"
     )
@@ -519,5 +615,5 @@ async def test_browse_unregistered_camera(hass: HomeAssistant) -> None:
 @pytest.mark.usefixtures("init_integration")
 async def test_browse_unregistered_hub_camera(hass: HomeAssistant) -> None:
     """Test that a paired camera missing from the device registry is left out of its hub."""
-    unregister(hass, f"{ENTRY_ID}_{HUB_CAMERA_ID}")
+    unregister(hass, CHILD)
     assert (await browse(hass, ENTRY_ID))["children"] == []

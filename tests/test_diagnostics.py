@@ -32,6 +32,8 @@ from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import asdict, replace
 from datetime import timedelta
+from http import HTTPStatus
+from json import dumps
 import re
 from typing import Any, Final
 from unittest.mock import PropertyMock, patch
@@ -43,6 +45,7 @@ from custom_components.tapo_kasa.client import (
     catalog,
 )
 from custom_components.tapo_kasa.const import (
+    BATTERY_UPDATE_INTERVAL,
     CHILD_REMOVAL_LISTS,
     CONF_KIND,
     CONF_STREAM_PASSWORD,
@@ -62,6 +65,7 @@ from syrupy.assertion import SnapshotAssertion
 from syrupy.filters import props
 
 from homeassistant.components.diagnostics import REDACTED
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     CONF_DEVICE_ID,
     CONF_HOST,
@@ -70,13 +74,17 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.setup import async_setup_component
 
 from .conftest import (
     ACCOUNT,
     GENERAL_HUB,
     GIVE_UP_REFUSALS,
     GIVEN_UP_RETRY,
+    HUB_CAMERA_ID,
     HUB_FIXTURE,
+    HUB_SENSOR_ID,
     MIN_SECRET_LENGTH,
     NO_SUCH_METHOD,
     REFUSED,
@@ -102,6 +110,7 @@ from .fake_device import (
     listed_entries,
 )
 from .faults import FAMILIES, Family, Fault, FaultPlan
+from .test_coordinator import _card
 from .wire_passthrough import HOST, PASSWORD
 
 # Every fixture file of a device the integration sets up, and those of a hub.
@@ -913,10 +922,14 @@ async def test_entry_diagnostics(
     init_integration: MockConfigEntry,
     snapshot: SnapshotAssertion,
 ) -> None:
-    """Test the diagnostics of the entry of each device model."""
+    """Test the diagnostics of the entry of each device model.
+
+    The time of the latest search of a hub, which the wall clock of the test
+    gives, is left out.
+    """
     assert await get_diagnostics_for_config_entry(
         hass, hass_client, init_integration
-    ) == snapshot(exclude=props("created_at", "modified_at"))
+    ) == snapshot(exclude=props("created_at", "modified_at", "last_search"))
 
 
 @pytest.mark.parametrize("failing", [False, True], ids=["healthy", "failing"])
@@ -968,6 +981,35 @@ async def test_nothing_sensitive_survives(
     }
     assert diagnostics["entry"]["title"] == REDACTED
     assert diagnostics["entry"]["unique_id"] == REDACTED
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_repair_issues_name_no_paired_device(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    freezer: FrozenDateTimeFactory,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the whole file downloaded while a camera of the hub has a repair issue.
+
+    Home Assistant adds the issues of the integration to it, with their ids.
+    """
+    _card(fake_device.children[HUB_CAMERA_ID], "abnormal")
+    await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
+    assert await async_setup_component(hass, "diagnostics", {})
+    client = await hass_client()
+
+    response = await client.get(
+        f"/api/diagnostics/config_entry/{init_integration.entry_id}"
+    )
+
+    assert response.status == HTTPStatus.OK
+    downloaded = await response.json()
+    assert [issue["issue_id"].partition("-")[0] for issue in downloaded["issues"]] == [
+        f"sd_card_{init_integration.entry_id}"
+    ]
+    assert HUB_CAMERA_ID.lower() not in dumps(downloaded).lower()
 
 
 @pytest.mark.parametrize("canary", [True], ids=["canaries"])
@@ -1338,14 +1380,18 @@ async def test_hub_device_held_by_another_entry(
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
 ) -> None:
-    """Test the diagnostics of a hub one of whose cameras another entry holds.
+    """Test the diagnostics of a hub one of whose cameras another entry owns.
 
-    The camera has no block of its own any more, and the hub tells, for
-    each device it lists, its model, its kind, whether it is listed apart
-    and whether another entry holds it, without any identifier. What the
-    hub alone knows of the camera held, its record in the list of the
-    cameras listed apart with the flags of its recordings, stays in the
-    snapshot of the hub, masked.
+    The hub tells, for each device it lists, its model, its kind, whether it
+    is listed apart, whether another entry owns it, whether it is left to
+    another hub or waits for an earlier listing to go, and whether the
+    latest relay showed it, without any identifier. The camera another entry
+    owns keeps a block, whose pairing tells so, with the key of its device
+    and its link to the hub. What the hub alone knows of that camera, its
+    record in the list of the cameras listed apart with the flags of its
+    recordings, stays in the snapshot of the hub, masked. The block of that
+    camera comes last, after the one of the camera the hub kept, since its
+    coordinator replaced the one the hub had for it.
     """
     entry = next(general_entries(fake_device.responses))
     await setup_integration(hass, mock_config_entry)
@@ -1353,21 +1399,137 @@ async def test_hub_device_held_by_another_entry(
         domain=DOMAIN,
         unique_id="02:00:00:00:c2:60",
         data={CONF_HOST: "192.0.2.44", CONF_DEVICE_ID: UNLISTED_ID},
+        state=ConfigEntryState.LOADED,
     ).add_to_hass(hass)
 
+    # The relay that finds the entry lets the coordinator of the camera go,
+    # and the next one gives it the coordinator that the entry owns it for.
+    await advance(hass, freezer)
     await advance(hass, freezer)
     hub, *cameras = (
         await get_diagnostics_for_config_entry(hass, hass_client, mock_config_entry)
     )["devices"]
 
+    shown = {
+        "elsewhere": False,
+        "waiting": False,
+        "shown": True,
+        "found_on_network": False,
+    }
     assert hub["hub"]["paired"] == [
-        {"model": "C260", "kind": "camera", "general": True, "held": True},
-        {"model": "C260", "kind": "camera", "general": True, "held": False},
+        {"model": "C260", "kind": "camera", "general": True, "held": True} | shown,
+        {"model": "C260", "kind": "camera", "general": True, "held": False} | shown,
     ]
-    assert len(cameras) == 1
+    assert hub["hub_link"] is False
+    assert [
+        (camera["pairing"]["held"], camera["pairing"]["key"], camera["hub_link"])
+        for camera in cameras
+    ] == [(False, "address", None), (True, "address", None)]
+    assert all(camera["pairing"]["linked"] for camera in cameras)
     section, member = catalog.GENERAL_LIST_PATH
     listed = hub["snapshot"][catalog.GENERAL_CAMERAS.key][section][member]
     assert listed[0] == entry | dict.fromkeys(APART_MASKED, REDACTED)
+
+
+@pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
+async def test_hub_sets_of_its_cameras(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a hub tells its cameras left to another hub and waiting, as it holds them.
+
+    The diagnostics read the sets the relay keeps in the listing of the hub,
+    and nothing shows before the first relay.
+    """
+    garden, porch = (
+        entry["device_id"]
+        for entry in general_entries(FakeDevice.load(GENERAL_HUB).responses)
+    )
+    runtime = init_integration.runtime_data
+    with patch.multiple(
+        runtime.coordinators[runtime.device.info.device_id].listing,
+        elsewhere={garden: "a registry device"},
+        waiting=frozenset({porch}),
+        shown=None,
+    ):
+        hub = (
+            await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
+        )["devices"][0]
+
+    assert [
+        (camera["elsewhere"], camera["waiting"], camera["shown"])
+        for camera in hub["hub"]["paired"]
+    ] == [(True, False, False), (False, True, False)]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_keys_and_links_of_paired_devices(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    device_registry: dr.DeviceRegistry,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test the key and the link a paired device and the device reached directly tell.
+
+    A camera the hub lists by its own address is keyed by it, a sensor by
+    its link under the hub. A device whose link was cleared tells so, and
+    the device reached directly tells a link to a hub of the integration
+    only.
+    """
+    root = _root(init_integration)
+    coordinators = init_integration.runtime_data.coordinators
+    camera, sensor = coordinators[HUB_CAMERA_ID], coordinators[HUB_SENSOR_ID]
+    assert camera.device_id is not None
+    assert root.device_id is not None
+    device_registry.async_update_device(camera.device_id, via_device_id=None)
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    router = device_registry.async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("other", "router")}
+    )
+    hub = MockConfigEntry(domain=DOMAIN, unique_id="02:00:00:00:a5:00")
+    hub.add_to_hass(hass)
+    linker = device_registry.async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={(DOMAIN, "02:00:00:00:a5:00")}
+    )
+
+    device_registry.async_update_device(root.device_id, via_device_id=router.id)
+    devices = (
+        await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
+    )["devices"]
+    by_model = {device["info"]["model"]: device for device in devices}
+    assert by_model["H200"]["hub_link"] is False
+    assert by_model["C420"]["pairing"] | {"entry": None} == {
+        "entry": None,
+        "general": False,
+        "armed": by_model["C420"]["pairing"]["armed"],
+        "held": False,
+        "key": "address",
+        "linked": False,
+    }
+    assert (
+        by_model["T315"]["pairing"]["key"],
+        by_model["T315"]["pairing"]["linked"],
+    ) == (
+        "scoped",
+        True,
+    )
+    assert sensor.identifier == sensor.link
+
+    device_registry.async_update_device(root.device_id, via_device_id=linker.id)
+    devices = (
+        await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
+    )["devices"]
+    assert devices[0]["hub_link"] is True
+
+
+def test_registry_identities_masked() -> None:
+    """Test that the identifiers and connections of a registry device are masked.
+
+    They carry the MAC addresses of the devices.
+    """
+    assert {"identifiers", "connections"} <= TO_REDACT
 
 
 @pytest.mark.parametrize("fixture_name", [OFFLINE_CHILD_HUB])
@@ -1647,26 +1809,6 @@ async def test_trigger_poller_reported(
         device_id == followed
         for device_id in [*init_integration.runtime_data.coordinators][1:]
     ]
-
-
-@pytest.mark.parametrize("fixture_name", [SMART_HUB])
-async def test_hub_without_trigger_poller(
-    hass: HomeAssistant,
-    hass_client: ClientSessionGenerator,
-    init_integration: MockConfigEntry,
-) -> None:
-    """Test the blocks of a hub and of its devices when no trigger poller runs."""
-    init_integration.runtime_data = replace(
-        init_integration.runtime_data, triggers=None
-    )
-
-    hub, *children = (
-        await get_diagnostics_for_config_entry(hass, hass_client, init_integration)
-    )["devices"]
-
-    assert hub["hub"]["trigger_poller"] is None
-    assert children
-    assert all(child["pairing"]["armed"] is None for child in children)
 
 
 async def test_refused_read_reported(

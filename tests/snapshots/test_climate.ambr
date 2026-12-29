@@ -17,7 +17,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_CA3A378B34133FB9F54AEAA4179F955841EA9E57')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_CA3A378B34133FB9F54AEAA4179F955841EA9E57')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -40,7 +40,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_CA3A378B34133FB9F54AEAA4179F955841EA9E57_thermostat',
+    'unique_id': '02:00:00:00:a1:00_CA3A378B34133FB9F54AEAA4179F955841EA9E57_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -87,7 +87,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -110,7 +110,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357_thermostat',
+    'unique_id': '02:00:00:00:a1:05_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -157,7 +157,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DCB36964E1645683D09053807A8324613609DA15')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DCB36964E1645683D09053807A8324613609DA15')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -180,7 +180,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_DCB36964E1645683D09053807A8324613609DA15_thermostat',
+    'unique_id': '02:00:00:00:a1:05_DCB36964E1645683D09053807A8324613609DA15_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -227,7 +227,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_48216317E83AE84CD2ABC85F6FEE99823E020AFA')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_48216317E83AE84CD2ABC85F6FEE99823E020AFA')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -250,7 +250,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_48216317E83AE84CD2ABC85F6FEE99823E020AFA_thermostat',
+    'unique_id': '02:00:00:00:a1:05_48216317E83AE84CD2ABC85F6FEE99823E020AFA_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -297,7 +297,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -320,7 +320,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22_thermostat',
+    'unique_id': '02:00:00:00:a1:05_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -367,7 +367,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -390,7 +390,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5_thermostat',
+    'unique_id': '02:00:00:00:a1:05_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -437,7 +437,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_C3064C1042AE895A812B57489F767CDC319416CB')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_C3064C1042AE895A812B57489F767CDC319416CB')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -460,7 +460,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_C3064C1042AE895A812B57489F767CDC319416CB_thermostat',
+    'unique_id': '02:00:00:00:a1:05_C3064C1042AE895A812B57489F767CDC319416CB_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -507,7 +507,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DC1F76334F6802444F047176CB611796E2DC45CD')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DC1F76334F6802444F047176CB611796E2DC45CD')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -530,7 +530,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_DC1F76334F6802444F047176CB611796E2DC45CD_thermostat',
+    'unique_id': '02:00:00:00:a1:05_DC1F76334F6802444F047176CB611796E2DC45CD_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -577,7 +577,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -600,7 +600,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D_thermostat',
+    'unique_id': '02:00:00:00:a1:05_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -647,7 +647,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_89AB3720A22E6035199777DA819185107D58DDE0')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_89AB3720A22E6035199777DA819185107D58DDE0')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -670,7 +670,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_89AB3720A22E6035199777DA819185107D58DDE0_thermostat',
+    'unique_id': '02:00:00:00:a3:00_89AB3720A22E6035199777DA819185107D58DDE0_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -718,7 +718,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -741,7 +741,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443_thermostat',
+    'unique_id': '02:00:00:00:a3:00_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -788,7 +788,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -811,7 +811,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41_thermostat',
+    'unique_id': '02:00:00:00:a3:00_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -858,7 +858,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A5A0CD8A38810F3A582E0776EF392F87B3D1234A')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01_A5A0CD8A38810F3A582E0776EF392F87B3D1234A')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -881,7 +881,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A5A0CD8A38810F3A582E0776EF392F87B3D1234A_thermostat',
+    'unique_id': '02:00:00:00:a3:01_A5A0CD8A38810F3A582E0776EF392F87B3D1234A_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -928,7 +928,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F4E3D5F4996AC16C35484DA68710348D1C180106')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03_F4E3D5F4996AC16C35484DA68710348D1C180106')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -951,7 +951,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_F4E3D5F4996AC16C35484DA68710348D1C180106_thermostat',
+    'unique_id': '02:00:00:00:a3:03_F4E3D5F4996AC16C35484DA68710348D1C180106_thermostat',
     'unit_of_measurement': None,
   })
 # ---
@@ -998,7 +998,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89')]>,
     'disabled_by': None,
     'domain': 'climate',
     'entity_category': None,
@@ -1021,7 +1021,7 @@
     'suggested_object_id': None,
     'supported_features': <ClimateEntityFeature: 385>,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89_thermostat',
+    'unique_id': '02:00:00:00:a3:02_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89_thermostat',
     'unit_of_measurement': None,
   })
 # ---

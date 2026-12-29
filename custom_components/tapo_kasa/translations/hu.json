@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "SD-kártya állapota",
+        "name": "Tárhely állapota",
         "state": {
           "normal": "Normál",
           "no_card": "Nincs kártya"
         }
       },
       "sd_card_total_space": {
-        "name": "SD-kártya teljes kapacitása"
+        "name": "Tárhely teljes kapacitása"
       },
       "sd_card_free_space": {
-        "name": "SD-kártya szabad területe"
+        "name": "Szabad tárhely"
       },
       "sd_card_usage": {
-        "name": "SD-kártya kihasználtsága"
+        "name": "Tárhely kihasználtsága"
       },
       "oldest_recording": {
         "name": "Legrégebbi felvétel"
@@ -899,14 +899,29 @@
     "remove_root_device": {
       "message": "A(z) {device} eszköz a saját konfigurációs bejegyzését képviseli, ezért önmagában nem törölhető: törölje helyette a konfigurációs bejegyzést"
     },
+    "remove_listed_root_device": {
+      "message": "A(z) {device} eszköz szerepel a(z) {hub} hub listáján: válassza le a hubról a Tapo alkalmazásban, majd törölje a konfigurációs bejegyzését"
+    },
     "remove_paired_device": {
       "message": "A(z) {device} eszköz még párosítva van a(z) {hub} hubbal: szüntesse meg a párosítást az Eszköz párosításának megszüntetése gombbal vagy a Tapo alkalmazásban, ezután magától eltűnik a Home Assistantból, vagy törölhető lesz"
     },
     "remove_paired_camera": {
-      "message": "A(z) {device} eszköz még párosítva van a(z) {hub} hubbal: szüntesse meg a párosítását a hubbal a Tapo alkalmazásban, ezután magától eltűnik a Home Assistantból, vagy törölhető lesz"
+      "message": "A(z) {device} eszköz még párosítva van a(z) {hub} hubbal: szüntesse meg a párosítását a hubbal a Tapo alkalmazásban, ezután az eszköz a Home Assistantban marad, ahol törölhető vagy külön beállítható"
     },
     "remove_listed_camera": {
-      "message": "A(z) {hub} hub még listázza a(z) {device} eszközt: távolítsa el a hubról a Tapo alkalmazásban, ezután magától eltűnik a Home Assistantból, vagy törölhető lesz"
+      "message": "A(z) {device} eszköz még szerepel a(z) {hub} hub listáján: távolítsa el a hubról a Tapo alkalmazásban, ezután az eszköz a Home Assistantban marad, ahol törölhető vagy külön beállítható"
+    },
+    "missing_unique_id": {
+      "message": "Ennek a konfigurációs bejegyzésnek nincs egyedi azonosítója, amely alapján az eszköze elnevezhető: törölje a bejegyzést, és adja hozzá újra az eszközt"
+    },
+    "relayed_by_hub": {
+      "message": "A(z) {hub} hub a saját rádiókapcsolatán kommunikál ezzel az eszközzel, ezért az eszköz a hálózaton nem érhető el: a(z) {hub} hubon keresztül jelenik meg, amíg újra nem csatlakozik a hálózathoz"
+    },
+    "unexpected_device": {
+      "message": "Az ezen a címen lévő eszköz nem ennek a bejegyzésnek az eszköze: konfigurálja újra a bejegyzést az eszközének új címével"
+    },
+    "record_unreadable": {
+      "message": "A hub kameráinak és ajtócsengőinek tárolt listáját nem sikerült beolvasni: ellenőrizze a lemezt és a konfigurációs mappa jogosultságait, majd próbálja újra"
     },
     "quick_response_unknown": {
       "message": "A gyors válasz már nem létezik a kapucsengőn"
@@ -929,17 +944,17 @@
       },
       "cloud_password": {
         "title": "Az Ön TP-Link fiókja",
-        "description": "A Home Assistant közvetlenül a helyi hálózatán vezérli a(z) {host} címen lévő eszközt, azzal a **TP-Link fiókkal**, amelyhez az eszköz regisztrálva van: azzal, amellyel a Tapo alkalmazásba bejelentkezik. Az eszköz ehhez semmilyen más fiókot nem fogad el, ezért kell elsőként ezt megadni: ennek segítségével azonosítja a Home Assistant az eszközt, deríti ki, mit kínál, majd kezeli a beállításait, a vezérlőit, a képeit és a felvételeit. Csak a jelszóra van szükség. A jelszót kizárólag az eszköz kapja meg, a TP-Link felhője soha.\n\nA Tapo alkalmazásban engedélyezni kell a harmadik féltől származó kompatibilitást, az Én > Harmadik féltől származó szolgáltatások > Harmadik féltől származó kompatibilitás (az alkalmazás régebbi verzióiban Én > Tapo Lab) menüpontban.\n\nÉlő videót biztosító kamera esetén a következő lépés egy második, különálló fiókot kér: a **kamerafiókot**.",
+        "description": "Adja meg annak a **TP-Link fióknak** a jelszavát, amellyel Ön a Tapo alkalmazásba bejelentkezik. Először erre a fiókra van szükség, mert az eszköz csak ezzel vezérelhető. A jelszót csak az eszköz ({host}) kapja meg, a felhő soha.\n\n**Mielőtt folytatja**, engedélyezze a Tapo alkalmazásban a harmadik féltől származó alkalmazásokat, például a Home Assistantot:\n1. Nyissa meg az **Én > Harmadik féltől származó szolgáltatások** menüpontot (régebbi verziókban: **Én > Tapo Lab**).\n2. Kapcsolja be a **Harmadik féltől származó kompatibilitás** lehetőséget, ha még nincs bekapcsolva.\n\nHálózati áramról működő kamera vagy ajtócsengő esetén ezután a **kamerafiókot** is meg kell adnia.",
         "data": {
           "password": "Jelszó"
         },
         "data_description": {
-          "password": "A TP-Link fiókja jelszava, amellyel a Tapo alkalmazásba bejelentkezik, nem pedig egy kamerafiók jelszava."
+          "password": "A TP-Link fiókjának jelszava, nem pedig egy kamerafióké."
         }
       },
       "account": {
         "title": "Az Ön TP-Link fiókja",
-        "description": "A(z) {host} címen lévő eszköz azzal a TP-Link fiókkal jelentkezik be, amelyhez regisztrálva van. A hitelesítő adatokat csak az eszköz kapja meg, a felhő soha.",
+        "description": "A Home Assistant azzal a **TP-Link fiókkal** jelentkezik be a(z) {host} címen lévő eszközre, amelyhez az eszköz regisztrálva van: azzal, amellyel Ön a Tapo alkalmazásba bejelentkezik. A hitelesítő adatokat csak az eszköz kapja meg, a felhő soha.",
         "data": {
           "username": "E-mail",
           "password": "Jelszó"
@@ -951,27 +966,31 @@
       },
       "stream": {
         "title": "Kamerafiók",
-        "description": "A **kamerafiók** nem az Ön TP-Link fiókja: ez magának a kamerának a fiókja, amely kizárólag az élő videostreamjeit és az észlelési eseményeit szolgálja ki. A korábban megadott TP-Link fiókkal ezek nem nyithatók meg. Hozza létre a kamerafiókot a Tapo alkalmazásban, a(z) {host} címen lévő eszköz beállításaiban, a Speciális beállítások > Kamerafiók menüpontban, egy Ön által választott felhasználónévvel és jelszóval, majd adja meg ezeket itt.\n\nHa élő videó és észlelések nélkül szeretné beállítani az eszközt, hagyja üresen mindkét mezőt: minden más egyedül a TP-Link fiókkal is működik, a kamerafiók pedig később, az eszköz újrakonfigurálásával is hozzáadható.",
+        "description": "A **kamerafiók** ad hozzáférést az élő videóhoz és az észlelésekhez. Ez nem azonos az Ön TP-Link fiókjával.\n\nHa még nincs kamerafiók, hozza létre a Tapo alkalmazásban:\n1. Nyissa meg az eszköz ({host}) beállításait.\n2. Lépjen a **Speciális beállítások > Kamerafiók** menüpontra.\n3. Válasszon egy felhasználónevet és egy jelszót, majd adja meg ezeket itt.\n\nMindkét mezőt üresen is hagyhatja: az eszköz ekkor élő videó és észlelések nélkül működik. Ezt a fiókot később is hozzáadhatja az eszköz újrakonfigurálásával.",
         "data": {
           "stream_username": "Felhasználónév",
           "stream_password": "Jelszó"
         },
         "data_description": {
-          "stream_username": "A kamerafiókhoz a Tapo alkalmazásban választott felhasználónév, nem pedig a TP-Link fiókja e-mail-címe.",
-          "stream_password": "A kamerafiók jelszava, nem pedig a TP-Link fiókja jelszava."
+          "stream_username": "A Tapo alkalmazásban választott felhasználónév, nem pedig az Ön e-mail-címe.",
+          "stream_password": "A kamerafiók jelszava, nem pedig a TP-Link fiókjáé."
         }
       },
       "discovery_confirm": {
         "title": "TP-Link eszköz felfedezve",
-        "description": "Szeretné beállítani a következőt: {name} ({host})? Ezután megadja a TP-Link fiókját, élő videót biztosító kamera esetén pedig a kamerafiókját is."
+        "description": "Szeretné beállítani a következőt: {name} ({host})? Ezután meg kell adnia a TP-Link fiókját, hálózati áramról működő kamera vagy ajtócsengő esetén pedig a kamerafiókját is."
       },
       "discovery_confirm_hub": {
         "title": "TP-Link eszköz felfedezve",
-        "description": "Szeretné külön beállítani a következőt: {name} ({host})? Az eszköz ezen keresztül is elérhető: {hub}. Ha itt hozzáadja, közvetlenül éri el, minden funkciójával együtt, és {hub} többé nem jeleníti meg. Ezután megadja a TP-Link fiókját, élő videót biztosító kamera esetén pedig a kamerafiókját is."
+        "description": "A Home Assistant megtalálta a(z) {name} eszközt az Ön hálózatán, a(z) {host} címen. Az eszköz a(z) {hub} hubbal van párosítva.\n\nAdja hozzá, hogy minden funkcióját használhassa a Home Assistantban. Nem fog kétszer megjelenni: a(z) {hub} hubhoz kapcsolva marad.\n\nA következőket kell majd megadnia:\n- a **TP-Link fiókjának** jelszavát, amelyet a Tapo alkalmazáshoz is használ\n- a **kamerafiókot**, ha az eszköz hálózati áramról működik: ezt menet közben is létrehozhatja"
+      },
+      "older_login": {
+        "title": "Először ellenőrizze az eszközt",
+        "description": "A(z) {name} eszköz régebbi bejelentkezési módot használ: megkapja az Ön TP-Link jelszavát, mielőtt a Home Assistant ellenőrizhetné, hogy valóban az Ön eszköze-e. A hálózatán egy másik eszköz kiadhatná magát ennek az eszköznek, és így megszerezhetné a jelszót.\n\nElőször ellenőrizze az eszközt a Tapo alkalmazásban:\n1. Válassza ki az eszközt, nyissa meg a beállításait (fogaskerék ikon), és keresse meg az IP-címét.\n2. Győződjön meg róla, hogy ez a cím látható: **{host}**.\n3. Ha elérhető frissítés az eszközhöz, telepítse.\n\nHa a cím eltér, zárja be ezt az ablakot: lehet, hogy ez nem az Ön eszköze. Ezután adja hozzá a sajátját a Tapo alkalmazásban látható címmel."
       },
       "hub_confirm": {
         "title": "TP-Link eszköz felfedezve",
-        "description": "Szeretné külön beállítani a következőt: {name} ({host})? Az eszköz ezen keresztül is elérhető: {hub}. Ha itt hozzáadja, közvetlenül éri el, minden funkciójával együtt, és {hub} többé nem jeleníti meg."
+        "description": "A(z) {name} eszköz ({host}) elfogadta az Ön jelszavát. Az eszköz a(z) {hub} hubbal van párosítva.\n\nSzeretné hozzáadni, hogy minden funkcióját használhassa a Home Assistantban? Nem fog kétszer megjelenni: a(z) {hub} hubhoz kapcsolva marad."
       },
       "reauth_confirm": {
         "title": "Újrahitelesítés",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "A TP-Link fiókja e-mail-címe, pontosan úgy írva, ahogy a Tapo alkalmazásban szerepel.",
-          "password": "A TP-Link fiókja jelenlegi jelszava."
+          "password": "A TP-Link fiókja jelenlegi jelszava, nem pedig egy kamerafiók jelszava."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Töltse ki a felhasználónevet és a jelszót is, vagy hagyja üresen mindkettőt",
       "invalid_auth": "Az eszköz elutasította a hitelesítő adatokat. Ellenőrizze, hogy a TP-Link fiókja adatait adta-e meg, nem pedig egy kamerafiókét, kamera, ajtócsengő vagy hub esetén pedig azt is, hogy a harmadik féltől származó kompatibilitás engedélyezve van-e a Tapo alkalmazásban",
       "invalid_host": "Adjon meg érvényes IP-címet vagy gépnevet",
-      "invalid_stream_auth": "Az eszköz elutasította a kamerafiókot, ellenőrizze a felhasználónevét és a jelszavát",
+      "invalid_stream_auth": "Az eszköz elutasította a kamerafiókot, ellenőrizze a felhasználónevét és a jelszavát: ezek a Speciális beállítások > Kamerafiók menüpontban létrehozott adatok, nem pedig a TP-Link fiókja adatai",
       "login_scheme": "Az eszköz másik bejelentkezési módra váltott, például egy firmware-frissítés után, és azzal is elutasította a bejelentkezést. Győződjön meg róla, hogy az integráció naprakész, majd adja meg újra az eszköz címét, hogy újból azonosítható legyen",
       "third_party_compatibility": "Az eszköz elutasítja a helyi alkalmazásokat. A Tapo alkalmazásban, miközben az eszköz online, engedélyezze a harmadik féltől származó kompatibilitást az Én > Harmadik féltől származó szolgáltatások menüpontban, vagy ha már engedélyezve van, kapcsolja ki, majd újra be, és próbálja újra. Ha az eszköz továbbra is elutasítja, indítsa újra",
       "unsupported_device": "Az eszköz vagy annak bejelentkezési módja nem támogatott"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} megváltoztatta a bejelentkezési módját",
-      "description": "{name} megváltoztatta, hogyan fogadja a bejelentkezéseket, például egy firmware-frissítés után, és a Home Assistant nem tudott bejelentkezni az új móddal. Frissítse az integrációt, konfigurálja újra, hogy megbizonyosodjon arról, hogy az eszköz címe továbbra is helyes, és ellenőrizze a fiókot a Tapo alkalmazásban. Ez a probléma a következő sikeres bejelentkezéskor megszűnik."
+      "description": "{name} megváltoztatta, hogyan fogadja a bejelentkezéseket, például egy firmware-frissítés után, és a Home Assistant nem tudott bejelentkezni az új móddal. Frissítse az integrációt, konfigurálja újra, hogy megbizonyosodjon arról, hogy az eszköz címe továbbra is helyes, és ellenőrizze a TP-Link fiókját a Tapo alkalmazásban. Ez a probléma a következő sikeres bejelentkezéskor megszűnik."
     },
     "third_party_compatibility": {
       "title": "{name} elutasítja a Home Assistant bejelentkezését",
       "description": "{name} elutasítja a helyi alkalmazások bejelentkezését. A Tapo alkalmazásban nyissa meg a Harmadik féltől származó szolgáltatások oldalt, és engedélyezze a harmadik féltől származó kompatibilitást; ha már engedélyezve van, kapcsolja ki, majd újra be. Ez a probléma a következő sikeres bejelentkezéskor megszűnik."
     },
     "sd_card": {
-      "title": "{name} SD-kártyája figyelmet igényel",
-      "description": "{name} problémát jelez az SD-kártyájával, ezért előfordulhat, hogy a felvételei nem mentődnek. Ellenőrizze a kártyát a Tapo alkalmazásban, majd formázza meg vagy cserélje ki. Ez a probléma megszűnik, amint a kártya ismét megfelelően működik."
+      "title": "{name} tárhelye figyelmet igényel",
+      "description": "{name} problémát jelez az SD-kártyájával vagy a beépített tárhelyével, ezért előfordulhat, hogy a felvételei nem mentődnek. Ellenőrizze a tárhelyet a Tapo alkalmazásban. Ha SD-kártyáról van szó, formázza meg vagy cserélje ki. Ez a probléma megszűnik, amint a tárhely ismét megfelelően működik."
     },
     "device_locked": {
       "title": "{name} felfüggesztette a bejelentkezéseket",

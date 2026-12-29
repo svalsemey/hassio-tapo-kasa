@@ -105,6 +105,7 @@
           'update_interval': 30.0,
         }),
         'hub': None,
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -594,7 +595,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -667,6 +668,7 @@
           'update_interval': 30.0,
         }),
         'hub': None,
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -1580,7 +1582,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -1661,6 +1663,7 @@
           'update_interval': 30.0,
         }),
         'hub': None,
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -2503,7 +2506,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -2544,6 +2547,7 @@
           'update_interval': 30.0,
         }),
         'hub': None,
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -2701,6 +2705,7 @@
           'update_interval': 30.0,
         }),
         'hub': None,
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -2888,6 +2893,7 @@
           'update_interval': 30.0,
         }),
         'hub': None,
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -3663,7 +3669,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -3704,6 +3710,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -3712,76 +3724,124 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'motion_sensor',
               'model': 'T100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'leak_sensor',
               'model': 'T300',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T315',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200B',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200D',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'switch',
               'model': 'S210',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'switch',
               'model': 'S220',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'switch',
               'model': 'S220',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'accessory',
               'model': 'T999',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -3792,6 +3852,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -4315,6 +4376,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.motion-sensor',
@@ -4372,6 +4434,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -4414,6 +4479,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -4470,6 +4536,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -4512,6 +4581,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.water-leak-sensor',
@@ -4572,6 +4642,9 @@
             'water_leak_status': 'water_dry',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -4617,6 +4690,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -4683,6 +4757,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -4729,6 +4806,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -4796,6 +4874,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -4843,6 +4924,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -4899,6 +4981,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -4940,6 +5025,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -4996,6 +5082,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -5037,6 +5126,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.plugswitch.switch',
@@ -5105,6 +5195,9 @@
             'type': 'SMART.TAPOSWITCH',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -5154,6 +5247,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.plugswitch.switch',
@@ -5222,6 +5316,9 @@
             'type': 'SMART.TAPOSWITCH',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -5271,6 +5368,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.plugswitch.switch',
@@ -5339,6 +5437,9 @@
             'type': 'SMART.TAPOSWITCH',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -5388,6 +5489,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -5468,6 +5570,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -5519,6 +5624,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.smoke-sensor',
@@ -5576,6 +5682,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -5655,6 +5764,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -5671,6 +5786,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -5867,6 +5983,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -5875,16 +5997,24 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'motion_sensor',
               'model': 'T100',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -5895,6 +6025,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -6116,6 +6247,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -6182,6 +6314,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -6228,6 +6363,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.motion-sensor',
@@ -6285,6 +6421,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -6376,6 +6515,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -6384,10 +6529,14 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -6398,6 +6547,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -6545,6 +6695,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -6601,6 +6752,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -6680,6 +6834,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -6688,142 +6848,234 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'motion_sensor',
               'model': 'T100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'motion_sensor',
               'model': 'T100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200B',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200B',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'leak_sensor',
               'model': 'T300',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'leak_sensor',
               'model': 'T300',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T315',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200D',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -6834,6 +7086,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -7714,6 +7967,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -7770,6 +8024,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -7812,6 +8069,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -7868,6 +8126,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -7910,6 +8171,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -7966,6 +8228,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8008,6 +8273,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -8074,6 +8340,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8120,6 +8389,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -8186,6 +8456,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8232,6 +8505,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.motion-sensor',
@@ -8289,6 +8563,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8331,6 +8608,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.motion-sensor',
@@ -8388,6 +8666,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8430,6 +8711,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -8486,6 +8768,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8527,6 +8812,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -8583,6 +8869,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8624,6 +8913,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.water-leak-sensor',
@@ -8684,6 +8974,9 @@
             'water_leak_status': 'water_leak',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8729,6 +9022,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.water-leak-sensor',
@@ -8789,6 +9083,9 @@
             'water_leak_status': 'normal',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8834,6 +9131,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -8915,6 +9213,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -8967,6 +9268,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9048,6 +9350,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9100,6 +9405,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9181,6 +9487,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9233,6 +9542,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9314,6 +9624,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9366,6 +9679,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9447,6 +9761,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9499,6 +9816,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9580,6 +9898,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9632,6 +9953,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9714,6 +10036,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9767,6 +10092,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -9847,6 +10173,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -9898,6 +10227,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -9965,6 +10295,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -10012,6 +10345,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -10078,6 +10412,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -10124,6 +10461,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -10180,6 +10518,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -10221,6 +10562,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -10277,6 +10619,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -10356,6 +10701,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -10364,10 +10715,14 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -10378,6 +10733,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -10564,6 +10920,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -10620,6 +10977,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -10699,6 +11059,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -10707,16 +11073,24 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -10739,6 +11113,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -11028,6 +11403,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -11094,6 +11470,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -11140,6 +11519,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -11196,6 +11576,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -11275,6 +11658,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -11288,16 +11677,24 @@
           }),
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'camera',
               'model': 'C420',
+              'shown': True,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T315',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -11308,6 +11705,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -11702,6 +12100,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'camera',
@@ -11802,6 +12201,9 @@
             'uptime': 912345,
           }),
           'general': False,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
           'alarm_config': dict({
@@ -12123,6 +12525,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -12190,6 +12593,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -12233,7 +12639,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -12274,6 +12680,12 @@
           'update_interval': 30.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -12287,10 +12699,14 @@
           }),
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'doorbell',
               'model': 'D230',
+              'shown': True,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -12301,6 +12717,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -12659,6 +13076,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'camera',
@@ -12759,6 +13177,9 @@
             'uptime': 912345,
           }),
           'general': False,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
           'alarm_config': dict({
@@ -13100,7 +13521,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -13141,6 +13562,12 @@
           'update_interval': 30.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -13162,6 +13589,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -13410,7 +13838,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -13451,6 +13879,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -13464,46 +13898,74 @@
           }),
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'camera',
               'model': 'C420',
+              'shown': True,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'doorbell',
               'model': 'D230',
+              'shown': True,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T315',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'contact_sensor',
               'model': 'T110',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200B',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'button',
               'model': 'S200B',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -13514,6 +13976,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -13992,6 +14455,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'camera',
@@ -14092,6 +14556,9 @@
             'uptime': 912345,
           }),
           'general': False,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
         }),
@@ -14171,6 +14638,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'camera',
@@ -14271,6 +14739,9 @@
             'uptime': 912345,
           }),
           'general': False,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
           'alarm_config': dict({
@@ -14616,6 +15087,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -14682,6 +15154,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -14728,6 +15203,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -14795,6 +15271,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -14842,6 +15321,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.contact-sensor',
@@ -14898,6 +15378,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -14940,6 +15423,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -14996,6 +15480,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -15037,6 +15524,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.button',
@@ -15093,6 +15581,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -15130,7 +15621,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -15171,6 +15662,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': False,
             'incomplete_in_row': 1,
@@ -15184,10 +15681,14 @@
           }),
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -15198,6 +15699,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -15495,6 +15997,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -15561,6 +16064,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -15603,7 +16109,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -15644,6 +16150,12 @@
           'update_interval': 30.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': True,
+            'waiting': 2,
+          }),
           'child_list': dict({
             'complete': False,
             'incomplete_in_row': 2,
@@ -15657,16 +16169,24 @@
           }),
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': True,
               'held': False,
               'kind': 'camera',
               'model': 'C260',
+              'shown': True,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': True,
               'held': False,
               'kind': 'camera',
               'model': 'C260',
+              'shown': True,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -15677,6 +16197,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -15981,6 +16502,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': False,
           'category': 'camera',
@@ -16016,6 +16538,9 @@
             'wifi_backup_enabled': True,
           }),
           'general': True,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
           'general_entry': dict({
@@ -16049,6 +16574,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': False,
           'category': 'camera',
@@ -16084,6 +16610,9 @@
             'wifi_backup_enabled': False,
           }),
           'general': True,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
           'general_entry': dict({
@@ -16113,7 +16642,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -16154,6 +16683,12 @@
           'update_interval': 30.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -16167,10 +16702,14 @@
           }),
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'camera',
               'model': 'C120',
+              'shown': True,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -16181,6 +16720,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -16534,6 +17074,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'ipcamera',
@@ -16625,6 +17166,9 @@
             'uptime': 912345,
           }),
           'general': False,
+          'held': False,
+          'key': 'address',
+          'linked': True,
         }),
         'snapshot': dict({
           'alarm_config': dict({
@@ -16936,7 +17480,7 @@
           'dialect': 'camera',
           'encryption': 'passthrough',
           'https': True,
-          'login_version': None,
+          'login_version': 3,
           'port': 443,
         }),
         'device_id': '**REDACTED**',
@@ -16977,6 +17521,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -16985,22 +17535,34 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE110',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -17011,6 +17573,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -17284,6 +17847,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -17364,6 +17928,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -17415,6 +17982,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -17495,6 +18063,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -17546,6 +18117,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -17637,6 +18209,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -17731,6 +18306,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -17739,10 +18320,14 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -17753,6 +18338,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -17955,6 +18541,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -18038,6 +18625,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -18128,6 +18718,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -18136,16 +18732,24 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'climate_sensor',
               'model': 'T310',
+              'shown': None,
+              'waiting': False,
             }),
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -18156,6 +18760,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -18379,6 +18984,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trigger.temp-hmdt-sensor',
@@ -18445,6 +19051,9 @@
             'type': 'SMART.TAPOSENSOR',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -18491,6 +19100,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -18570,6 +19180,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({
@@ -18657,6 +19270,12 @@
           'update_interval': 5.0,
         }),
         'hub': dict({
+          'camera_search': dict({
+            'found': 0,
+            'others': 0,
+            'swept': False,
+            'waiting': 0,
+          }),
           'child_list': dict({
             'complete': True,
             'incomplete_in_row': 0,
@@ -18665,10 +19284,14 @@
           'general_list': None,
           'paired': list([
             dict({
+              'elsewhere': False,
+              'found_on_network': False,
               'general': False,
               'held': False,
               'kind': 'thermostat',
               'model': 'KE100',
+              'shown': None,
+              'waiting': False,
             }),
           ]),
           'skipped': list([
@@ -18679,6 +19302,7 @@
             'last_cycle': None,
           }),
         }),
+        'hub_link': False,
         'info': dict({
           'battery_powered': False,
           'category': None,
@@ -18879,6 +19503,7 @@
           'update_interval': 600.0,
         }),
         'hub': None,
+        'hub_link': None,
         'info': dict({
           'battery_powered': True,
           'category': 'subg.trv',
@@ -18960,6 +19585,9 @@
             'type': 'SMART.KASAENERGY',
           }),
           'general': False,
+          'held': False,
+          'key': 'scoped',
+          'linked': True,
         }),
         'snapshot': dict({
           'child_entry': dict({

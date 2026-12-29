@@ -1,9 +1,9 @@
-"""Report of a conformance replay: the job summary and the issue of nightly failures.
+"""Report of a conformance run: the job summary and the issue of nightly failures.
 
 Usage:
     python -I report.py summary JUNIT_XML
     python -I report.py failures JUNIT_XML
-    python -I report.py issue failure|success
+    python -I report.py issue JOB=RESULT...
 
 summary writes the Markdown summary of a replay to the standard output: one
 row per dump with its family, the outcome it had to reach and the one it
@@ -12,10 +12,11 @@ unknown members, then the components and members the ledger does not know,
 with the number of dumps that hold each. failures writes the rows of the
 dumps that did not pass only, which the job hands to the report job.
 
-issue reads such a table from the standard input and maintains the one issue
-of the nightly failures through the GitHub command line: after a failure it
-comments the table on the open issue, or opens it; after a success it closes
-the open issue.
+issue takes the result of every job of the nightly run, reads such a table
+from the standard input, and maintains the one issue of the nightly failures
+through the GitHub command line: when a job did not succeed, it comments the
+jobs that failed and the table on the open issue, or opens it; when every job
+succeeded, it closes the open issue.
 
 Everything here comes from the properties the replay test records, which
 replay.py builds from outcome classes, names and counts only: no content of
@@ -24,7 +25,7 @@ with defusedxml, which the test requirements install.
 """
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import StrEnum
 import os
 from pathlib import Path
@@ -35,17 +36,22 @@ from typing import Any, Final, NamedTuple
 from defusedxml.ElementTree import parse
 
 # Title and label of the issue of the nightly failures.
-ISSUE_TITLE: Final = "Nightly conformance replay"
+ISSUE_TITLE: Final = "Nightly conformance run"
 LABEL: Final = "conformance"
 LABEL_COLOR: Final = "d93f0b"
-LABEL_DESCRIPTION: Final = "Failure of the nightly replay of the python-kasa fixtures"
+LABEL_DESCRIPTION: Final = "Failure of a job of the nightly conformance run"
 
 
 class Result(StrEnum):
-    """Result of the replay job a report job acts on."""
+    """Result of a job, as the workflow gives it to the jobs that need it.
 
-    FAILURE = "failure"
+    A job that reaches its time limit ends as cancelled.
+    """
+
     SUCCESS = "success"
+    FAILURE = "failure"
+    CANCELLED = "cancelled"
+    SKIPPED = "skipped"
 
 
 # Columns of the summary, and of the table of the failures.
@@ -226,8 +232,17 @@ def _run_link() -> str:
     )
 
 
-def issue(result: Result, body: str, runner: Runner = run) -> str:
-    """Maintain the issue of the nightly failures after a replay; return what was done."""
+def issue(results: Mapping[str, Result], body: str, runner: Runner = run) -> str:
+    """Maintain the issue of the nightly failures after a run; return what was done.
+
+    Every job that did not succeed is a failure, whatever kept it from it: a
+    job cut by its time limit says nothing of what it was to check.
+    """
+    failed = [
+        f"{job} ({result})"
+        for job, result in results.items()
+        if result is not Result.SUCCESS
+    ]
     number = runner(
         (
             "gh",
@@ -244,7 +259,7 @@ def issue(result: Result, body: str, runner: Runner = run) -> str:
         ),
         None,
     ).strip()
-    if result is Result.SUCCESS:
+    if not failed:
         if not number:
             return "No open issue to close"
         runner(
@@ -254,13 +269,17 @@ def issue(result: Result, body: str, runner: Runner = run) -> str:
                 "close",
                 number,
                 "--comment",
-                "The nightly replay reaches every expected outcome again.",
+                "Every job of the nightly run succeeds again.",
             ),
             None,
         )
         return f"Closed issue {number}"
     text = "\n".join(
-        ("The nightly replay failed.", *filter(None, (_run_link(),)), "", body)
+        (
+            f"Jobs of the nightly run that failed: {', '.join(failed)}.",
+            *filter(None, (_run_link(),)),
+            *(("", body) if body.strip() else ()),
+        )
     )
     if number:
         runner(("gh", "issue", "comment", number, "--body-file", "-"), text)
@@ -296,6 +315,16 @@ def issue(result: Result, body: str, runner: Runner = run) -> str:
     return "Opened the issue"
 
 
+def _results(arguments: Sequence[str]) -> dict[str, Result] | None:
+    """Return the results of the jobs from JOB=RESULT arguments, None if one is not so."""
+    pairs = [argument.partition("=") for argument in arguments]
+    return (
+        {job: Result(result) for job, _, result in pairs}
+        if pairs and all(job and result in Result for job, _, result in pairs)
+        else None
+    )
+
+
 def main(arguments: Sequence[str], runner: Runner = run) -> int:
     """Run the script with its arguments; return its exit status."""
     match arguments:
@@ -306,12 +335,12 @@ def main(arguments: Sequence[str], runner: Runner = run) -> int:
             build = summary if command == "summary" else failures
             sys.stdout.write("".join(f"{line}\n" for line in build(rows(path))))
             return 0
-        case ["issue", result] if result in Result:
-            sys.stdout.write(f"{issue(Result(result), sys.stdin.read(), runner)}\n")
+        case ["issue", *jobs] if (results := _results(jobs)) is not None:
+            sys.stdout.write(f"{issue(results, sys.stdin.read(), runner)}\n")
             return 0
     sys.stderr.write(
         "Usage: report.py summary|failures JUNIT_XML, or report.py issue "
-        "failure|success\n"
+        f"JOB={'|'.join(Result)}...\n"
     )
     return 1
 

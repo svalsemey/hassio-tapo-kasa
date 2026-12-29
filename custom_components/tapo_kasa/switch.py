@@ -457,8 +457,10 @@ SWITCHES: Final = (
         method="setDetectionConfig",
         per_lens=True,
     ),
-    # A hub child is written its sensitivity next to the position. No device
-    # is both reached directly and through a hub, hence the shared key.
+    # A hub child is written its sensitivity next to the position. Only the
+    # entry that owns the device of a product builds these entities, a hub
+    # coordinator of a product another entry owns building only what the
+    # hub lists, hence the shared key.
     TapoKasaSwitchEntityDescription(
         key="motion_detection",
         translation_key="motion_detection",

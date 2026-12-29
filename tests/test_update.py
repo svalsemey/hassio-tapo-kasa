@@ -83,6 +83,7 @@ from .conftest import (
     advance,
     fixtures_to_set_up,
     flow_sources,
+    identifier_of,
     setup_integration,
     unlocked,
     until_held,
@@ -281,6 +282,12 @@ def _check_error(
     return error
 
 
+def _release_notes(message: JsonObject) -> str | None:
+    """Return the release notes of an answer, which some versions put in an object."""
+    result = message["result"]
+    return result["release_notes"] if isinstance(result, dict) else result
+
+
 def _failing(answer: int | type[Exception]) -> FakeEntry:
     """Return what a device answers to a request it fails: a code, or an error raised."""
     if isinstance(answer, int):
@@ -416,9 +423,13 @@ async def test_needs_offer_read(
 @pytest.mark.parametrize(
     ("fixture_name", "entity_id", "unique_id"),
     [
-        ("camera_c225", CAMERA_ENTITY, f"{ENTRY_ID}_firmware"),
-        (HUB_FIXTURE, HUB_CAMERA_ENTITY, f"{ENTRY_ID}_{HUB_CAMERA_ID}_firmware"),
-        ("chime_d100c", CHIME_ENTITY, f"{ENTRY_ID}_firmware"),
+        ("camera_c225", CAMERA_ENTITY, f"{identifier_of('camera_c225')[0]}_firmware"),
+        (
+            HUB_FIXTURE,
+            HUB_CAMERA_ENTITY,
+            f"{identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)[0]}_firmware",
+        ),
+        ("chime_d100c", CHIME_ENTITY, f"{identifier_of('chime_d100c')[0]}_firmware"),
     ],
 )
 async def test_unique_id(
@@ -464,7 +475,7 @@ async def test_offer(
     await client.send_json_auto_id(
         {"type": "update/release_notes", "entity_id": CAMERA_ENTITY}
     )
-    assert (await client.receive_json())["result"] == (
+    assert _release_notes(await client.receive_json()) == (
         "Improves stability.\nFixes minor bugs."
     )
 
@@ -733,7 +744,7 @@ async def test_install(
                 )
             return after
 
-        fake_device.set("getDeviceInfo", [before, REFUSED, upgraded])
+        fake_device.set("getDeviceInfo", [before, REFUSED, REFUSED, REFUSED, upgraded])
 
         await _install(hass)
         await hass.async_block_till_done()
@@ -1122,7 +1133,7 @@ async def test_daily_check_disabled(
     entity_registry.async_get_or_create(
         UPDATE_DOMAIN,
         DOMAIN,
-        f"{ENTRY_ID}_firmware",
+        f"{mock_config_entry.unique_id}_firmware",
         config_entry=mock_config_entry,
         disabled_by=er.RegistryEntryDisabler.USER,
     )
@@ -1388,7 +1399,7 @@ async def test_smart_offer(
     await client.send_json_auto_id(
         {"type": "update/release_notes", "entity_id": entity_id}
     )
-    assert (await client.receive_json())["result"] == "Improves stability."
+    assert _release_notes(await client.receive_json()) == "Improves stability."
 
 
 @pytest.mark.parametrize("fixture_name", [SMART_HUB])
@@ -1859,15 +1870,11 @@ async def test_smart_unknown_state_logged_once(
     fake_device: FakeDevice,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Test that a state of a download none knows is logged once per state.
-
-    A state too long for a log line is cut to the length the log of unknown
-    values shows.
-    """
+    """Test that a state of a download none knows is logged once per state."""
     caplog.set_level(logging.DEBUG, logger=update.__name__)
     fake_device.set("get_fw_download_state", smart_download(7))
     await setup_integration(hass, mock_config_entry)
-    for status in (8, 7, int("9" * 100)):
+    for status in (8, 7, 2**64 - 1):
         fake_device.set("get_fw_download_state", smart_download(status))
         await advance(hass, freezer, timedelta(hours=1))
 
@@ -1877,7 +1884,7 @@ async def test_smart_unknown_state_logged_once(
         if record.name == update.__name__
     ] == [
         f"Unknown firmware update state {status} of Hallway hub"
-        for status in ("7", "8", "9" * 40)
+        for status in (7, 8, 2**64 - 1)
     ]
 
 

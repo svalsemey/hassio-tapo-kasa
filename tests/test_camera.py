@@ -4,6 +4,8 @@ import asyncio
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
+from functools import partial
+from http import HTTPStatus
 import logging
 from typing import Any, Final
 from unittest.mock import Mock, patch
@@ -17,6 +19,7 @@ from custom_components.tapo_kasa.const import (
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
+from pytest_homeassistant.typing import ClientSessionGenerator, WebSocketGenerator
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.camera import (
@@ -30,6 +33,7 @@ from homeassistant.components.camera import (
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_SUPPORTED_FEATURES,
+    CONF_DEVICE_ID,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_UNAVAILABLE,
@@ -47,6 +51,7 @@ from .conftest import (
     STREAM_JPEG,
     advance,
     fixtures_to_set_up,
+    missed_refresh,
     setup_integration,
 )
 from .fake_device import HUB_FIXTURES, LENSED_FIXTURES, FakeCall, FakeDevice
@@ -119,6 +124,16 @@ def _silent_script(
     """Accept a request of the media service and send nothing for an hour."""
     yield connection.response(request)
     yield 3600.0
+
+
+def _held_script(
+    delivered: asyncio.Event, connection: MediaConnection, request: JsonObject
+) -> Iterator[MediaAction]:
+    """Send a still once the test lets the device deliver it."""
+    yield connection.response(request)
+    yield delivered
+    yield connection.part(JPEG, kind="image/jpeg", sequence=1)
+    yield connection.finished()
 
 
 def _still_requests(media_wire: MediaWire) -> int:
@@ -272,12 +287,13 @@ async def test_still_of_paired_camera(
     """
     cameras = er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
     assert cameras
+    prefix = f"{hass.config_entries.async_get_known_entry(ENTRY_ID).unique_id}_"
     for camera in cameras:
         assert (device := device_registry.async_get(camera.device_id or "")) is not None
-        ((_, identifier),) = device.identifiers
+        (link,) = (value for _, value in device.identifiers if value.startswith(prefix))
         assert (await async_get_image(hass, camera.entity_id)).content == JPEG
         assert media_wire.last.lines[0].startswith(
-            f"POST /stream?deviceId={identifier.removeprefix(f'{ENTRY_ID}_')}&"
+            f"POST /stream?deviceId={link.removeprefix(prefix)}&"
         )
 
 
@@ -507,6 +523,156 @@ async def test_still_of_battery_device(
     assert _still_requests(media_wire) == 2
 
 
+@pytest.mark.parametrize("played", [False, True])
+@pytest.mark.parametrize("missed", [False, True])
+async def test_another_device_at_the_address(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    hass_ws_client: WebSocketGenerator,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    media_wire: MediaWire,
+    stream: Mock,
+    played: bool,
+    missed: bool,
+) -> None:
+    """Test that a camera never shows what the camera that took its address films.
+
+    That camera may take the camera account and the account of the entry, so
+    that nothing but the refreshes tells it from the camera of the entry:
+    from the one that meets it to the one that reaches the camera again,
+    there is no stream and no still, whether the camera was out of reach
+    before or not and whatever refreshes nothing answers in between. The
+    stream being played is stopped, since its worker connects again on its own.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    client = await hass_client()
+    websocket = await hass_ws_client(hass)
+
+    async def play() -> bool:
+        """Tell whether the frontend gets a stream of the camera."""
+        await websocket.send_json_auto_id(
+            {"type": "camera/stream", "entity_id": CAMERA}
+        )
+        success: bool = (await websocket.receive_json())["success"]
+        return success
+
+    async def check_hidden() -> None:
+        """Check that nothing asks the device for what it films."""
+        assert (state := hass.states.get(CAMERA)) is not None
+        assert state.state == STATE_UNAVAILABLE
+        assert state.attributes[ATTR_SUPPORTED_FEATURES] == CameraEntityFeature.ON_OFF
+        assert await async_get_stream_source(hass, CAMERA) is None
+        with pytest.raises(HomeAssistantError):
+            await async_get_image(hass, CAMERA)
+        response = await client.get(f"/api/camera_proxy/{CAMERA}")
+        assert response.status == HTTPStatus.INTERNAL_SERVER_ERROR
+        assert not await play()
+        assert _still_requests(media_wire) == 0
+        stream.async_get_image.assert_not_awaited()
+
+    if played:
+        assert await play()
+    if missed:
+        with missed_refresh(coordinator):
+            for _ in range(2):
+                await coordinator.async_refresh()
+    stream.stop.assert_not_awaited()
+
+    with fake_device.displaced():
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert stream.stop.await_count == played
+        await check_hidden()
+        with missed_refresh(coordinator):
+            await coordinator.async_refresh()
+        await check_hidden()
+
+    await coordinator.async_refresh()
+    assert (state := hass.states.get(CAMERA)) is not None
+    assert state.state == CameraState.IDLE
+    assert state.attributes[ATTR_SUPPORTED_FEATURES] == (
+        CameraEntityFeature.STREAM | CameraEntityFeature.ON_OFF
+    )
+    assert await play()
+    assert (await async_get_image(hass, CAMERA)).content == JPEG
+
+
+async def test_still_waited_for_as_another_device_answers(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    media_wire: MediaWire,
+    stream: Mock,
+) -> None:
+    """Test that no stream stands in for a still waited for as the address changes hands.
+
+    The stream was played before, so that Home Assistant would start it again
+    at the address, where another camera answers by now.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    websocket = await hass_ws_client(hass)
+    await websocket.send_json_auto_id({"type": "camera/stream", "entity_id": CAMERA})
+    assert (await websocket.receive_json())["success"]
+    media_wire.scripts["download"] = partial(_held_script, delivered := asyncio.Event())
+    asked = asyncio.ensure_future(async_get_image(hass, CAMERA))
+    while not _still_requests(media_wire):
+        await asyncio.sleep(0)
+
+    with fake_device.displaced():
+        await coordinator.async_refresh()
+        delivered.set()
+        with pytest.raises(HomeAssistantError):
+            await asked
+    stream.stop.assert_awaited_once()
+    stream.async_get_image.assert_not_awaited()
+
+
+@pytest.mark.parametrize("taken", [True, False])
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_still_of_another_hub_forgotten(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    media_wire: MediaWire,
+    taken: bool,
+) -> None:
+    """Test that the still of a battery powered camera leaves with its hub.
+
+    The hub that took the address may have delivered it before a refresh of
+    the hub met it, while a still is kept until the camera is due for another.
+    One still being taken by then is not kept either.
+    """
+    root = init_integration.runtime_data.coordinators[
+        init_integration.data[CONF_DEVICE_ID]
+    ]
+    delivered = asyncio.Event()
+    if taken:
+        delivered.set()
+
+    media_wire.scripts["download"] = partial(_held_script, delivered)
+    asked = asyncio.ensure_future(async_get_image(hass, CHILD_CAMERA))
+    while not _still_requests(media_wire) or (taken and not asked.done()):
+        await asyncio.sleep(0)
+
+    with fake_device.displaced():
+        await root.async_refresh()
+        delivered.set()
+        if taken:
+            assert (await asked).content == JPEG
+        else:
+            with pytest.raises(HomeAssistantError):
+                await asked
+        with pytest.raises(HomeAssistantError):
+            await async_get_image(hass, CHILD_CAMERA)
+    assert _still_requests(media_wire) == 1
+
+    await root.async_refresh()
+    assert (await async_get_image(hass, CHILD_CAMERA)).content == JPEG
+    assert _still_requests(media_wire) == 2
+
+
 @pytest.mark.parametrize(
     ("fixture_name", "entity_id", "child_id"),
     [("camera_c225", CAMERA, None), (HUB_FIXTURE, CHILD_CAMERA, HUB_CAMERA_ID)],
@@ -532,7 +698,7 @@ async def test_privacy_mode(
 
     device.set("getLensMaskConfig", masked)
     await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
-    with pytest.raises(HomeAssistantError, match="Camera is off"):
+    with pytest.raises(HomeAssistantError, match=r"^Camera (camera\.\w+ )?is off$"):
         await async_get_image(hass, entity_id)
 
     await _call(hass, SERVICE_TURN_ON, entity_id)
@@ -584,7 +750,7 @@ async def test_privacy_mode_of_paired_camera_despite_failure(
     ]
     assert len(camera.requests("getLensMaskConfig")) == reads + 1
     if masked == "on":
-        with pytest.raises(HomeAssistantError, match="Camera is off"):
+        with pytest.raises(HomeAssistantError, match=r"^Camera (camera\.\w+ )?is off$"):
             await async_get_image(hass, CHILD_CAMERA)
 
 

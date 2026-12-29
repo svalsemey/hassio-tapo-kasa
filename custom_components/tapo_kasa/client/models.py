@@ -42,6 +42,8 @@ from functools import reduce
 from math import inf
 from typing import Any, Final, Self
 
+from .const import SECURE_GENERATION
+
 # JSON object exchanged with a device, decoded.
 type JsonObject = dict[str, Any]
 
@@ -359,6 +361,23 @@ class TapoKasaConnection:
     dialect: TapoKasaDialect
     https: bool
     login_version: int | None = None
+
+    @property
+    def exposes_password(self) -> bool:
+        """Tell whether the login may hand a reusable form of the password to any host.
+
+        The RSA key exchange sends the password or its SHA-1 digest to
+        whatever answers, and so does the login of a camera below the secure
+        generation, or of an unknown one, with its MD5 digest. No other login
+        sends a form of the password that can be used again. Whether the
+        device knows the account is another matter: a KLAP device may prove
+        an account built into its firmware instead, which anyone knows, so a
+        login that succeeds does not tell that it belongs to the user.
+        """
+        return self.encryption is TapoKasaEncryption.AES or (
+            self.encryption is TapoKasaEncryption.PASSTHROUGH
+            and (self.login_version or 0) < SECURE_GENERATION
+        )
 
     def as_dict(self) -> JsonObject:
         """Return the parameters as a JSON object, enumerations as their values."""

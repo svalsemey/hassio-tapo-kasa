@@ -10,7 +10,7 @@ strip, paging of long lists with `start_index`, the answer envelopes, the
 complete error code table with the meaning of each code and the reaction of
 the integration, time limits and concurrency, and the redaction of secrets.
 It then describes how the integration (`custom_components/tapo_kasa`,
-version 0.0.1) builds, batches, splits, relays and retries requests
+version 0.0.3) builds, batches, splits, relays and retries requests
 (`client/protocol.py`, `client/catalog.py`, `client/device.py`).
 
 The transports that carry these requests are described in
@@ -599,7 +599,7 @@ The transports read codes of their own before the request layer: see
 failure of a method (element, single request, relay); the rules of
 [Classification of codes](#classification-of-codes) apply on top. Every
 refused method ends, for an entity action, as a translated
-`HomeAssistantError` (`error_translation` in `coordinator.py`): the
+`HomeAssistantError` (`error_translation` in `failures.py`): the
 translation key of the code when it has one, else the key of its class
 (`unsupported_setting`, `invalid_params` or `child_failure`, see
 [Classes of refused methods](#classes-of-refused-methods)), else
@@ -762,7 +762,7 @@ Integration:
 | Item | Value | Where |
 |---|---|---|
 | Time limit of one HTTP exchange (connection, TLS, request, complete answer) | 10 s (`DEFAULT_TIMEOUT`) | `client/http.py` (`async_post`) |
-| Attempts of one query | A read: 1 + `DEFAULT_RETRIES` (1) = 2, plus one repeat of a request refused for coming too soon. A write: 1, plus that repeat, plus one more on a new session when the device refused the session before running it (`TapoKasaSessionLostError`). Read or write: sent again after pauses of 1, 2 and 4 s, apart from these attempts, when the device refused the connection (see [Retries](#retries)) | `TapoKasaProtocol._async_attempts` |
+| Attempts of one query | A read: 1 + `DEFAULT_RETRIES` (1) = 2, plus one repeat of a request refused for coming too soon. A write: 1, plus that repeat, plus one more on a new session when the device refused the session before running it (`TapoKasaSessionLostError`). A write, or a read asked for at once (`async_read_now`), on a session not known to be the one of the device: each attempt starts with an identity read, and another device found that way ends the query without another attempt. Read or write: sent again after pauses of 1, 2 and 4 s, apart from these attempts, when the device refused the connection (see [Retries](#retries)) | `TapoKasaProtocol._async_attempts` |
 | Pause before a new session | 1 s (`RETRY_PAUSE`) | `_async_renewed` |
 | Pause after a broken connection or a server error | 0.25 s (`CONNECTION_PAUSE`), same session | `_async_attempts` |
 | Pause before repeating a request refused for coming too soon | 1 s (`RETRY_PAUSE`), same session | `_async_attempts` |
@@ -853,11 +853,20 @@ and raises `TapoKasaDroppedError` without any traffic, and its reads stay
 due for the next refresh. A cancelled or dropped waiter that was handed the
 gate in the meantime hands it on. Implemented.
 
+**Closing.** `TapoKasaProtocol.async_close` waits at the gate like a slow
+read without an owner: every query under way or waiting ends first, such as
+a write nobody cancels while its config entry unloads, so that the
+connection a reload opens at once never meets the previous one on the wire.
+A query whose turn comes after that raises `TapoKasaDroppedError` without
+any traffic ("Query dropped, its connection being closed", debug): the
+refresh that sent it keeps its last readings and counts neither as a success
+nor as a failure. Implemented.
+
 The device layer uses the classes this way:
 
 | Request | Class | Time limit | Owner |
 |---|---|---|---|
-| Write or action of a user, read a user asks for at once (`async_read_now`) | `WRITE` | 10 s | — |
+| Write or action of a user, read asked for at once (`async_read_now`), reads of a pairing search; each reads the identity first on a session not known to be the one of the device (see [Retries](#retries)) | `WRITE` | 10 s | — |
 | Read on demand whose method only reads (`get`, `read`, `search`) | `STATE` | — | — |
 | Trigger logs of the paired devices | `EVENT` | 4 s | — |
 | State poll of a device reached directly, child lists | `STATE` | — | — |
@@ -1159,7 +1168,8 @@ Implemented.
 | `TapoKasaTimeoutError` of a query to the device itself | Forgotten | 1 s | As for a lost session. |
 | `TapoKasaTimeoutError` of a relayed query | Kept | — | Raised: the parent was waiting for its child. |
 | `TapoKasaRefusedError` (connection refused by the device) | Kept | 1 s, 2 s, then 4 s | Read or write: sent again after each pause in turn, apart from the attempts, once a query of the protocol succeeded and as long as the pause ends before the time limit of the query; raised once the pauses are used up, and at once by a protocol that never got an answer. |
-| `TapoKasaConnectionError` (other than a refusal or a time-out; a server error included) | Kept | 0.25 s | A read with attempts left: again on the same session. A write: raised. |
+| `TapoKasaOtherDeviceError` (another device answers the identity read) | Kept | — | Raised at once, read or write: that device would answer the next attempt as well. |
+| `TapoKasaConnectionError` (other than a refusal, a time-out or another device; a server error included) | Kept | 0.25 s | A read with attempts left: again on the same session. A write: raised. |
 | `TapoKasaAuthError` (refused credentials) and its subclass `TapoKasaLockoutError` | Forgotten | — | Handed to the transport first (`note_refusal`): refused credentials keep every later login of the connection from being sent, a suspension is remembered for the device while it lasts. Raised at once. |
 | Any other `TapoKasaError` (refusal of a batch, unusable answer, unsupported scheme) | Forgotten | — | Raised at once. |
 
@@ -1175,6 +1185,25 @@ Implemented.
   The answers that count as a session refused before the request ran are
   listed in
   [transports.md](transports.md#what-a-client-does).
+- A query of the class `WRITE`, that is a write or a read asked for at once
+  (`async_read_now`, the reads of a pairing search), only goes out on a
+  session known to be the one of the expected device, since the network may
+  have given its address to another device of the same account, which takes
+  the same login. A write would change that other device, and the answer to
+  a read asked for at once would pass for the state of the expected one,
+  since no read of the identity travels with it as at a refresh. A session
+  counts as known once a read of the identity on it matched, which every
+  refresh of the device reached directly sends, and so does the connection to
+  the device (`vouch`). On any other session, as one opened after a lost one,
+  or without a session open, each attempt of such a query reads the identity
+  first, alone, within the time limit of the query (`_async_vouch`, with the
+  request and the check given to `identify_by`): an answer that names another
+  identifier and another MAC address raises `TapoKasaOtherDeviceError`
+  (`TapoKasaDevice.check_identity`), nothing of the query is sent, and the
+  query is not attempted again. A query relayed to a child is checked by the
+  identity of its hub. The reads of the other classes get no such read
+  first: the state poll of a device reached directly holds the identity
+  itself.
 - A device that resets a connection may refuse new ones for several
   seconds; a refusal before the device ever answered on the connection,
   as at setup, is reported at once, so that an address where nothing
@@ -1330,8 +1359,8 @@ Integration:
 | Camera hub answers without a list: no child added or removed, present and empty list complete, `child_num` not used | Implemented | `TapoKasaProtocol._async_pages`, `TapoKasaDevice.async_read_children`, `_async_read_components` |
 | Cameras a camera hub lists apart (`getGeneralDeviceList`), read as a slow read, held back after a failure and asked again, a code of `RETRYABLE_CODES` at the top of its batch sending it again on a new session rather than holding it back, and a read that keeps getting that code failing as a lost session, held back; not asked again before the next connection or another firmware reported by the identity of the hub once refused as a method or parameters the hub does not have before it answered the list | Implemented | `TapoKasaDevice._async_general_list`, `general_list`, `general_refused`, `collect_entries`, `answered_list` |
 | Entries of the child list and of the list of cameras listed apart read one by one: a malformed identifier left out, an entry with a member of the wrong type skipped, logged once at warning level, the device out of reach after 3 such lists in a row when its state comes from its entry alone | Implemented | `_child_id`, `_usable`, `TapoKasaDevice._relist` |
-| `-40211` on a device that does not offer SPAKE2+: remedy named | Implemented | `client/passthrough.py` (`_async_refusal`), `__init__.py` |
-| Own texts for `-71102`, `-71112`, `-40214` | Not implemented: generic `method_refused` | `coordinator.py` (`_REFUSAL_KEYS`) |
+| `-40211` answered to the older login of a camera: the SPAKE2+ login tried in its place, and the third-party compatibility setting named when the camera refuses the registration of that login as well | Implemented | `client/passthrough.py` (`_async_exchange`), `client/tpap.py` (`_TURNED_AWAY_CODES`), `__init__.py` (`_async_connect`) |
+| Own texts for `-71102`, `-71112`, `-40214` | Not implemented: generic `method_refused` | `failures.py` (`_REFUSAL_KEYS`) |
 | Hold-back and give-up of refused reads | Implemented | `TapoKasaDevice._record`, `_hold` |
 | Local refusal of writes to offline children | Implemented | `TapoKasaDevice._async_send` |
 | Motor busy: stop patrol and resend | Implemented | `_MOTOR_METHODS`, `STOP_PATROL` |

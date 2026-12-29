@@ -848,20 +848,14 @@ def test_parse_events_refuses(xml: str) -> None:
         )
 
 
-async def test_get_time_needs_no_credentials(
-    session: ClientSession, wire: OnvifWire
+async def test_clock_read_without_a_token(
+    client: TapoKasaOnvifClient, wire: OnvifWire
 ) -> None:
-    """Test that the clock is read without a token and its offset recorded."""
-    client = TapoKasaOnvifClient(
-        session,
-        HOST,
-        TapoKasaCredentials(username="", password=""),
-        clock=lambda: CLIENT_TIME,
-    )
+    """Test that the clock is read first, without a token, and its offset recorded."""
     assert client.offset is None
-    assert await client.async_get_time() == DEVICE_TIME
+    await client.async_subscribe()
     assert client.offset == DEVICE_TIME - CLIENT_TIME
-    (call,) = wire.calls
+    call = wire.calls[0]
     assert call.operation == "GetSystemDateAndTime"
     assert call.path == "/onvif/device_service"
     assert call.headers == []
@@ -874,7 +868,7 @@ async def test_ipv6_host(
     """Test that an IPv6 address is written between brackets."""
     OnvifWire(aioclient_mock, host="2001:db8::40")
     client = TapoKasaOnvifClient(session, "2001:db8::40", CREDENTIALS)
-    assert await client.async_get_time() == DEVICE_TIME
+    await client.async_set_time(DEVICE_TIME)
     assert str(aioclient_mock.mock_calls[-1][1]).startswith(
         "http://[2001:db8::40]:2020/"
     )
@@ -897,13 +891,17 @@ async def test_tokens_follow_the_device_clock(
 async def test_token_out_of_time_is_refused(
     client: TapoKasaOnvifClient, wire: OnvifWire
 ) -> None:
-    """Test that a device clock moved since the reading refuses the token."""
-    await client.async_get_time()
+    """Test that a device clock moved since it was set refuses the token."""
+    await client.async_set_time(DEVICE_TIME)
     wire.now += timedelta(hours=1)
     with pytest.raises(TapoKasaAuthError) as raised:
         await client.async_subscribe()
     assert raised.value.method == "GetCapabilities"
-    assert wire.operations() == ["GetSystemDateAndTime", "GetCapabilities"]
+    assert wire.operations() == [
+        "GetSystemDateAndTime",
+        "SetSystemDateAndTime",
+        "GetCapabilities",
+    ]
 
 
 async def test_injected_nonce(session: ClientSession, wire: OnvifWire) -> None:
@@ -1280,7 +1278,7 @@ async def test_synchronization_point_refused(
     offset tells. The subscription is neither cancelled nor created again.
     """
     caplog.set_level(logging.DEBUG, logger=ONVIF_LOGGER)
-    await client.async_get_time()
+    await client.async_set_time(DEVICE_TIME)
     wire.now -= timedelta(seconds=3)
     wire.fail("SetSynchronizationPoint", answer)
     await client.async_subscribe()
@@ -1315,7 +1313,7 @@ async def test_synchronized_by_the_device_clock(
     the clock offset tells at the synchronization point. A renewal then
     records the time it answers.
     """
-    await client.async_get_time()
+    await client.async_set_time(DEVICE_TIME)
     wire.now += timedelta(seconds=shift)
     await client.async_subscribe()
     assert client.synchronized == DEVICE_TIME + timedelta(seconds=synchronized)
@@ -1602,7 +1600,7 @@ async def test_connection_failure(client: TapoKasaOnvifClient, wire: OnvifWire) 
     """Test that a transport failure is reported as such."""
     wire.fail("GetSystemDateAndTime", ClientConnectionError())
     with pytest.raises(TapoKasaConnectionError):
-        await client.async_get_time()
+        await client.async_subscribe()
     assert client.offset is None
 
 
@@ -1668,13 +1666,13 @@ async def test_clock_without_utc(session: ClientSession, wire: OnvifWire) -> Non
     """Test that a device without a UTC clock gets tokens dated by the local clock."""
     client = TapoKasaOnvifClient(session, HOST, CREDENTIALS, clock=lambda: DEVICE_TIME)
     wire.fail("GetSystemDateAndTime", LOCAL_CLOCK, LOCAL_CLOCK)
-    with pytest.raises(TapoKasaResponseError):
-        await client.async_get_time()
+    await client.async_subscribe()
     assert client.offset == timedelta()
+    assert wire.calls[1].token["Created"] == zulu(DEVICE_TIME)
     await client.async_set_time(DEVICE_TIME + timedelta(seconds=2))
     assert wire.daylight_savings
     assert client.offset == timedelta(seconds=2)
-    assert [call.status for call in wire.calls] == [200, 200, 200]
+    assert {call.status for call in wire.calls} == {200}
 
 
 async def test_clock_unreadable(session: ClientSession, wire: OnvifWire) -> None:
@@ -1702,14 +1700,15 @@ async def test_clock_needs_a_token(
     wire.secure_clock = True
     client = TapoKasaOnvifClient(session, HOST, CREDENTIALS, clock=lambda: local)
     if statuses[-1] == 200:
-        assert await client.async_get_time() == DEVICE_TIME
+        await client.async_subscribe()
         assert client.offset == timedelta()
     else:
         with pytest.raises(TapoKasaAuthError) as raised:
-            await client.async_get_time()
+            await client.async_subscribe()
         assert raised.value.method == "GetSystemDateAndTime"
         assert client.offset is None
-    assert [call.status for call in wire.calls] == statuses
+        assert len(wire.calls) == 2
+    assert [call.status for call in wire.calls[:2]] == statuses
     assert wire.calls[0].token == {}
     assert wire.calls[1].token["Created"] == zulu(local)
 
@@ -1723,5 +1722,5 @@ async def test_clock_needs_a_token_without_credentials(
         session, HOST, TapoKasaCredentials(username="", password="")
     )
     with pytest.raises(TapoKasaAuthError):
-        await client.async_get_time()
+        await client.async_set_time(DEVICE_TIME)
     assert len(wire.calls) == 1

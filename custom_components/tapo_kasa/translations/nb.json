@@ -136,20 +136,20 @@
         "name": "SSID"
       },
       "sd_card_status": {
-        "name": "Status for SD-kort",
+        "name": "Lagringsstatus",
         "state": {
           "normal": "Normal",
           "no_card": "Ikke noe kort"
         }
       },
       "sd_card_total_space": {
-        "name": "Total plass på SD-kort"
+        "name": "Total lagringsplass"
       },
       "sd_card_free_space": {
-        "name": "Ledig plass på SD-kort"
+        "name": "Ledig lagringsplass"
       },
       "sd_card_usage": {
-        "name": "Bruk av SD-kort"
+        "name": "Bruk av lagringsplass"
       },
       "oldest_recording": {
         "name": "Eldste opptak"
@@ -897,16 +897,31 @@
       "message": "Fastvareoppdateringen mislyktes med feilkoden {code}"
     },
     "remove_root_device": {
-      "message": "Enheten {device} representerer konfigurasjonsoppføringen sin og kan ikke slettes alene: slett heller konfigurasjonsoppføringen"
+      "message": "Enheten {device} representerer konfigurasjonsoppføringen sin og kan ikke slettes alene: Slett heller konfigurasjonsoppføringen"
+    },
+    "remove_listed_root_device": {
+      "message": "Enheten {device} står på listen til huben {hub}: Koble den fra huben i Tapo-appen, og slett deretter konfigurasjonsoppføringen dens"
     },
     "remove_paired_device": {
-      "message": "Enheten {device} er fortsatt paret med huben {hub}: opphev paringen med knappen Opphev paring av enhet eller i Tapo-appen, så forsvinner den av seg selv fra Home Assistant eller kan slettes"
+      "message": "Enheten {device} er fortsatt paret med huben {hub}: Opphev paringen med knappen Opphev paring av enhet eller i Tapo-appen, så forsvinner den av seg selv fra Home Assistant eller kan slettes"
     },
     "remove_paired_camera": {
-      "message": "Enheten {device} er fortsatt paret med huben {hub}: opphev paringen med huben i Tapo-appen, så forsvinner den av seg selv fra Home Assistant eller kan slettes"
+      "message": "Enheten {device} er fortsatt paret med huben {hub}: Opphev paringen med huben i Tapo-appen, så blir enheten værende i Home Assistant og kan slettes eller konfigureres for seg selv"
     },
     "remove_listed_camera": {
-      "message": "Huben {hub} viser fortsatt enheten {device}: fjern den fra huben i Tapo-appen, så forsvinner den av seg selv fra Home Assistant eller kan slettes"
+      "message": "Enheten {device} står fortsatt på listen til huben {hub}: Fjern den fra huben i Tapo-appen, så blir enheten værende i Home Assistant og kan slettes eller konfigureres for seg selv"
+    },
+    "missing_unique_id": {
+      "message": "Denne konfigurasjonsoppføringen har ingen unik ID å navngi enheten sin etter: Slett oppføringen og legg til enheten på nytt"
+    },
+    "relayed_by_hub": {
+      "message": "Huben {hub} kommuniserer med denne enheten via sin egen radioforbindelse, så enheten kan ikke nås på nettverket: Den vises via huben {hub} til den kobler seg til nettverket igjen"
+    },
+    "unexpected_device": {
+      "message": "Enheten på denne adressen er ikke enheten for denne oppføringen: Konfigurer oppføringen på nytt med den nye adressen til enheten som hører til oppføringen"
+    },
+    "record_unreadable": {
+      "message": "Den lagrede listen over hubens kameraer og dørklokker kunne ikke leses: Kontroller disken og tillatelsene til konfigurasjonsmappen, og prøv igjen"
     },
     "quick_response_unknown": {
       "message": "Hurtigsvaret finnes ikke lenger på dørklokken"
@@ -929,17 +944,17 @@
       },
       "cloud_password": {
         "title": "Din TP-Link-konto",
-        "description": "Home Assistant styrer enheten på {host} direkte på det lokale nettverket ditt med **TP-Link-kontoen** enheten er registrert på: den du logger på Tapo-appen med. Enheten godtar ingen annen konto til dette, og derfor blir du først bedt om denne kontoen: Med den identifiserer Home Assistant enheten, finner ut hva den tilbyr, og håndterer deretter enhetens innstillinger, kontroller, bilder og opptak. Bare passordet trengs. Det sendes kun til enheten, aldri til TP-Link-skyen.\n\nKompatibilitet med tredjeparter må være slått på i Tapo-appen, under Meg > Tredjepartstjenester > Kompatibilitet med tredjeparter (Meg > Tapo Lab i eldre versjoner av appen).\n\nEt kamera med direktevideo ber deretter i neste trinn om en annen, atskilt konto: **kamerakontoen** sin.",
+        "description": "Skriv inn passordet til **TP-Link-kontoen** din, som du også bruker til å logge på Tapo-appen. Du blir bedt om denne kontoen først, fordi enheten bare kan styres med den. Passordet sendes bare til enheten ({host}), aldri til skyen.\n\n**Før du fortsetter**, må du i Tapo-appen tillate tredjepartsapper som Home Assistant:\n1. Åpne **Meg > Tredjepartstjenester** (**Meg > Tapo Lab** i eldre versjoner).\n2. Slå på **Kompatibilitet med tredjeparter** hvis det ikke allerede er gjort.\n\nFor et kamera eller en dørklokke på nettstrøm blir du deretter bedt om **kamerakontoen**.",
         "data": {
           "password": "Passord"
         },
         "data_description": {
-          "password": "Passordet til TP-Link-kontoen din, det du logger på Tapo-appen med, ikke passordet til en kamerakonto."
+          "password": "Passordet til TP-Link-kontoen din, ikke passordet til en kamerakonto."
         }
       },
       "account": {
         "title": "Din TP-Link-konto",
-        "description": "Enheten på {host} logger på med TP-Link-kontoen den er registrert på. Påloggingsinformasjonen sendes bare til enheten, aldri til skyen.",
+        "description": "Home Assistant logger på enheten på {host} med **TP-Link-kontoen** enheten er registrert på: den du logger på Tapo-appen med. Påloggingsinformasjonen sendes bare til enheten, aldri til skyen.",
         "data": {
           "username": "E-post",
           "password": "Passord"
@@ -951,27 +966,31 @@
       },
       "stream": {
         "title": "Kamerakonto",
-        "description": "**Kamerakontoen** er ikke TP-Link-kontoen din: Det er en konto i selve kameraet, som bare brukes til kameraets direktevideostrømmer og deteksjonshendelser. TP-Link-kontoen du skrev inn tidligere, kan ikke åpne dem. Opprett kamerakontoen i Tapo-appen, i innstillingene for enheten på {host}, under Avanserte innstillinger > Kamerakonto, med et brukernavn og et passord du velger selv, og skriv dem deretter inn her.\n\nLa begge feltene stå tomme for å sette opp enheten uten direktevideo og deteksjoner: Alt annet fungerer med TP-Link-kontoen alene, og kamerakontoen kan legges til senere ved å konfigurere enheten på nytt.",
+        "description": "**Kamerakontoen** gir tilgang til direktevideo og deteksjoner. Det er ikke den samme kontoen som TP-Link-kontoen din.\n\nHvis den ikke finnes ennå, oppretter du den i Tapo-appen:\n1. Åpne innstillingene for enheten ({host}).\n2. Gå til **Avanserte innstillinger > Kamerakonto**.\n3. Velg et brukernavn og et passord, og skriv dem deretter inn her.\n\nDu kan også la begge feltene stå tomme: Da fungerer enheten uten direktevideo og deteksjoner. Du kan legge til kontoen senere ved å konfigurere enheten på nytt.",
         "data": {
           "stream_username": "Brukernavn",
           "stream_password": "Passord"
         },
         "data_description": {
-          "stream_username": "Brukernavnet du har valgt for kamerakontoen i Tapo-appen, ikke e-postadressen til TP-Link-kontoen din.",
+          "stream_username": "Brukernavnet du har valgt i Tapo-appen, ikke e-postadressen din.",
           "stream_password": "Passordet til kamerakontoen, ikke passordet til TP-Link-kontoen din."
         }
       },
       "discovery_confirm": {
         "title": "TP-Link-enhet oppdaget",
-        "description": "Vil du sette opp {name} ({host})? Deretter skriver du inn TP-Link-kontoen din og, for et kamera med direktevideo, kamerakontoen dets."
+        "description": "Vil du sette opp {name} ({host})? Deretter skriver du inn TP-Link-kontoen din og, for et kamera eller en dørklokke på nettstrøm, kamerakontoen til enheten."
       },
       "discovery_confirm_hub": {
         "title": "TP-Link-enhet oppdaget",
-        "description": "Vil du sette opp {name} ({host}) for seg selv? Den nås også via {hub}: Når den er lagt til her, nås den direkte med alt den tilbyr, og {hub} viser den ikke lenger. Deretter skriver du inn TP-Link-kontoen din og, for et kamera med direktevideo, kamerakontoen dets."
+        "description": "Enheten {name}, som er paret med {hub}, er funnet på nettverket ditt på adressen {host}.\n\nLegg den til for å få alle funksjonene dens i Home Assistant. Den dukker ikke opp to ganger: Den forblir knyttet til {hub}.\n\nDu blir bedt om:\n- passordet til **TP-Link-kontoen** din, som du også bruker i Tapo-appen\n- **kamerakontoen**, hvis enheten går på nettstrøm: Du kan opprette kontoen underveis"
+      },
+      "older_login": {
+        "title": "Kontroller enheten først",
+        "description": "Enheten {name} bruker en eldre påloggingsmetode: Den mottar TP-Link-passordet ditt før Home Assistant kan kontrollere at det er enheten din. En annen enhet på nettverket ditt kan utgi seg for å være din og få tak i passordet.\n\nKontroller først enheten i Tapo-appen:\n1. Åpne enheten og deretter innstillingene for den (tannhjulikonet), og finn IP-adressen.\n2. Sjekk at adressen er **{host}**.\n3. Hvis det finnes en oppdatering for enheten, installerer du den.\n\nHvis adressen er en annen, lukker du dette vinduet: Det er kanskje ikke enheten din. Legg deretter til din egen enhet med adressen som vises i Tapo-appen."
       },
       "hub_confirm": {
         "title": "TP-Link-enhet oppdaget",
-        "description": "Vil du sette opp {name} ({host}) for seg selv? Den nås også via {hub}: Når den er lagt til her, nås den direkte med alt den tilbyr, og {hub} viser den ikke lenger."
+        "description": "Enheten {name} ({host}) har godtatt passordet ditt. Den er paret med {hub}.\n\nVil du legge den til for å få alle funksjonene dens i Home Assistant? Den dukker ikke opp to ganger: Den forblir knyttet til {hub}."
       },
       "reauth_confirm": {
         "title": "Autentiser på nytt",
@@ -982,7 +1001,7 @@
         },
         "data_description": {
           "username": "E-postadressen til TP-Link-kontoen din, skrevet nøyaktig som i Tapo-appen.",
-          "password": "Gjeldende passord for TP-Link-kontoen din."
+          "password": "Gjeldende passord for TP-Link-kontoen din, ikke passordet til en kamerakonto."
         }
       },
       "reconfigure": {
@@ -1028,7 +1047,7 @@
       "incomplete_stream_account": "Fyll ut både brukernavnet og passordet, eller la begge stå tomme",
       "invalid_auth": "Enheten avviste påloggingsinformasjonen. Kontroller at det er informasjonen til TP-Link-kontoen din, ikke til en kamerakonto, og, for et kamera, en dørklokke eller en hub, at kompatibilitet med tredjeparter er slått på i Tapo-appen",
       "invalid_host": "Skriv inn en gyldig IP-adresse eller et gyldig vertsnavn",
-      "invalid_stream_auth": "Enheten avviste kamerakontoen, kontroller brukernavnet og passordet",
+      "invalid_stream_auth": "Enheten avviste kamerakontoen, kontroller brukernavnet og passordet: Det er de som ble opprettet under Avanserte innstillinger > Kamerakonto, ikke de til TP-Link-kontoen din",
       "login_scheme": "Enheten har gått over til en annen påloggingsmetode, for eksempel etter en fastvareoppdatering, og avviste påloggingen også med den. Sørg for at integrasjonen er oppdatert, og skriv deretter inn adressen til enheten på nytt, slik at den identifiseres på nytt",
       "third_party_compatibility": "Enheten avviser lokale programmer. Slå på Kompatibilitet med tredjeparter i Tapo-appen under Meg > Tredjepartstjenester mens enheten er tilkoblet, eller slå den av og på igjen hvis den allerede er på, og prøv deretter på nytt. Start enheten på nytt hvis den fortsatt avviser",
       "unsupported_device": "Enheten eller påloggingsmetoden dens støttes ikke"
@@ -1109,15 +1128,15 @@
     },
     "login_scheme": {
       "title": "{name} har endret påloggingsmetoden sin",
-      "description": "{name} har endret måten den godtar pålogginger på, for eksempel etter en fastvareoppdatering, og Home Assistant kunne ikke logge på med den nye metoden. Oppdater integrasjonen, konfigurer den på nytt for å sikre at adressen til enheten fortsatt er riktig, og kontroller kontoen i Tapo-appen. Dette problemet forsvinner ved neste vellykkede pålogging."
+      "description": "{name} har endret måten den godtar pålogginger på, for eksempel etter en fastvareoppdatering, og Home Assistant kunne ikke logge på med den nye metoden. Oppdater integrasjonen, konfigurer den på nytt for å sikre at adressen til enheten fortsatt er riktig, og kontroller TP-Link-kontoen din i Tapo-appen. Dette problemet forsvinner ved neste vellykkede pålogging."
     },
     "third_party_compatibility": {
       "title": "{name} avviser påloggingen fra Home Assistant",
       "description": "{name} avviser pålogginger fra lokale programmer. Åpne siden Tredjepartstjenester i Tapo-appen og slå på Kompatibilitet med tredjeparter; hvis den allerede er på, slår du den av og på igjen. Dette problemet forsvinner ved neste vellykkede pålogging."
     },
     "sd_card": {
-      "title": "SD-kortet i {name} trenger oppmerksomhet",
-      "description": "{name} rapporterer et problem med SD-kortet sitt, så opptakene blir kanskje ikke lagret. Kontroller kortet i Tapo-appen, og formater eller bytt det deretter. Dette problemet forsvinner så snart kortet fungerer som det skal igjen."
+      "title": "Lagringen i {name} trenger oppmerksomhet",
+      "description": "{name} rapporterer et problem med SD-kortet eller den innebygde lagringen sin, så opptakene blir kanskje ikke lagret. Kontroller lagringen i Tapo-appen. Hvis det er et SD-kort, formater eller bytt det. Dette problemet forsvinner så snart lagringen fungerer som den skal igjen."
     },
     "device_locked": {
       "title": "{name} har sperret pålogging",

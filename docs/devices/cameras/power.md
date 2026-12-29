@@ -395,9 +395,10 @@ password costs a single login attempt of the device.
   [../../protocols/requests.md](../../protocols/requests.md#retries)). A
   first failure within two intervals of the last success keeps the last
   readings; a refresh that still fails makes the device unavailable until
-  the next one, 10 minutes later: there is no faster retry. A battery
-  device raises no `device_unreachable` repair issue, since it sleeps by
-  design. A device that suspended logins is not asked again
+  the next one, 10 minutes later: there is no faster retry. The failed
+  refreshes of a battery device raise no `device_unreachable` repair issue,
+  since it sleeps by design; a setup of its entry that keeps failing for
+  2 hours does. A device that suspended logins is not asked again
   before the end of the suspension (1800 seconds when it does not tell).
 - A read the device refuses is held back for 30 seconds times the number
   of refusals in a row, and given up after 10, then tried again after an

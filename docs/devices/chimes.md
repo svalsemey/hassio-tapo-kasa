@@ -347,6 +347,12 @@ doorbell are "Doorbell 1 ringtone", "Doorbell 1 volume" and so on. The
 position does not depend on which doorbells answered. The doorbells are not
 linked to their own devices in Home Assistant.
 
+The chime names a doorbell by its MAC address and expects it back as it
+wrote it, so the settings are read and written with that form. The unique
+id of the entity holds the address in the form Home Assistant identifies
+devices by, lower case with colons (`member_id` and `_MAC_MEMBERS` in
+`custom_components/tapo_kasa/entity.py`), whichever form the chime uses.
+
 ### Entities
 
 | Platform | Key | Name | Per paired doorbell | Read | Write | Notes |
@@ -416,7 +422,12 @@ The "Play chime" button (`play_chime` in
    the doorbell settings unchanged.
 
 The parameter entities send nothing to the chime: they keep the values set
-by the user, restored across restarts of Home Assistant, for the button.
+by the user, restored across restarts of Home Assistant, for the button. A
+restart while the chime is unreachable does not lose them: the state of the
+entity is then unavailable, and the value is restored from the extra data
+stored next to it (`option` for `ring_tone`, the native value for the two
+numbers). A stored tone the chime no longer offers, or a stored number the
+entity would refuse, is dropped.
 The `ring_tone` select exists when the chime lists its tones and reports
 the settings of at least one doorbell; the `ring_volume` and
 `ring_duration` numbers exist when it reports the settings of at least one
@@ -524,6 +535,10 @@ alone and the `time_sync` option does not apply to it.
 - The request of the silent hours (do not disturb) of a chime.
 - Why a D100C on firmware 1.3.1 switches from KLAP to TPAP, and whether
   the remedy always brings KLAP back.
+- Whether a D100C on firmware 1.3.1 accepts the TPAP login with the account
+  password, and the `pake` list, the password form and the channel cipher
+  it asks for: a discover answer and a TPAP login of such a chime would
+  confirm them.
 - Whether a D100C that is the only chime of its doorbell answers
   `get_led_info`.
 - Whether `fw_download` behaves on a D100C as on the other smart dialect

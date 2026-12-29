@@ -194,6 +194,29 @@ def test_connection_from_dict_ignores_other_keys() -> None:
     assert connection.login_version is None
 
 
+@pytest.mark.parametrize(
+    ("encryption", "login_version", "exposes"),
+    [
+        (TapoKasaEncryption.AES, None, True),
+        (TapoKasaEncryption.AES, 2, True),
+        (TapoKasaEncryption.PASSTHROUGH, None, True),
+        (TapoKasaEncryption.PASSTHROUGH, 2, True),
+        (TapoKasaEncryption.PASSTHROUGH, 3, False),
+        (TapoKasaEncryption.PASSTHROUGH, 4, False),
+        (TapoKasaEncryption.KLAP, None, False),
+        (TapoKasaEncryption.KLAP, 2, False),
+        (TapoKasaEncryption.TPAP, None, False),
+    ],
+)
+def test_logins_that_expose_the_password(
+    encryption: TapoKasaEncryption, login_version: int | None, exposes: bool
+) -> None:
+    """Test which logins may hand a reusable form of the password to any host."""
+    connection = replace(CONNECTION, encryption=encryption, login_version=login_version)
+
+    assert connection.exposes_password is exposes
+
+
 @pytest.mark.parametrize("key", ["encryption", "dialect"])
 def test_connection_from_dict_rejects_unknown_choice(key: str) -> None:
     """Test that an encryption or a dialect the client does not know is refused."""

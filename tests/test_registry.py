@@ -1,25 +1,29 @@
 """Tests of the stability of the unique ids and of the registries.
 
-The unique id of an entity joins the identifier of its device, which is the
-entry id for the device reached directly and the entry id with the device id
-for a device a hub pairs, the key of its description and, for an entity of a
-member, the member. The ledger of every fixture, its entities and devices as
-the registries hold them, is kept in a snapshot, so that a unique id that
-moves fails a test. It holds every unique id a fixture can create: the entry
-has the camera account, which brings the streams and the detections of a
-camera, and every device of it is read until no new entity comes, since a
-device paired with a hub or on battery sends some reads only from its first
-scheduled refresh on and their answers bring entities of their own. The
-ledger must not move when the device answers in another order, speaks
-another language, is renamed, updated, reached at another address or written
-with another MAC form, when a paired device goes out of reach and back, or
-when the entry reloads; no unique id may carry an address, a name, a network
-or a MAC address, but the MAC address of a doorbell paired with a chime. A
-camera hub that lists cameras apart from its child list is among the
-fixtures that go through every change, its list of those cameras reordered,
-renamed and written with another MAC form like the child list. Several
-entries live side by side: two hubs of one model, two chimes that share a
-doorbell, a hub without paired devices.
+The unique id of an entity joins the key of its product, the key of its
+description and, for an entity of a member, the member. Every entry that
+provides an entity of a product builds it on the same key: the unique id of
+its own entry, its MAC address, for a device reached directly, the MAC address
+the hub lists it with for a camera or a doorbell a hub lists, and for any
+other device a hub lists, such as a sub-GHz one, the MAC address of the hub
+followed by the identifier the hub lists it under. A camera or doorbell whose
+address tells nothing apart is known like those. The ledger of every fixture,
+its entities and devices as the registries hold them, is kept in a snapshot,
+so that a unique id that moves fails a test. It holds every unique id a
+fixture can create: the entry has the camera account, which brings the streams
+and the detections of a camera, and every device of it is read until no new
+entity comes, since a device paired with a hub or on battery sends some reads
+only from its first scheduled refresh on and their answers bring entities of
+their own. The ledger must not move when the device answers in another order,
+speaks another language, is renamed, updated, reached at another address or
+written with another MAC form, when a paired device goes out of reach and
+back, or when the entry reloads; after the key of its product, no unique id
+may carry an address, a name, a network or a MAC address, but the MAC address
+of a doorbell paired with a chime. A camera hub that lists cameras apart from
+its child list is among the fixtures that go through every change, its list of
+those cameras reordered, renamed and written with another MAC form like the
+child list. Several entries live side by side: two hubs of one model, two
+chimes that share a doorbell, a hub without paired devices.
 """
 
 from base64 import b64decode, b64encode
@@ -29,13 +33,15 @@ import copy
 from functools import partial
 import json
 import re
-from typing import Final, Protocol
+from typing import Any, Final, Protocol
 
 from custom_components.tapo_kasa.client.models import JsonObject
 from custom_components.tapo_kasa.const import DOMAIN
+from custom_components.tapo_kasa.coordinator import entry_key
+from custom_components.tapo_kasa.identity import mac_identifier
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, flush_store
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from syrupy.assertion import SnapshotAssertion
 
@@ -48,13 +54,17 @@ from homeassistant.util import slugify
 
 from .conftest import (
     ENTRY_ID,
+    GARDEN_APART,
+    GENERAL_HUB,
     STREAM_ACCOUNT,
     advance,
+    async_add_own_entry,
     async_set_up_entities,
     encryption_of,
     entry_data,
     fixtures_to_set_up,
     identity,
+    product_keys,
     unexpected_warnings,
     wire_of,
 )
@@ -322,12 +332,25 @@ def set_up_fixture(
 
 
 def _identifier(device: dr.DeviceEntry | None) -> str | None:
-    """Return the identifier of a device of the integration, None without device."""
+    """Return the key of a device of the integration, None without device.
+
+    It is the MAC address the device carries as identifier, and its link
+    identifier, which holds the device id after an underscore, for a device
+    known by no MAC address.
+    """
     return (
         None
         if device is None
-        else next(value for domain, value in device.identifiers if domain == DOMAIN)
+        else min(
+            (value for domain, value in device.identifiers if domain == DOMAIN),
+            key=lambda value: ("_" in value, value),
+        )
     )
+
+
+def _root(hass: HomeAssistant, entry_id: str) -> str:
+    """Return the key of the device of an entry, its unique id."""
+    return entry_key(hass.config_entries.async_get_known_entry(entry_id))
 
 
 def _ledger(hass: HomeAssistant, entry_id: str = ENTRY_ID) -> Ledger:
@@ -377,7 +400,7 @@ def _mac_forms(mac: str) -> set[str]:
 
 
 def _forbidden(content: JsonObject) -> set[str]:
-    """Return the texts no unique id of a fixture may hold, lower case.
+    """Return the texts no unique id may hold after the key of its product, lower case.
 
     They are the address of the device, the names of the devices, the
     networks they join and their MAC addresses in every form, but for the
@@ -406,7 +429,10 @@ async def test_unique_id_ledger(
     """Test the ledger of a fixture, its unique ids unique and free of personal data.
 
     No two entities of the entry share a unique id, whatever their platform:
-    Home Assistant only refuses a unique id twice within one platform.
+    Home Assistant only refuses a unique id twice within one platform. Each
+    unique id starts with the key of its device, a MAC address or the link
+    identifier that holds the MAC address of the hub, and holds no other
+    personal data.
     """
     await set_up(FakeDevice.load(fixture_name))
     ledger = _ledger(hass)
@@ -414,12 +440,18 @@ async def test_unique_id_ledger(
     assert [
         unique_id for unique_id, count in Counter(unique_ids).items() if count > 1
     ] == []
-    assert all(unique_id.startswith(ENTRY_ID) for unique_id in unique_ids)
+    assert all(
+        unique_id.startswith(f"{identifier}_")
+        for _, unique_id, identifier, *_ in ledger[0]
+    )
     forbidden = _forbidden(fixture_content(fixture_name))
     assert [
         unique_id
-        for unique_id in unique_ids
-        if any(text in unique_id.lower() for text in forbidden)
+        for _, unique_id, identifier, *_ in ledger[0]
+        if any(
+            text in unique_id.removeprefix(f"{identifier}_").lower()
+            for text in forbidden
+        )
     ] == []
     assert [_line(row) for rows in ledger for row in rows] == snapshot
 
@@ -535,12 +567,13 @@ def _suffixes(ledger: Ledger, models: dict[str, str]) -> dict[str, set[str]]:
 def _models(content: JsonObject) -> dict[str, str]:
     """Return the model of each device identifier of an entry of a fixture."""
     device = FakeDevice.from_content(content)
+    keys = product_keys(device)
     return {
-        ENTRY_ID: str(
+        mac_identifier(identity(device)["mac"]): str(
             identity(device).get("model") or identity(device)["device_model"]
         ),
         **{
-            f"{ENTRY_ID}_{device_id}": str(identity(child).get("model"))
+            keys[device_id]: str(identity(child).get("model"))
             for device_id, child in device.children.items()
         },
     }
@@ -577,15 +610,25 @@ async def test_variants_share_their_unique_ids(
     ] == []
 
 
+def _other_mac(mac: str) -> str:
+    """Return a MAC address as written, its fourth byte written 0F in its case."""
+    pair = list(re.finditer("[0-9A-Fa-f]{2}", mac))[3]
+    return (
+        f"{mac[: pair.start()]}{'0F' if pair[0].isupper() else '0f'}{mac[pair.end() :]}"
+    )
+
+
 def _second_hub(content: JsonObject) -> JsonObject:
     """Return another hub of the model of a fixture, with devices of its own.
 
-    Its MAC address and the identifiers of its paired devices differ.
+    Its MAC address, the identifiers of its paired devices and their MAC
+    addresses differ.
     """
     device = FakeDevice.from_content(content)
     return _replaced(
         content,
         {
+            **{mac: _other_mac(mac) for mac in _macs(content)},
             identity(device)["mac"]: "02-00-00-00-0F-0F",
             **{device_id: f"{device_id[:-4]}FFFF" for device_id in device.children},
         },
@@ -597,7 +640,11 @@ def _second_hub(content: JsonObject) -> JsonObject:
 async def test_two_hubs_of_one_model(
     hass: HomeAssistant, set_up: SetUp, fixture_name: str
 ) -> None:
-    """Test that two hubs of one model keep their devices and unique ids apart."""
+    """Test that two hubs of one model keep their devices and unique ids apart.
+
+    No device belongs to both entries, and no identifier of a device of one
+    entry is carried by a device of the other.
+    """
     await set_up(FakeDevice.load(fixture_name))
     await set_up(
         FakeDevice.from_content(_second_hub(fixture_content(fixture_name))),
@@ -607,10 +654,85 @@ async def test_two_hubs_of_one_model(
     first, second = _ledger(hass), _ledger(hass, OTHER_ENTRY_ID)
     assert len(first[0]) == len(second[0])
     assert not set(_unique_ids(first)) & set(_unique_ids(second))
+    devices = dr.async_get(hass)
+    first_devices, second_devices = (
+        dr.async_entries_for_config_entry(devices, entry_id)
+        for entry_id in (ENTRY_ID, OTHER_ENTRY_ID)
+    )
+    assert not {device.id for device in first_devices} & {
+        device.id for device in second_devices
+    }
+    assert not {
+        identifier for device in first_devices for identifier in device.identifiers
+    } & {identifier for device in second_devices for identifier in device.identifiers}
     assert len(first[1]) == len(second[1])
-    for ledger, root in ((first, ENTRY_ID), (second, OTHER_ENTRY_ID)):
+    for ledger, entry_id in ((first, ENTRY_ID), (second, OTHER_ENTRY_ID)):
+        root = _root(hass, entry_id)
         assert [row for row in ledger[1] if row[1] not in (None, root)] == []
         assert [row for row in ledger[1] if row[0] != root and row[1] != root] == []
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_camera_set_up_next_to_its_hub(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, set_up: SetUp
+) -> None:
+    """Test that a camera set up on its own next to its hub has one device for both.
+
+    The device holds the entities of the entry of the camera and those only
+    the hub provides, from the refresh of the hub that follows the setup of
+    the camera, each unique id once and starting with the key of the camera,
+    which is the unique id of its entry; no entity of either entry is left
+    on another device for the camera.
+    """
+    hub = await set_up(FakeDevice.load(GENERAL_HUB))
+    own = await async_add_own_entry(
+        hass,
+        aioclient_mock,
+        FakeDevice.load(GENERAL_HUB),
+        GARDEN_APART,
+        reachable=True,
+        by_id=False,
+    )
+    assert await hass.config_entries.async_setup(own.entry.entry_id)
+    await hass.async_block_till_done()
+    for coordinator in [*hub.runtime_data.coordinators.values()]:
+        await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    key = entry_key(own.entry)
+    (device,) = dr.async_get(hass).async_get_devices(identifiers={(DOMAIN, key)})
+    assert device.config_entry_id == own.entry.entry_id
+    entities = er.async_get(hass)
+    provided = {
+        entry_id: {
+            entity.unique_id
+            for entity in er.async_entries_for_device(entities, device.id)
+            if entity.config_entry_id == entry_id
+        }
+        for entry_id in (hub.entry_id, own.entry.entry_id)
+    }
+    assert (
+        provided[own.entry.entry_id]
+        == {
+            entity.unique_id
+            for entity in er.async_entries_for_config_entry(
+                entities, own.entry.entry_id
+            )
+            if entity.device_id == device.id
+        }
+        == set(_unique_ids(_ledger(hass, own.entry.entry_id)))
+    )
+    assert provided[hub.entry_id] == {
+        unique_id
+        for unique_id in _unique_ids(_ledger(hass))
+        if unique_id.startswith(f"{key}_")
+    }
+    assert all(provided.values())
+    assert not provided[hub.entry_id] & provided[own.entry.entry_id]
+    assert all(
+        unique_id.startswith(f"{key}_")
+        for unique_ids in provided.values()
+        for unique_id in unique_ids
+    )
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
@@ -634,8 +756,8 @@ async def test_two_chimes_of_one_doorbell(hass: HomeAssistant, set_up: SetUp) ->
             unique_id.endswith(f"_{format_mac(SHARED_DOORBELL)}")
             for unique_id in _unique_ids(ledger)
         )
-    assert {row[0] for row in ledgers[0][1]} == {ENTRY_ID}
-    assert {row[0] for row in ledgers[1][1]} == {OTHER_ENTRY_ID}
+    assert {row[0] for row in ledgers[0][1]} == {_root(hass, ENTRY_ID)}
+    assert {row[0] for row in ledgers[1][1]} == {_root(hass, OTHER_ENTRY_ID)}
 
 
 @pytest.mark.parametrize("fixture_name", EMPTY_HUBS)
@@ -649,10 +771,66 @@ async def test_empty_hub(
     """Test that a hub without paired devices is a single device that stays."""
     await set_up(FakeDevice.load(fixture_name))
     baseline = _ledger(hass)
-    assert baseline[1] == [(ENTRY_ID, None, True)]
-    assert {row[2] for row in baseline[0]} == {ENTRY_ID}
+    root = _root(hass, ENTRY_ID)
+    assert baseline[1] == [(root, None, True)]
+    assert {row[2] for row in baseline[0]} == {root}
     await advance(hass, freezer)
     assert _ledger(hass) == baseline
+
+
+async def test_registry_saved_with_a_name_cut_in_a_character(
+    hass: HomeAssistant, hass_storage: dict[str, Any], set_up: SetUp
+) -> None:
+    """Test that a camera whose name ends with half a character leaves the registry writable.
+
+    A firmware that cuts a name in the middle of an emoji leaves half of it,
+    which no file can hold: a device under such a name would keep the
+    devices of every integration from being saved.
+    """
+    content = fixture_content(GENERAL_HUB)
+    (camera, *_) = _general(content)
+    camera["alias"] = "Garden \ud83d"
+
+    await set_up(FakeDevice.from_content(content))
+    await flush_store(dr.async_get(hass)._store)
+
+    assert "Garden \ufffd" in {
+        device["name"] for device in hass_storage[dr.STORAGE_KEY]["data"]["devices"]
+    }
+
+
+@pytest.mark.parametrize(
+    "number",
+    [2**64, -(2**63) - 1, 10**400],
+    ids=["largest", "smallest", "beyond_float"],
+)
+async def test_registries_saved_with_numbers_beyond_64_bits(
+    hass: HomeAssistant, hass_storage: dict[str, Any], set_up: SetUp, number: int
+) -> None:
+    """Test that a paired device whose numbers are beyond 64 bits leaves the registries writable.
+
+    The bounds of the temperature a valve takes are among what the entity
+    registry keeps of its entity, and Home Assistant writes no larger integer:
+    the entities of every integration would no longer be saved.
+    """
+    content = fixture_content("hub_h100")
+    valves = [
+        entry
+        for entry in _objects(content)
+        if {"min_control_temp", "max_control_temp"} <= entry.keys()
+    ]
+    assert valves
+    for valve in valves:
+        valve["max_control_temp"] = number
+
+    await set_up(FakeDevice.from_content(content))
+    await flush_store(er.async_get(hass)._store)
+    await flush_store(dr.async_get(hass)._store)
+
+    assert {
+        entry["unique_id"] for entry in hass_storage[er.STORAGE_KEY]["data"]["entities"]
+    } == set(_unique_ids(_ledger(hass)))
+    assert hass_storage[dr.STORAGE_KEY]["data"]["devices"]
 
 
 def test_changes_change_the_content() -> None:

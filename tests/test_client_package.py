@@ -149,6 +149,26 @@ def test_lines_fit_the_line_length() -> None:
     ] == []
 
 
+def test_undefined_sentinel_is_not_named() -> None:
+    """Test that no module of the integration names the undefined sentinel.
+
+    Home Assistant 2027.1 renames it and logs a warning about the integration
+    that imports its former name, the only one the minimum version knows: the
+    field of a registry update that stays as it is is left out, or given the
+    value it has.
+    """
+    package = Path(client.__file__).parents[1]
+
+    assert [
+        str(source.relative_to(package))
+        for source in sorted(package.rglob("*.py"))
+        if any(
+            "UNDEFINED" in (getattr(node, "id", None), getattr(node, "name", None))
+            for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
+        )
+    ] == []
+
+
 def _code(function: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     """Return what a function does: its parameters and its body without docstring."""
     body = function.body[ast.get_docstring(function) is not None :]
@@ -266,7 +286,7 @@ def test_package_can_be_imported_twice() -> None:
     backend keeps the classes of the first import.
     """
     done = subprocess.run(
-        [sys.executable, "-c", IMPORT_TWICE],
+        [sys.executable, "-W", "ignore", "-c", IMPORT_TWICE],
         cwd=Path(client.__file__).parents[3],
         capture_output=True,
         check=False,

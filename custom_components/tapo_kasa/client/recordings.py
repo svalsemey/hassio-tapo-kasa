@@ -37,7 +37,6 @@ not a date, or a recording whose times are not plausible, is left out.
 """
 
 import asyncio
-from calendar import monthrange
 from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
@@ -219,13 +218,6 @@ class TapoKasaRecordings:
                     and first <= day <= last
                 }
             )
-        )
-
-    async def async_month_days(self, month: date) -> tuple[date, ...]:
-        """Return the days of the month of a date that have recordings."""
-        return await self.async_days(
-            month.replace(day=1),
-            month.replace(day=monthrange(month.year, month.month)[1]),
         )
 
     async def async_recordings(self, day: date) -> tuple[TapoKasaRecording, ...]:

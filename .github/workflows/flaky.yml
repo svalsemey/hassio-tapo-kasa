@@ -2,10 +2,11 @@ name: Flakiness
 
 # Nightly hunt for order-dependent and intermittent tests, outside the pull
 # request suite, which keeps the file order and runs each test once: the
-# whole suite in three random orders, then the event, coordinator,
-# protocol and concurrency tests fifty times each. pytest-randomly prints
-# its seed in the header, so a failure replays locally with -p randomly
-# --randomly-seed=SEED.
+# whole suite in three random orders, then the tests that depend the most on
+# tasks, on time and on the registries fifty times each: events, coordinator,
+# protocol, concurrency, device ownership and discovery.
+# pytest-randomly prints its seed in the header, so a failure replays locally
+# with -p randomly --randomly-seed=SEED.
 
 on:
   schedule:
@@ -19,7 +20,7 @@ jobs:
   random-order:
     name: Random order (seed ${{ matrix.seed }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -35,15 +36,35 @@ jobs:
           cache-dependency-path: requirements_flaky.txt
       - name: Install flakiness requirements
         run: pip install -r requirements_flaky.txt
+      # The random order keeps the tests of a module together: an idle worker
+      # takes over the tests another one has not started yet, or the longest
+      # modules would leave one worker alone at the end.
       - name: Run the suite in a random order
         run: >-
-          pytest -n auto -p randomly -p no:cacheprovider
+          pytest -n auto --dist worksteal -p randomly -p no:cacheprovider
           --randomly-seed="${{ github.run_id }}${{ matrix.seed }}" --timeout=60
 
+  # Fifty repetitions of every module take hours, and pytest keeps the log of
+  # each test it ran in memory: each group of modules has a runner of its own.
   repeat:
-    name: Repeated event, coordinator, protocol and concurrency tests
+    name: Repeated tests (${{ matrix.group }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: events, coordinator, protocol and concurrency
+            modules: >-
+              tests/test_event.py tests/test_hub_events.py
+              tests/test_coordinator.py tests/test_client_protocol.py
+              tests/test_client_triggers.py tests/test_concurrency.py
+          - group: discovery and registries
+            modules: >-
+              tests/test_discovery.py tests/test_hub_discovery.py
+              tests/test_registry_contract.py tests/test_identity.py
+          - group: ownership
+            modules: tests/test_ownership.py
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -55,13 +76,11 @@ jobs:
           cache-dependency-path: requirements_flaky.txt
       - name: Install flakiness requirements
         run: pip install -r requirements_flaky.txt
-      # The snapshots of the entity tests are named after the test id, to
-      # which pytest-repeat adds the repetition, so those tests only run in
-      # the random orders above.
+      # A snapshot is named after the id of its test, to which pytest-repeat
+      # adds the repetition: the test that compares snapshots only runs in the
+      # random orders above.
       - name: Run the tests fifty times each
         run: >-
-          pytest -n auto -p no:cacheprovider --count 50 --timeout=60
-          -k "not test_entities"
-          tests/test_event.py tests/test_hub_events.py tests/test_coordinator.py
-          tests/test_client_protocol.py tests/test_client_triggers.py
-          tests/test_concurrency.py
+          pytest -n auto --dist worksteal -p no:cacheprovider --count 50
+          --deselect tests/test_event.py::test_entities
+          ${{ matrix.modules }}

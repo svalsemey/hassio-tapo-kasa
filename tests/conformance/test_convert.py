@@ -21,7 +21,16 @@ from hypothesis import given, strategies as st
 import pytest
 
 from . import convert
-from .convert import CHILD_ID, HUB_PAGE, Corpus, Discovery, Dump, Folder, Unit
+from .convert import (
+    CHILD_ID,
+    HUB_PAGE,
+    Corpus,
+    Discovery,
+    Dump,
+    Folder,
+    Unit,
+    child_mac,
+)
 from .expectations import Expected
 
 from tests.fake_device import COMPONENT_LIST_KEY, FakeDevice
@@ -594,8 +603,14 @@ def test_convert_a_hub_of_the_dumps(corpus: Corpus) -> None:
     assert content["children"][sensor]["responses"]["get_device_info"] == {
         **SENSOR,
         "device_id": sensor,
+        "mac": child_mac(sensor),
         "parent_device_id": HUB_ID,
     }
+    assert [
+        entry.get("mac")
+        for entry in table["get_child_device_list"]["child_device_list"]
+        if isinstance(entry, dict)
+    ] == [child_mac(sensor), child_mac(valve), None]
     assert content["children"][valve] == {
         "dialect": TapoKasaDialect.SMART,
         "responses": {},
@@ -618,6 +633,7 @@ def test_convert_a_camera_hub_of_the_dumps(corpus: Corpus) -> None:
     child = content["children"][camera]
     assert child["responses"]["getDeviceInfo"]["device_info"]["basic_info"] == {
         "dev_id": camera,
+        "mac": child_mac(camera),
         "device_type": "SMART.IPCAMERA",
         "device_model": "C400",
         "parent_device_id": CAMERA_HUB_ID,
@@ -639,6 +655,21 @@ def test_convert_a_strip(corpus: Corpus) -> None:
     }
 
 
+@given(number=st.integers(1, 0xFF))
+def test_child_mac(number: int) -> None:
+    """Test that each child of a replayed hub gets a MAC address of its own.
+
+    The address is a documentation address whose last byte is the number
+    the identifier of the child ends with, so that the children of one hub
+    never share an address.
+    """
+    mac = child_mac(CHILD_ID.format(number))
+    assert mac == f"00-00-5E-00-53-{number:02X}"
+    assert {child_mac(CHILD_ID.format(other)) for other in range(1, number + 1)} == {
+        f"00-00-5E-00-53-{other:02X}" for other in range(1, number + 1)
+    }
+
+
 def test_rename_a_device_without_identity() -> None:
     """Test that a device without identity is left as it is."""
     content: JsonObject = {"dialect": TapoKasaDialect.SMART, "responses": {}}
@@ -656,7 +687,10 @@ def test_rename_a_device_without_parent() -> None:
         "responses": {"get_device_info": {"device_id": SENSOR_ID}},
     }
     assert convert._rename(content, CHILD_ID.format(1), HUB_ID)["responses"] == {
-        "get_device_info": {"device_id": CHILD_ID.format(1)}
+        "get_device_info": {
+            "device_id": CHILD_ID.format(1),
+            "mac": child_mac(CHILD_ID.format(1)),
+        }
     }
 
 
@@ -679,6 +713,7 @@ def test_behind_a_hub_of_ours(corpus: Corpus) -> None:
         {
             **SENSOR,
             "device_id": child_id,
+            "mac": child_mac(child_id),
             "parent_device_id": hub_id,
             "status_follow_edge": False,
         }
@@ -702,7 +737,12 @@ def test_camera_behind_a_hub_of_ours(corpus: Corpus) -> None:
     child_id = CHILD_ID.format(1)
     hub_id = convert.identity(content)["dev_id"]
     assert _listed(content) == [
-        {"category": "camera", "device_id": child_id, "parent_device_id": hub_id}
+        {
+            "category": "camera",
+            "device_id": child_id,
+            "mac": child_mac(child_id),
+            "parent_device_id": hub_id,
+        }
     ]
     assert content["responses"]["getChildDeviceComponentList"][COMPONENT_LIST_KEY] == [
         {"device_id": child_id, "component_list": [{"name": "led", "version": 1}]}
@@ -721,6 +761,7 @@ def test_camera_without_entry_behind_a_hub_of_ours(tmp_path: Path) -> None:
     assert _listed(content) == [
         {
             "dev_id": child_id,
+            "mac": child_mac(child_id),
             "device_type": "SMART.IPCAMERA",
             "device_model": "C400",
             "parent_device_id": hub_id,

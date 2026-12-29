@@ -25,7 +25,7 @@ and are described in [hub-children.md](hub-children.md); their hub is in
 and the dimmer outputs seen as lights are described from the lighting side in
 [lighting.md](lighting.md).
 
-**Status: Not supported.** Version 0.0.1 of the integration refuses every
+**Status: Not supported.** Version 0.0.3 of the integration refuses every
 device of this document that is reached directly, during the configuration
 flow (see [What the integration does today](#what-the-integration-does-today)).
 No feature listed here is implemented: every feature status below is "Not
@@ -79,7 +79,7 @@ Conventions of the tables:
   port 80, `XOR` is the obfuscated TCP channel on port 9999.
 - A region in parentheses after the model (`P110(EU)`) is part of the model
   string the device announces.
-- *Status* is the status of the integration, version 0.0.1.
+- *Status* is the status of the integration, version 0.0.3.
 
 ### Smart dialect: plugs
 
@@ -1528,7 +1528,7 @@ The codes specific to the features of this document:
 
 ## What the integration does today
 
-Version 0.0.1 refuses every device of this document that is reached
+Version 0.0.3 refuses every device of this document that is reached
 directly; the S210 and S220, paired with a hub, are served through the hub
 (see [hub-children.md](hub-children.md)). The refusal is deliberate and
 happens at identification, before any account is asked whenever the device
@@ -1538,7 +1538,7 @@ answers discovery.
 |---|---|---|
 | Discovery | `client/probe.py`, `async_probe` and `_async_discover` | sends the TDP probe to the host on UDP 20002 and 20004 and the legacy datagram (`get_sysinfo` obfuscated with the autokey XOR) on UDP 9999, again at intervals until a description arrives. A host that answered only the legacy datagram at the end of an interval raises `TapoKasaUnsupportedError(scheme="xor")` at once; a device that answers both is taken from its TDP description |
 | Family check | `client/probe.py`, `_identify` with `_FAMILY_PREFIX` | a family not starting with `SMART` (`IOT.SMARTPLUGSWITCH` of HS100 hardware 4.1 and KS230 hardware 2.0 on KLAP) raises `TapoKasaUnsupportedError` with the announced scheme |
-| Scheme check | `client/probe.py`, `_identify` | a device outside `_CAMERA_FAMILIES` is accepted with the AES, KLAP or TPAP scheme (`_SMART_SCHEMES`); a TPAP offer the client cannot take (`offered_channel` in `client/tpap.py`: `pake` without 2, `pake` holding 0, a `tls` other than 0 and 1, or no usable port) raises `TapoKasaUnsupportedError(scheme="tpap")`, before the kind check. The `dac` and `noc` members take no part in the choice, as the client asks for no certificate: KP125M 1.4.1, P110M FR 1.4.1 and S505D 1.4.0 announce `dac` 1 and `noc` 1, their offer is taken at this step and they are refused at the kind check |
+| Scheme check | `client/probe.py`, `_identify` | a device outside `CAMERA_FAMILIES` is accepted with the AES, KLAP or TPAP scheme (`_SMART_SCHEMES`); a TPAP offer the client cannot take (`offered_channel` in `client/tpap.py`: `pake` without 2, `pake` holding 0, a `tls` other than 0 and 1, or no usable port) raises `TapoKasaUnsupportedError(scheme="tpap")`, before the kind check. The `dac` and `noc` members take no part in the choice, as the client asks for no certificate: KP125M 1.4.1, P110M FR 1.4.1 and S505D 1.4.0 announce `dac` 1 and `noc` 1, their offer is taken at this step and they are refused at the kind check |
 | Kind check | `client/device.py`, `device_kind` | a device of the smart dialect passes `_identify` with `TapoKasaDialect.SMART` whatever its scheme; `device_kind` accepts only a family ending in `HUB` or containing `CHIME` in that dialect and raises `TapoKasaUnsupportedError` for `SMART.TAPOPLUG`, `SMART.KASAPLUG`, `SMART.TAPOSWITCH` and `SMART.KASASWITCH` |
 | Config flow | `config_flow.py`, `_async_identify` | calls `device_kind` right after the probe when the family is known, so the user step shows the error `unsupported_device` ("The device or its login scheme is not supported") and a DHCP discovery aborts with the same reason |
 | Silent device | `client/probe.py`, `_async_probe_http` with `_async_probe_tpap`, `_async_probe_klap`, `_async_probe_aes` and `_async_probe_camera` | without a TDP answer the host is tried, in that order, with the discover request of the TPAP login on HTTP 80, the first KLAP exchange on HTTP 80 (`/app/handshake1`, 48-byte answer expected), the RSA key exchange of the AES passthrough on HTTP 80, and a camera login on HTTPS 443. A device of the smart dialect is then accepted with an unknown family, and refused at login: `async_connect` in `client/device.py` reads `_NEGOTIATIONS[TapoKasaDialect.SMART]` (`SMART_INFO`, which is `get_device_info`, `SMART_COMPONENTS`, which is `component_nego`, and `CHIME_PAIRS`, which is `get_pair_list`), `_info` calls `device_kind`, and `_error` in `config_flow.py` turns the error into `unsupported_device`. That path costs one login on the device. A host that answers none of the requests gives `cannot_connect`; a host that answers without being recognised gives `unsupported_device` |

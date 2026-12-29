@@ -66,7 +66,7 @@ from custom_components.tapo_kasa.client import (
 )
 from custom_components.tapo_kasa.client.models import JsonObject, as_object
 from custom_components.tapo_kasa.const import CONF_KIND, DOMAIN
-from custom_components.tapo_kasa.coordinator import device_identifier
+from custom_components.tapo_kasa.coordinator import entry_key
 from custom_components.tapo_kasa.entity import TapoKasaEntityDescription
 from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant.common import MockConfigEntry
@@ -721,7 +721,7 @@ class _Replayer:
             )
         runtime = entry.runtime_data
         hub = devices.async_get_device_by_identifier(
-            (DOMAIN, device_identifier(entry.entry_id, runtime.device.info)),
+            (DOMAIN, entry_key(entry)),
             entry.entry_id,
         )
         if self.unit.hub is None:
@@ -761,10 +761,7 @@ class _Replayer:
                 None
                 if coordinator is None
                 else devices.async_get_device_by_identifier(
-                    (
-                        DOMAIN,
-                        device_identifier(entry.entry_id, coordinator.device.info),
-                    ),
+                    (DOMAIN, coordinator.identifier),
                     entry.entry_id,
                 )
             )

@@ -324,3 +324,49 @@ async def test_sets_own_clock(
     assert not sets_own_clock(
         replace(mock_config_entry.runtime_data.device.info, components={})
     )
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "stream_account"), [("camera_c225", True), ("hub_h100", False)]
+)
+async def test_clock_of_another_device_left_alone(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the device that took the address keeps its clock.
+
+    The turns skipped are failures like the others, each waited for so that
+    none is still asking the device when the next one starts, and the clock of
+    the device is set again at the first one after it answers.
+    """
+    caplog.set_level(logging.DEBUG, logger=CLOCK_LOGGER)
+
+    def set_count() -> int:
+        """Return how many times the clock at the address was set."""
+        return settings(onvif) + hub_settings(fake_device)
+
+    def told() -> list[int]:
+        """Return the level of each record of the synchronisation."""
+        return [
+            record.levelno for record in caplog.records if record.name == CLOCK_LOGGER
+        ]
+
+    await setup_integration(hass, mock_config_entry)
+    await until(lambda: set_count() == 1)
+    root = mock_config_entry.runtime_data.coordinators[fake_device.device_id]
+
+    with fake_device.displaced():
+        await root.async_refresh()
+        for turn in (1, 2):
+            await _advance(hass, freezer)
+            await until(lambda turn=turn: len(told()) == turn)
+    assert set_count() == 1
+    assert told() == [logging.WARNING, logging.DEBUG]
+
+    await root.async_refresh()
+    await _advance(hass, freezer)
+    await until(lambda: set_count() == 2)

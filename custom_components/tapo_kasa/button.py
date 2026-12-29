@@ -86,14 +86,12 @@ from .client import (
     catalog,
 )
 from .clock import async_set_clock, async_set_hub_clock
-from .const import DEFAULT_MOVE_STEP, DOMAIN, TapoKasaParameter
+from .const import DEFAULT_MOVE_STEP, DOMAIN, UNPAIR, TapoKasaParameter
 from .coordinator import (
     MEMORY_CARDS,
     TapoKasaConfigEntry,
     TapoKasaCoordinator,
     card_inserted,
-    error_translation,
-    translation,
 )
 from .entity import (
     TapoKasaEntity,
@@ -106,7 +104,8 @@ from .entity import (
     is_root,
     privacy_off,
 )
-from .media_view import async_remove_recordings
+from .failures import error_translation, translation
+from .media_view import async_erase_recordings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -134,7 +133,8 @@ class TapoKasaButtonEntityDescription(
     device that stops answering is taken as restarting. With
     erases_recordings, the press erases the recordings of the memory card,
     whose copies cached by Home Assistant are deleted once the device took
-    the request.
+    the request: those of the device and of every device paired with it,
+    whose recordings the card of a hub holds as well.
 
     The device is only read again after a press with refresh.
     """
@@ -254,8 +254,11 @@ BUTTONS: Final = (
     _SMART_RESTART,
     # A sub-GHz device paired with a hub restarts through the hub, which
     # stays up and relays the request like any other write. No capture shows
-    # one taking the request, hence disabled by default; no device is both
-    # listed by a hub and reached directly, hence the shared key.
+    # one taking the request, hence disabled by default. Only the entry that
+    # owns the device of a product builds these entities, a hub coordinator
+    # of a product another entry owns building only what the hub lists, and
+    # a hub lists in its child entries only sub-GHz devices, which no entry
+    # reaches directly, hence the shared key.
     replace(
         _SMART_RESTART,
         entity_registry_enabled_default=False,
@@ -384,7 +387,7 @@ PAIR_BUTTONS: Final = (
 # cannot be undone from Home Assistant.
 UNPAIR_BUTTONS: Final = (
     TapoKasaActionButtonEntityDescription(
-        key="unpair",
+        key=UNPAIR,
         translation_key="unpair",
         entity_category=EntityCategory.CONFIG,
         entity_registry_enabled_default=False,
@@ -438,7 +441,13 @@ class TapoKasaButton(TapoKasaWriteEntity, ButtonEntity):
             return
         await self._async_write(description, request)
         if description.erases_recordings:
-            await async_remove_recordings(self.hass, self.coordinator.config_entry)
+            await async_erase_recordings(
+                self.hass,
+                {
+                    coordinator.device_id
+                    for coordinator in self.coordinator.coordinators.values()
+                },
+            )
 
 
 class TapoKasaClockButton(TapoKasaEntity, ButtonEntity):

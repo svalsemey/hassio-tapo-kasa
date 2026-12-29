@@ -2894,6 +2894,58 @@ async def test_reset_and_close() -> None:
     assert (transport.resets, transport.closes) == (2, 1)
 
 
+async def test_close_waits_for_the_queries() -> None:
+    """Test that the transport closes once the query under way and the waiting one ended.
+
+    The query under way pauses between two attempts, nothing on the wire,
+    while another one waits for its turn: both still get their answer.
+    """
+    device = FakeDevice(responses=CAMERA_RESPONSES)
+    transport = FakeTransport(device)
+    release = asyncio.Event()
+    protocol = TapoKasaProtocol(transport, CAMERA, pause=lambda _: release.wait())
+    transport.fail(-40401)
+    queries = [
+        asyncio.create_task(protocol.async_call("getLedStatus", LED_PARAMS)),
+        asyncio.create_task(protocol.async_call("getLensMaskConfig", MASK_PARAMS)),
+    ]
+    await settle()
+
+    closing = asyncio.create_task(protocol.async_close())
+    await settle()
+
+    assert transport.closes == 0
+    assert not closing.done()
+
+    release.set()
+    await closing
+
+    assert all(query.done() for query in queries)
+    assert [await query for query in queries] == [LED_RESULT, MASK_RESULT]
+    assert transport.closes == 1
+    assert not protocol.gate.locked
+
+
+async def test_nothing_is_sent_once_closed() -> None:
+    """Test that every query that comes after the close is dropped without any traffic."""
+    transport = FakeTransport(FakeDevice(responses=CAMERA_RESPONSES))
+    protocol = TapoKasaProtocol(transport, CAMERA)
+    await protocol.async_call("getLedStatus", LED_PARAMS)
+    await protocol.async_close()
+    sent = len(transport.sent)
+
+    for query in (
+        protocol.async_call("getLedStatus", LED_PARAMS),
+        protocol.async_list("getChildDeviceList", {}, "child_device_list"),
+    ):
+        with pytest.raises(TapoKasaDroppedError):
+            await query
+
+    assert sent
+    assert len(transport.sent) == sent
+    assert not protocol.gate.locked
+
+
 async def settle() -> None:
     """Let every task that can run do so, without any time passing."""
     for _ in range(10):

@@ -18,7 +18,9 @@ the registry id of the device, the day of the device and the two Unix times
 of the recording, so that no identifier of the device itself reaches the
 state of a media player that plays it. The view checks them strictly before
 anything is read: the entry must be loaded, and the device registered for
-it, one of its cameras with a playback service. A file is only produced for
+it, one of its cameras with a playback service. A camera that has an entry
+of its own next to the hub that lists it is served under the entry that owns
+its registry device only, never through the hub. A file is only produced for
 a recording the device lists for that day, which also selects the day on
 the device, as a camera sends nothing of a day it was not asked about.
 
@@ -35,8 +37,11 @@ once, with support for range requests, without asking the device again.
 The cache is bounded: after each addition, the files unused for a few days
 and then the least recently used ones beyond a total size are deleted,
 together with the work folders an interrupted conversion left behind. The
-folder of a config entry is deleted with the entry, and when the memory
-card of its device is formatted, so that nothing erased from the card is
+folder of a config entry is deleted with the entry. The files of a device
+are deleted when its memory card is formatted, or that of the hub it is
+paired with, whichever entry cached them, since a camera changes hands
+between its own entry and a hub under the same registry id. A file produced
+meanwhile is deleted as soon as it is stored: nothing erased from the card is
 served any more.
 
 A device serves one media connection at a time, and it sends a recording
@@ -57,8 +62,8 @@ remuxer runs as an asyncio subprocess, bounded in time.
 
 import asyncio
 from asyncio.subprocess import DEVNULL, PIPE, Process
-from collections import defaultdict
-from collections.abc import AsyncIterator, Iterator
+from collections import Counter, defaultdict
+from collections.abc import AsyncIterator, Collection, Iterator
 from contextlib import aclosing, asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -81,6 +86,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 
 from .client import (
     TapoKasaAudioCodec,
@@ -93,8 +99,9 @@ from .client import (
     catalog,
 )
 from .const import DOMAIN
-from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator, TapoKasaDeviceMedia
+from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
 from .entity import unix_seconds
+from .media import TapoKasaDeviceMedia
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -175,6 +182,11 @@ _CACHE_MAX_AGE: Final = timedelta(days=3)
 # Total size of the cache beyond which the least recently used files are
 # deleted.
 _CACHE_MAX_SIZE: Final = 1024**3
+
+# Key in the data of Home Assistant of the times the recordings of each
+# registry device were erased in this run, by registry id: a file whose
+# production started before the latest one holds what was erased.
+_ERASURES: Final = HassKey[Counter[str]](f"{DOMAIN}_erasures")
 
 
 class TapoKasaRecordingFormat(StrEnum):
@@ -265,7 +277,7 @@ def has_thumbnail(recording: TapoKasaRecording) -> bool:
     return recording.video_type not in {None, _CONTINUOUS_RECORDING}
 
 
-def recording_in_progress(end: int, offset: float) -> bool:
+def _recording_in_progress(end: int, offset: float) -> bool:
     """Tell whether a recording that ends at a Unix time of its device may be written.
 
     The offset is the clock of the device minus the one of Home Assistant,
@@ -288,41 +300,52 @@ def loaded_entry(hass: HomeAssistant, entry_id: str) -> TapoKasaConfigEntry | No
 
 
 @callback
+def recording_device(
+    entry: TapoKasaConfigEntry, coordinator: TapoKasaCoordinator
+) -> dr.DeviceEntry | None:
+    """Return the registry device of a device whose recordings an entry serves.
+
+    None is returned for a device that keeps no recordings, one missing from
+    the device registry, one another entry owns, whose coordinator in the
+    entry of its hub reads nothing, and one whose registry device belongs to
+    another entry, as it does while it moves from one entry to another: the
+    entry that owns the device serves its recordings.
+    """
+    return (
+        None
+        if coordinator.held
+        or not has_recordings(coordinator.device.info)
+        or (device := coordinator.async_device_entry()) is None
+        or device.config_entry_id != entry.entry_id
+        else device
+    )
+
+
+@callback
 def locate_device(
     hass: HomeAssistant, entry_id: str, device_id: str
 ) -> tuple[TapoKasaConfigEntry, TapoKasaCoordinator] | None:
     """Return the loaded config entry and the coordinator of a recording device.
 
-    The device is named by its device registry id. None is returned for an
-    entry that is not a loaded one of the integration, and for a device
-    the entry does not hold or that keeps no recordings.
+    The device is named by its device registry id, the one the latest
+    placement left to its coordinator, which never changes whichever entry
+    owns the device. None is returned for an entry that is not a loaded one
+    of the integration, and for a device under which the entry serves no
+    recordings.
     """
-    if (
-        (entry := loaded_entry(hass, entry_id)) is None
-        or (
-            device := dr.async_get(hass).async_get(
-                device_id,
-                include_child_devices=False,
-                include_composite_devices=False,
-            )
+    return (
+        None
+        if (entry := loaded_entry(hass, entry_id)) is None
+        else next(
+            (
+                (entry, coordinator)
+                for coordinator in entry.runtime_data.coordinators.values()
+                if coordinator.device_id == device_id
+                and recording_device(entry, coordinator) is not None
+            ),
+            None,
         )
-        is None
-        or device.config_entry_id != entry_id
-        or (
-            coordinator := next(
-                (
-                    coordinator
-                    for coordinator in entry.runtime_data.coordinators.values()
-                    if (DOMAIN, coordinator.identifier) in device.identifiers
-                ),
-                None,
-            )
-        )
-        is None
-        or not has_recordings(coordinator.device.info)
-    ):
-        return None
-    return entry, coordinator
+    )
 
 
 def _cache_folder(hass: HomeAssistant, *path: str) -> Path:
@@ -337,6 +360,25 @@ async def async_remove_recordings(
     await hass.async_add_executor_job(
         partial(shutil.rmtree, _cache_folder(hass, entry.entry_id), ignore_errors=True)
     )
+
+
+async def async_erase_recordings(
+    hass: HomeAssistant, device_ids: Collection[str | None]
+) -> None:
+    """Delete what every config entry cached of the recordings of registry devices.
+
+    A file still being produced for one of them is deleted once it is stored.
+    """
+    erased = [*filter(None, device_ids)]
+    hass.data.setdefault(_ERASURES, Counter()).update(erased)
+
+    def erase() -> None:
+        """Delete the files named after the devices."""
+        for device_id in erased:
+            for path in _cache_folder(hass).glob(f"*/{device_id}-*"):
+                path.unlink(missing_ok=True)
+
+    await hass.async_add_executor_job(erase)
 
 
 def _use(path: Path) -> bool:
@@ -553,7 +595,8 @@ def _failures(entry: TapoKasaConfigEntry, *, quiet: bool) -> Iterator[None]:
 
     A failure of the client means the device could not serve the request; a
     Home Assistant error comes from the media service of a config entry
-    that unloaded meanwhile.
+    that unloaded or let the device go meanwhile, or at whose address another
+    device answers.
     """
     try:
         yield
@@ -641,9 +684,9 @@ class TapoKasaRecordingView(HomeAssistantView):
         Unknown identifiers give 404 Not Found, a recording that may still
         be written and is not cached 409 Conflict, a device that fails 502
         Bad Gateway, a thumbnail asked while a recording or a listing waits
-        for the device, or a config entry that unloads meanwhile, 503
-        Service Unavailable, and a failed conversion 500 Internal Server
-        Error.
+        for the device, a config entry that unloads or lets the device go
+        meanwhile, or one at whose address another device answers, 503 Service
+        Unavailable, and a failed conversion 500 Internal Server Error.
         """
         if (key := recording_key(entry_id, device_id, day, start, end)) is None or (
             located := locate_device(self.hass, entry_id, device_id)
@@ -676,7 +719,7 @@ class TapoKasaRecordingView(HomeAssistantView):
         The end is read on the clock of the device, moved to the clock of
         Home Assistant by the offset of the device clock.
         """
-        return recording_in_progress(end, await self._async_offset(entry, coordinator))
+        return _recording_in_progress(end, await self._async_offset(entry, coordinator))
 
     async def _async_offset(
         self, entry: TapoKasaConfigEntry, coordinator: TapoKasaCoordinator
@@ -685,7 +728,8 @@ class TapoKasaRecordingView(HomeAssistantView):
 
         The offset measured last stands for a few minutes, after which the
         device clock is read again, at once. A device whose clock cannot be
-        read is given none, which is logged once for its entry.
+        read is given none, which is logged once for its entry, and so is one
+        whose address another device took, whose clock the client leaves alone.
         """
         state = self._devices[entry.entry_id, coordinator.device.info.device_id]
         if (
@@ -725,8 +769,10 @@ class TapoKasaRecordingView(HomeAssistantView):
         """Return the days that have recordings on the memory card of a device.
 
         The days are those of the device up to its own today, the oldest
-        first. Client errors are raised as they are, and the translated
-        HomeAssistantError of a media service closed meanwhile as well.
+        first. Client errors are raised as they are, and so is the translated
+        HomeAssistantError of a media service closed meanwhile, of a device the
+        entry let go meanwhile, or of an entry at whose address another device
+        answers.
         """
         async with self._async_device(entry, coordinator, urgent=True) as (_, media):
             return await media.recordings.async_days(
@@ -758,20 +804,19 @@ class TapoKasaRecordingView(HomeAssistantView):
     ) -> AsyncIterator[tuple[_DeviceState, TapoKasaDeviceMedia]]:
         """Wait for the turn of a device and yield its state and media service.
 
-        A request that is not urgent is refused with 503 when its turn
-        comes while an urgent one waits. The media service of the entry is
-        taken before the wait, while the entry is known to be loaded: once
-        the entry unloaded, it raises a translated HomeAssistantError
-        instead of opening a session.
+        A request that is not urgent is refused with 503 when its turn comes
+        while an urgent one waits. The media service is the one of the
+        coordinator, whose entry was loaded before the wait: once that entry
+        unloaded or let the coordinator go, it raises a translated
+        HomeAssistantError instead of opening a session.
         """
         state = self._devices[entry.entry_id, coordinator.device.info.device_id]
-        media = entry.runtime_data.media
         state.urgent += urgent
         try:
             async with state.lock:
                 if state.urgent and not urgent:
                     raise web.HTTPServiceUnavailable
-                yield state, await media.async_get(entry, coordinator)
+                yield state, await coordinator.async_media()
         finally:
             state.urgent -= urgent
 
@@ -830,9 +875,11 @@ class TapoKasaRecordingView(HomeAssistantView):
 
         The recording must be one the device lists for its day. A recording
         searches its day again; a thumbnail reuses a recent listing and
-        gives way to the recordings and listings that wait for the device.
+        gives way to the recordings and listings that wait for the device. A
+        file whose recording was erased meanwhile is deleted, which gives 404.
         """
         video = kind is TapoKasaRecordingFormat.VIDEO
+        erasures = self.hass.data.setdefault(_ERASURES, Counter())
         with _failures(entry, quiet=not video):
             async with self._async_device(entry, coordinator, urgent=video) as (
                 state,
@@ -840,12 +887,18 @@ class TapoKasaRecordingView(HomeAssistantView):
             ):
                 if await self.hass.async_add_executor_job(_use, path):
                     return
+                erased = erasures[key.device_id]
                 recording = await self._async_listed(state, media, key, reuse=not video)
                 await (
                     self._async_convert(entry, coordinator, media, key, path)
                     if video
                     else self._async_capture(media, recording, path)
                 )
+                if erasures[key.device_id] != erased:
+                    await self.hass.async_add_executor_job(
+                        partial(path.unlink, missing_ok=True)
+                    )
+                    raise web.HTTPNotFound
         await self.hass.async_add_executor_job(_clean, _cache_folder(self.hass), path)
 
     async def _async_capture(

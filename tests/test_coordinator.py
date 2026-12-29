@@ -1,9 +1,9 @@
 """Tests of the coordinators of the Tapo / Kasa integration."""
 
 import ast
-from asyncio import gather
+from asyncio import Event as AsyncEvent, gather, sleep, timeout
 from base64 import b64encode
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from copy import deepcopy
 from dataclasses import replace
 from datetime import date, timedelta
@@ -14,10 +14,11 @@ from inspect import get_annotations
 from itertools import count
 from json import dumps, loads
 import logging
+from operator import attrgetter
 from pathlib import Path
 from string import Formatter
 from typing import Any, Final
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from weakref import ref
 from zoneinfo import ZoneInfo
 
@@ -31,9 +32,9 @@ from custom_components.tapo_kasa.client import (
     TapoKasaChildFailureError,
     TapoKasaChildOfflineError,
     TapoKasaCompatibilityError,
-    TapoKasaConnection,
     TapoKasaConnectionError,
     TapoKasaDeviceError,
+    TapoKasaDeviceKind,
     TapoKasaDialect,
     TapoKasaDroppedError,
     TapoKasaEncryption,
@@ -41,6 +42,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaOtherDeviceError,
     TapoKasaQuery,
     TapoKasaResponseError,
     TapoKasaRetryableError,
@@ -58,8 +60,10 @@ from custom_components.tapo_kasa.const import (
     BATTERY_UPDATE_INTERVAL,
     CHILD_ADOPTION_WINDOW,
     CHILD_REMOVAL_LISTS,
+    CONF_KIND,
     DOMAIN,
     HUB_UPDATE_INTERVAL,
+    SIGNAL_INHERITED,
     SIGNAL_NEW_DEVICE,
     UPDATE_INTERVAL,
 )
@@ -70,15 +74,34 @@ from custom_components.tapo_kasa.coordinator import (
     TapoKasaCoordinator,
     TapoKasaTriggerCallback,
     TapoKasaTriggerPoller,
-    async_follow_reachability,
+    entry_key,
+)
+from custom_components.tapo_kasa.entity import async_execute
+from custom_components.tapo_kasa.failures import (
     credentials_refused,
     error_translation,
     lockout_delay,
-    renewed_connection,
+)
+from custom_components.tapo_kasa.handover import async_inherit
+from custom_components.tapo_kasa.hub_events import TapoKasaHubEvents
+from custom_components.tapo_kasa.identity import link_identifier, mac_identifier
+from custom_components.tapo_kasa.issues import async_follow_reachability, entry_scope
+from custom_components.tapo_kasa.listing import (
+    async_listing_hub,
+    async_shows,
+    product_names,
+)
+from custom_components.tapo_kasa.placement import (
+    async_apply_placement,
+    async_place_device,
+)
+from custom_components.tapo_kasa.products import (
+    async_claiming_entries,
+    async_product_entries,
+    listed_under,
     shown_name,
 )
-from custom_components.tapo_kasa.entity import async_execute
-from custom_components.tapo_kasa.hub_events import TapoKasaHubEvents
+from custom_components.tapo_kasa.record import TapoKasaProductRecord, TapoKasaRecord
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
@@ -86,6 +109,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import (
+    RELOAD_AFTER_UPDATE_DELAY,
     SOURCE_IGNORE,
     SOURCE_REAUTH,
     ConfigEntry,
@@ -102,16 +126,26 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     Platform,
 )
-from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryError,
+    HomeAssistantError,
+)
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
 )
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
+from homeassistant.helpers.registry import SAVE_DELAY, SAVE_DELAY_LONG
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.file import WriteError
 
 from .conftest import (
     ATTEMPTS,
@@ -119,6 +153,7 @@ from .conftest import (
     ENTRY_ID,
     GARDEN_APART,
     GENERAL_HUB,
+    GIVE_UP_REFUSALS,
     HOURLY_REFRESHES,
     HUB_CAMERA_ID,
     HUB_FIXTURE,
@@ -132,22 +167,30 @@ from .conftest import (
     SUSPENSION,
     UNKNOWN_CODE,
     UNLISTED_ID,
+    Gate,
     advance,
     apart_refusals,
+    async_add_own_entry,
     config_entry_of,
-    connection_of,
+    encryption_of,
     entry_data,
     flow_sources,
+    give_unpair_button,
     give_up,
+    identifier_of,
+    identity,
     setup_integration,
     state_of,
     until_held,
+    until_reached,
+    wire_of,
 )
 from .fake_device import (
     CHILD_LIST,
     COMPONENT_LIST,
     COMPONENT_LIST_KEY,
     FakeDevice,
+    fixture_content,
     general_entries,
     general_without_list,
     listed_entries,
@@ -223,7 +266,7 @@ PAIRED_ID: Final = "5A1E0B4C3D2F1A0B9C8D7E6F5A4B3C2D1E0F9A8B"
 # within the window, one more than the SMART hub pairs at its setup, and the
 # constant they patch for it.
 ROOM: Final = 3
-ROOM_CONSTANT: Final = f"custom_components.{DOMAIN}.coordinator.CHILD_ADOPTIONS"
+ROOM_CONSTANT: Final = f"custom_components.{DOMAIN}.hub.CHILD_ADOPTIONS"
 
 # Rounds in which the SMART hub of those tests replaces the copies of its
 # motion sensor by new ones, and the copies it lists in each round.
@@ -277,10 +320,16 @@ SESSION_LINES: Final = {
     "opened": (f"{INTEGRATION_LOGGER}.client.klap", "KLAP session opened"),
 }
 
-# Identifiers of the registry entries of the hub of the camera family and of
-# the camera paired with it.
-HUB_DEVICE: Final = (DOMAIN, ENTRY_ID)
-HUB_CAMERA: Final = (DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}")
+# Key of the hub of the camera family, and the identifiers of its registry
+# device and of the camera paired with it: the link to the hub, which the
+# camera carries besides its own key. The key of the camera, its MAC
+# address, keys its entities, and the scope of its repair issues is the
+# entry and the device id the hub lists it with.
+HUB_KEY: Final = identifier_of(HUB_FIXTURE)[0]
+HUB_DEVICE: Final = (DOMAIN, HUB_KEY)
+HUB_CAMERA: Final = (DOMAIN, link_identifier(HUB_KEY, HUB_CAMERA_ID))
+HUB_CAMERA_KEY: Final = identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)[0]
+HUB_CAMERA_SCOPE: Final = entry_scope(ENTRY_ID, HUB_CAMERA_ID)
 
 # Error code a device of the SMART family answers for parameters it refuses.
 SMART_REFUSED: Final = -1008
@@ -292,25 +341,111 @@ SOUND_CARD_STATES: Final = ("normal", "full", "formatting", "recording", "offlin
 # Settings a camera listed apart has an entity for, by key.
 APART_SETTINGS: Final = ("hub_recording", "continuous_recording", "backup_wifi")
 
-# Key of the record the entry keeps of the cameras its hub lists apart, in
-# the storage of Home Assistant, and the record as the setup of the camera
-# hub that lists cameras apart writes it.
+# Key of the record the entry keeps of the cameras its hub lists, in the
+# storage of Home Assistant, its version, the keys of the cameras the camera
+# hub lists apart, their MAC addresses, and the record as the setup of that
+# hub writes it.
 RECORD: Final = f"{DOMAIN}.{ENTRY_ID}"
-RECORDED_APART: Final = [f"{ENTRY_ID}_{GARDEN_APART}", f"{ENTRY_ID}_{PORCH_APART}"]
+RECORD_VERSION: Final = 1
+GARDEN_KEY: Final = identifier_of(GENERAL_HUB, GARDEN_APART)[0]
+PORCH_KEY: Final = identifier_of(GENERAL_HUB, PORCH_APART)[0]
+RECORDED_APART: Final = {
+    "products": {
+        GARDEN_APART: {"key": GARDEN_KEY, "apart": True},
+        PORCH_APART: {"key": PORCH_KEY, "apart": True},
+    },
+    "inherited": [],
+}
+
+# Time after which Home Assistant has stored a change of its registries, until
+# when the record of a hub holds the keys of the products it removed entities of.
+REGISTRIES_STORED: Final = timedelta(seconds=SAVE_DELAY_LONG + SAVE_DELAY)
 
 # Fixture of an H500 that lists a temperature and humidity sensor in its
 # child list, and the identifier of that sensor.
 SENSOR_HUB: Final = "hub_h500"
 HUB_CLIMATE_ID: Final = "6FA7F723D580C0B3BECDE8A1084E577C2A571C88"
 
-# Loggers of the coordinators of the integration.
-LOGGER: Final = f"custom_components.{DOMAIN}.coordinator"
+# Loggers of the coordinators of the integration, and of the modules that do a
+# part of the work of the one of a hub.
+LOGGERS: Final = frozenset(
+    f"{INTEGRATION_LOGGER}.{module}"
+    for module in ("coordinator", "hub", "placement", "record")
+)
 
 
 @pytest.fixture(name="platforms")
 def platforms_fixture() -> list[Platform]:
     """Limit the integration to one platform, whose entities show the outcome."""
     return [Platform.SWITCH]
+
+
+def _root(entry: ConfigEntry) -> tuple[str, str]:
+    """Return the identifier of the registry device of the device of an entry."""
+    assert entry.unique_id is not None
+    return DOMAIN, entry.unique_id
+
+
+def _linked(entry: ConfigEntry, device_id: str) -> tuple[str, str]:
+    """Return the identifier linking a device to the hub of an entry."""
+    assert entry.unique_id is not None
+    return DOMAIN, link_identifier(entry.unique_id, device_id)
+
+
+def _former(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    device_id: str = "former",
+    key: str | None = None,
+    owner: str = ENTRY_ID,
+    *,
+    camera: bool = False,
+) -> dr.DeviceEntry:
+    """Register a device linked to the hub of an entry, as an earlier setup left it.
+
+    The registry device of the hub comes first, for the device to be linked
+    to it: the device of a hub is found by the key of its entry. A camera
+    known by its MAC address is given with it as its key, and the device
+    belongs to the entry of the hub unless told, else to that of the camera.
+    A device without key that is not said to be a camera is a sub-GHz one, with
+    the button that unpairs it.
+    """
+    registry = dr.async_get(hass)
+    hub = registry.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={_root(entry)}
+    )
+    former = registry.async_get_or_create(
+        config_entry_id=owner,
+        identifiers={
+            _linked(entry, device_id),
+            *(() if key is None else [(DOMAIN, key)]),
+        },
+        connections=None if key is None else {(dr.CONNECTION_NETWORK_MAC, key)},
+        via_device_id=hub.id,
+    )
+    if key is None and not camera:
+        give_unpair_button(hass, former)
+    return former
+
+
+def _stored(products: dict[str, tuple[str, bool]]) -> dict[str, Any]:
+    """Return a record of the cameras a hub lists, as the storage keeps it.
+
+    Each camera is given by its device id, with its key and whether the hub
+    lists it apart.
+    """
+    return {
+        "version": RECORD_VERSION,
+        "minor_version": 1,
+        "key": RECORD,
+        "data": {
+            "products": {
+                device_id: {"key": key, "apart": apart}
+                for device_id, (key, apart) in products.items()
+            },
+            "inherited": [],
+        },
+    }
 
 
 async def _async_refused_removal(
@@ -339,6 +474,16 @@ def _without(device_id: str) -> Callable[[list[JsonObject]], list[JsonObject]]:
     """Return the edit of a child list that leaves one device out."""
     return lambda entries: [
         entry for entry in entries if entry.get("device_id") != device_id
+    ]
+
+
+def _identified(
+    earlier: str, later: str
+) -> Callable[[list[JsonObject]], list[JsonObject]]:
+    """Return the edit of a child list that lists one device under a new identifier."""
+    return lambda entries: [
+        entry | {"device_id": later} if entry.get("device_id") == earlier else entry
+        for entry in entries
     ]
 
 
@@ -458,7 +603,7 @@ def _coordinator_logs(caplog: pytest.LogCaptureFixture, level: int) -> list[str]
     return [
         record.getMessage()
         for record in caplog.records
-        if record.name == LOGGER and record.levelno >= level
+        if record.name in LOGGERS and record.levelno >= level
     ]
 
 
@@ -773,6 +918,7 @@ def _read_uses(path: Path) -> set[tuple[str, str | None, TapoKasaQuery]]:
         ),
         (TapoKasaConnectionError(), "cannot_connect", {}, None, False),
         (TapoKasaTimeoutError(), "cannot_connect", {}, None, False),
+        (TapoKasaOtherDeviceError(), "unexpected_device", {}, None, False),
         (TapoKasaResponseError(), "invalid_response", {}, None, False),
         (
             TapoKasaCompatibilityError(),
@@ -970,6 +1116,9 @@ async def test_hub_interval_follows_children(
         (_refuse_identity, (1, 1), "invalid_params"),
     ],
 )
+@pytest.mark.parametrize(
+    "late", [timedelta(0), timedelta(seconds=1)], ids=["on_time", "late"]
+)
 async def test_update_failure(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -980,20 +1129,22 @@ async def test_update_failure(
     fail: Callable[[PassthroughWire, FakeDevice, int], None],
     attempts: tuple[int, int],
     key: str,
+    late: timedelta,
 ) -> None:
     """Test failed refreshes in a row, then the one after them that succeeds.
 
-    The first failure keeps the readings and is only logged at debug level;
-    the second one makes the entities unavailable. Each refresh fails on
-    exactly the attempts it makes, so that the one after them finds the
-    device answering.
+    The first failure keeps the readings and is only logged at debug level,
+    whether the refresh starts on time or somewhat late, as Home Assistant
+    starts it; the second one makes the entities unavailable. Each refresh
+    fails on exactly the attempts it makes, so that the one after them finds
+    the device answering.
     """
-    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    caplog.set_level(logging.DEBUG, logger=INTEGRATION_LOGGER)
     (coordinator,) = init_integration.runtime_data.coordinators.values()
     first, second = attempts
 
     fail(camera_wire, fake_device, first)
-    await advance(hass, freezer)
+    await advance(hass, freezer, UPDATE_INTERVAL + late)
     assert coordinator.last_update_success
     assert isinstance(coordinator.last_exception, TapoKasaError)
     assert coordinator.failures == 1
@@ -1022,23 +1173,34 @@ async def test_update_failure(
     assert not flow_sources(hass)
 
 
+@pytest.mark.parametrize(
+    ("age", "state"),
+    [
+        (2 * UPDATE_INTERVAL, STATE_ON),
+        (2 * UPDATE_INTERVAL + timedelta(seconds=1), STATE_UNAVAILABLE),
+    ],
+    ids=["within_two_intervals", "beyond"],
+)
 async def test_failure_long_after_last_success(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     init_integration: TapoKasaConfigEntry,
     camera_wire: PassthroughWire,
+    age: timedelta,
+    state: str,
 ) -> None:
     """Test that a failure after a long silence makes the entities unavailable at once.
 
-    The readings of the latest successful refresh are too old to be shown.
+    The readings of the latest successful refresh are too old to be shown
+    once they date back more than two refresh intervals.
     """
     (coordinator,) = init_integration.runtime_data.coordinators.values()
     _drop_connection(camera_wire, FakeDevice(), ATTEMPTS)
 
-    await advance(hass, freezer, 3 * UPDATE_INTERVAL)
+    await advance(hass, freezer, age)
 
-    assert not coordinator.last_update_success
-    assert hass.states.get("switch.living_room_camera_led").state == STATE_UNAVAILABLE
+    assert coordinator.failures == 1
+    assert hass.states.get("switch.living_room_camera_led").state == state
 
 
 async def test_refused_credentials_start_reauth(
@@ -1260,12 +1422,19 @@ async def test_compatibility_turned_off_reloads_entry(
 async def test_child_failure_reloads_entry_once(
     hass: HomeAssistant, init_integration: TapoKasaConfigEntry
 ) -> None:
-    """Test that a login scheme refused through any device reloads the entry once."""
+    """Test that a login scheme refused through any device reloads the entry once.
+
+    The first device that meets it, a child of the hub, has the entry
+    reloaded, and none of those that meet it next, the hub included.
+    """
     coordinators = init_integration.runtime_data.coordinators
+    *children, hub = reversed(coordinators.values())
+    assert all(child.hub is hub for child in children)
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        for coordinator in reversed(coordinators.values()):
+        for coordinator in (*children, hub):
             coordinator.async_handle_failure(TapoKasaCompatibilityError())
+            reload.assert_called_once_with(ENTRY_ID)
             coordinator.async_handle_failure(TapoKasaUnsupportedError(scheme="tpap"))
             coordinator.async_handle_failure(TapoKasaConnectionError())
 
@@ -1283,11 +1452,12 @@ async def test_child_removed_then_listed_again(
 ) -> None:
     """Test a camera the hub stops listing, then lists again, without a reload.
 
-    It goes out of reach at the first list without it and leaves the entry,
-    with its device and its entities, after enough lists in a row. Listed
-    again, it comes back with them.
+    It goes out of reach at the first list without it and leaves the entry
+    with its entities after enough lists in a row, its registry device kept
+    without the hub as the device of a camera is. Listed again, it comes
+    back with its entities on that device.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     coordinators = init_integration.runtime_data.coordinators
     hub = coordinators[init_integration.runtime_data.device.info.device_id]
     listing = fake_device.responses["getChildDeviceList"]
@@ -1311,9 +1481,9 @@ async def test_child_removed_then_listed_again(
 
         assert init_integration.state is ConfigEntryState.LOADED
         assert HUB_CAMERA_ID not in coordinators
-        assert (
-            device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID) is None
-        )
+        kept = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+        assert kept is not None
+        assert kept.via_device_id is None
         assert hass.states.get("switch.garden_camera_led") is None
         assert hass.states.get("switch.hallway_hub_led").state == STATE_ON
         assert signals == [None]
@@ -1324,7 +1494,7 @@ async def test_child_removed_then_listed_again(
             == 1
         )
         assert (
-            "Removing Garden camera, which Hallway hub no longer lists"
+            "Letting Garden camera go, which Hallway hub no longer lists"
             in _coordinator_logs(caplog, logging.INFO)
         )
 
@@ -1338,6 +1508,7 @@ async def test_child_removed_then_listed_again(
     assert signals == [None, None]
     hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
     camera_entry = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    assert camera_entry.id == kept.id
     assert camera_entry.via_device_id == hub_entry.id
     assert hass.states.get("switch.garden_camera_led").state == STATE_ON
 
@@ -1372,8 +1543,7 @@ async def test_registry_follows_identity(
     The new firmware of the hub also schedules the reload of the entry, left
     out here so that the camera is read at its own pace.
     """
-    hub = (DOMAIN, ENTRY_ID)
-    camera = (DOMAIN, f"{ENTRY_ID}_{HUB_CAMERA_ID}")
+    hub, camera = HUB_DEVICE, HUB_CAMERA
     child = fake_device.children[HUB_CAMERA_ID]
     fake_device.set("getDeviceInfo", _renamed(fake_device, "Attic hub", "1.4.0"))
     child.set("getDeviceInfo", _renamed(child, "Porch camera", "1.3.0"))
@@ -1409,7 +1579,7 @@ async def test_shown_name(
 ) -> None:
     """Test that a device shows the name the user gave it, then its registry name."""
     device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, init_integration.entry_id), init_integration.entry_id
+        _root(init_integration), init_integration.entry_id
     )
     assert device is not None
     assert (
@@ -1426,6 +1596,7 @@ async def test_shown_name(
 def test_shown_name_without_device() -> None:
     """Test that a device missing from the registry shows the default."""
     assert shown_name(None, "Reported") == "Reported"
+    assert shown_name(None) == "a device without a name"
 
 
 @pytest.mark.usefixtures("log_hunt")
@@ -1446,7 +1617,7 @@ async def test_new_firmware_reloads_entry_once(
     firmware the reloaded entry reads at its connection. The log names both
     versions.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     runtime = init_integration.runtime_data
     installed = runtime.device.info.sw_version
     interval = runtime.coordinators[runtime.device.info.device_id].update_interval
@@ -1538,7 +1709,7 @@ async def test_power_source_change_reloads_entry_once(
     which sets the doorbell up for its new source; the same source read
     again reloads nothing.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     _hybrid(fake_device, before)
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
@@ -1652,7 +1823,10 @@ async def test_reloaded_entry_reads_new_components(
         },
     )
     led = partial(
-        entity_registry.async_get_entity_id, Platform.SWITCH, DOMAIN, f"{ENTRY_ID}_led"
+        entity_registry.async_get_entity_id,
+        Platform.SWITCH,
+        DOMAIN,
+        f"{mock_config_entry.unique_id}_led",
     )
     await setup_integration(hass, mock_config_entry)
     assert led() is None
@@ -1696,7 +1870,7 @@ async def test_firmware_read_during_setup_never_reloads(
     mock_config_entry.add_to_hass(hass)
     device_registry.async_get_or_create(
         config_entry_id=ENTRY_ID,
-        identifiers={(DOMAIN, ENTRY_ID)},
+        identifiers={_root(mock_config_entry)},
         sw_version="0.9.0 Build 200101 Rel.10101n",
     )
 
@@ -1710,7 +1884,7 @@ async def test_firmware_read_during_setup_never_reloads(
     assert len(fake_device.requests(method)) > 2
     assert mock_config_entry.runtime_data.device.info.sw_version == NEW_FIRMWARE
     device_entry = device_registry.async_get_device_by_identifier(
-        (DOMAIN, ENTRY_ID), ENTRY_ID
+        _root(mock_config_entry), ENTRY_ID
     )
     assert device_entry is not None
     assert device_entry.sw_version == NEW_FIRMWARE
@@ -1729,7 +1903,7 @@ async def test_first_firmware_reported_taken_without_reload(
     The first version it reports is taken as the one of the entry, a read
     without a version changes nothing, and a later change reloads the entry.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     installed = fake_device.identity[FIRMWARE_MEMBER[fake_device.dialect]]
     fake_device.set(*_running(fake_device, None))
     await setup_integration(hass, mock_config_entry)
@@ -1807,7 +1981,7 @@ async def test_child_firmware_reloads_nothing(
     assert len(fake_device.requests(components)) > reads
     assert {
         device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{device_id}"), ENTRY_ID
+            _linked(init_integration, device_id), ENTRY_ID
         ).sw_version
         for device_id in (HUB_CAMERA_ID, HUB_SENSOR_ID)
     } == {NEW_FIRMWARE}
@@ -1874,7 +2048,7 @@ async def test_identity_changed_before_registration(
 
     assert (
         device_registry.async_get_device_by_identifier(
-            (DOMAIN, ENTRY_ID), ENTRY_ID
+            _root(mock_config_entry), ENTRY_ID
         ).sw_version
         == "1.5.0"
     )
@@ -1884,7 +2058,7 @@ async def _async_snapshot(
     entry: TapoKasaConfigEntry, coordinator: TapoKasaCoordinator
 ) -> bytes:
     """Return a still of the device of a coordinator, through its shared media."""
-    media = await entry.runtime_data.media.async_get(entry, coordinator)
+    media = await coordinator.async_media()
     return await media.session.async_snapshot(
         user_id=await media.recordings.async_user_id()
     )
@@ -1897,8 +2071,8 @@ async def test_media_shared_by_device(
     runtime = init_integration.runtime_data
     (coordinator,) = runtime.coordinators.values()
 
-    media = await runtime.media.async_get(init_integration, coordinator)
-    assert await runtime.media.async_get(init_integration, coordinator) is media
+    media = await coordinator.async_media()
+    assert await coordinator.async_media() is media
     assert media.recordings.device is coordinator.device
     assert media.recordings.time_zone == ZoneInfo("Europe/Paris")
     assert not media_wire.dials
@@ -1924,7 +2098,7 @@ async def test_media_day_search_names_the_session_client(
         "searchVideoOfDay",
         [refused, refused, {"playback": {"search_video_results": []}}],
     )
-    media = await runtime.media.async_get(init_integration, coordinator)
+    media = await coordinator.async_media()
 
     assert await media.recordings.async_recordings(date(2025, 12, 20)) == ()
 
@@ -1946,8 +2120,8 @@ async def test_media_concurrent_first_calls(
     (coordinator,) = runtime.coordinators.values()
 
     first, second = await gather(
-        runtime.media.async_get(init_integration, coordinator),
-        runtime.media.async_get(init_integration, coordinator),
+        coordinator.async_media(),
+        coordinator.async_media(),
     )
 
     assert first is second
@@ -1962,8 +2136,8 @@ async def test_media_of_hub_child(
     hub = runtime.coordinators[runtime.device.info.device_id]
     camera = runtime.coordinators[HUB_CAMERA_ID]
 
-    hub_media = await runtime.media.async_get(init_integration, hub)
-    camera_media = await runtime.media.async_get(init_integration, camera)
+    hub_media = await hub.async_media()
+    camera_media = await camera.async_media()
     assert camera_media is not hub_media
     assert camera_media.recordings.device is camera.device
     assert camera_media.recordings.time_zone == ZoneInfo("Europe/Paris")
@@ -1989,17 +2163,18 @@ async def test_media_of_hub_child_let_go(
     """Test that a camera of the hub let go closes its connection through the hub.
 
     The entry lets it go after enough complete lists without it, or as the
-    user removes it once the latest complete list missed it. The media
-    service of the hub stays as it is, and the camera listed again gets a
-    new one.
+    user removes it once the latest complete list missed it. The coordinator
+    let go gives no media service any more, the one of the hub stays as it
+    is, and the camera listed again gets a new one.
     """
     runtime = init_integration.runtime_data
     coordinators = runtime.coordinators
     hub = coordinators[runtime.device.info.device_id]
     listing = fake_device.responses["getChildDeviceList"]
-    hub_media = await runtime.media.async_get(init_integration, hub)
-    media = await runtime.media.async_get(init_integration, coordinators[HUB_CAMERA_ID])
-    assert await _async_snapshot(init_integration, coordinators[HUB_CAMERA_ID]) == JPEG
+    hub_media = await hub.async_media()
+    former = coordinators[HUB_CAMERA_ID]
+    media = await former.async_media()
+    assert await _async_snapshot(init_integration, former) == JPEG
     link = media_wire.last
 
     _relist(fake_device, _without(HUB_CAMERA_ID))
@@ -2019,15 +2194,57 @@ async def test_media_of_hub_child_let_go(
     assert link.closed
     with pytest.raises(TapoKasaConnectionError):
         await media.session.async_snapshot(user_id=1)
+    with pytest.raises(HomeAssistantError) as raised:
+        await former.async_media()
+    assert raised.value.translation_domain == DOMAIN
+    assert raised.value.translation_key == "request_failed"
+    assert MESSAGES["request_failed"]["message"]
     assert len(media_wire.dials) == 1
-    assert await runtime.media.async_get(init_integration, hub) is hub_media
+    assert await hub.async_media() is hub_media
 
     fake_device.set("getChildDeviceList", listing)
     await advance(hass, freezer, HUB_UPDATE_INTERVAL)
     camera = coordinators[HUB_CAMERA_ID]
-    assert await runtime.media.async_get(init_integration, camera) is not media
+    assert await camera.async_media() is not media
     assert await _async_snapshot(init_integration, camera) == JPEG
     assert len(media_wire.dials) == 2
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_media_refused_to_a_call_overtaken_by_the_removal(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    init_integration: TapoKasaConfigEntry,
+) -> None:
+    """Test a call for the media service of a camera the user removes meanwhile.
+
+    The session of the camera was left when the turn of the call comes, which
+    opens no other one: the camera the hub lists again gets a media service
+    that reads the device its new coordinator refreshes.
+    """
+    coordinators = init_integration.runtime_data.coordinators
+    former = coordinators[HUB_CAMERA_ID]
+    await former.async_media()
+    waiting, released = AsyncEvent(), AsyncEvent()
+
+    async def async_wait(_name: str) -> None:
+        """Hold the call until the test lets it go on."""
+        waiting.set()
+        await released.wait()
+
+    with patch.object(dt_util, "async_get_time_zone", async_wait):
+        call = hass.async_create_task(former.async_media())
+        await waiting.wait()
+        await former.async_forget()
+        released.set()
+        with pytest.raises(HomeAssistantError) as raised:
+            await call
+    assert raised.value.translation_key == "request_failed"
+
+    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    camera = coordinators[HUB_CAMERA_ID]
+    assert camera is not former
+    assert (await camera.async_media()).recordings.device is camera.device
 
 
 @pytest.mark.parametrize(
@@ -2052,11 +2269,11 @@ async def test_media_time_zone_follows_device(
     """
     runtime = init_integration.runtime_data
     (coordinator,) = runtime.coordinators.values()
-    media = await runtime.media.async_get(init_integration, coordinator)
+    media = await coordinator.async_media()
 
     fake_device.set("getTimezone", answer)
     await advance(hass, freezer)
-    assert await runtime.media.async_get(init_integration, coordinator) is media
+    assert await coordinator.async_media() is media
     assert media.recordings.time_zone is dt_util.get_default_time_zone()
     assert media.recordings.time_zone != ZoneInfo("Europe/Paris")
 
@@ -2065,7 +2282,7 @@ async def test_media_time_zone_follows_device(
         {"system": {"basic": {"timezone": "UTC-05:00", "zone_id": "America/Toronto"}}},
     )
     await advance(hass, freezer)
-    await runtime.media.async_get(init_integration, coordinator)
+    await coordinator.async_media()
     assert media.recordings.time_zone == ZoneInfo("America/Toronto")
 
 
@@ -2082,15 +2299,15 @@ async def test_media_time_zone_while_refused(
     """
     runtime = init_integration.runtime_data
     (coordinator,) = runtime.coordinators.values()
-    media = await runtime.media.async_get(init_integration, coordinator)
+    media = await coordinator.async_media()
 
     fake_device.set("getTimezone", REFUSED)
     await advance(hass, freezer)
-    await runtime.media.async_get(init_integration, coordinator)
+    await coordinator.async_media()
     assert media.recordings.time_zone == ZoneInfo("Europe/Paris")
 
     await give_up(hass, freezer, runtime.device, catalog.TIMEZONE)
-    await runtime.media.async_get(init_integration, coordinator)
+    await coordinator.async_media()
     assert media.recordings.time_zone is dt_util.get_default_time_zone()
 
 
@@ -2100,7 +2317,7 @@ async def test_media_closed_at_unload(
     """Test that unloading the entry closes the media connections for good."""
     runtime = init_integration.runtime_data
     (coordinator,) = runtime.coordinators.values()
-    media = await runtime.media.async_get(init_integration, coordinator)
+    media = await coordinator.async_media()
     assert await _async_snapshot(init_integration, coordinator) == JPEG
 
     assert await hass.config_entries.async_unload(init_integration.entry_id)
@@ -2111,7 +2328,7 @@ async def test_media_closed_at_unload(
         await media.session.async_snapshot(user_id=1)
     assert len(media_wire.dials) == 1
     with pytest.raises(HomeAssistantError) as raised:
-        await runtime.media.async_get(init_integration, coordinator)
+        await coordinator.async_media()
     assert raised.value.translation_domain == DOMAIN
     assert raised.value.translation_key == "media_closed"
     assert MESSAGES["media_closed"]["message"]
@@ -2130,130 +2347,8 @@ async def test_media_refused_after_unload_without_use(
     assert await hass.config_entries.async_unload(init_integration.entry_id)
 
     with pytest.raises(HomeAssistantError) as raised:
-        await runtime.media.async_get(init_integration, coordinator)
+        await coordinator.async_media()
     assert raised.value.translation_key == "media_closed"
-
-
-@pytest.mark.parametrize(
-    ("known", "found", "login_version"),
-    [
-        pytest.param(
-            (TapoKasaEncryption.PASSTHROUGH, 3),
-            (TapoKasaEncryption.PASSTHROUGH, 2),
-            3,
-            id="lower_generation_announced",
-        ),
-        pytest.param(
-            (TapoKasaEncryption.PASSTHROUGH, 3),
-            (TapoKasaEncryption.PASSTHROUGH, None),
-            3,
-            id="no_generation_announced",
-        ),
-        pytest.param(
-            (TapoKasaEncryption.PASSTHROUGH, 2),
-            (TapoKasaEncryption.PASSTHROUGH, 3),
-            3,
-            id="higher_generation_announced",
-        ),
-        pytest.param(
-            (TapoKasaEncryption.PASSTHROUGH, None),
-            (TapoKasaEncryption.TPAP, None),
-            None,
-            id="no_generation_known",
-        ),
-        pytest.param(
-            (TapoKasaEncryption.KLAP, 2),
-            (TapoKasaEncryption.KLAP, 1),
-            2,
-            id="klap",
-        ),
-        pytest.param(
-            (TapoKasaEncryption.AES, 2),
-            (TapoKasaEncryption.KLAP, None),
-            2,
-            id="key_exchange_to_klap",
-        ),
-        pytest.param(
-            (TapoKasaEncryption.KLAP, 2),
-            (TapoKasaEncryption.TPAP, None, TapoKasaDialect.SMART),
-            2,
-            id="klap_to_spake2p",
-        ),
-    ],
-)
-def test_renewed_connection(
-    known: tuple[TapoKasaEncryption, int | None],
-    found: tuple[TapoKasaEncryption, int | None]
-    | tuple[TapoKasaEncryption, int | None, TapoKasaDialect],
-    login_version: int | None,
-) -> None:
-    """Test that a login learned without credentials is taken at the known generation.
-
-    A stronger login scheme of the same dialect is taken, and a login
-    generation is never lowered.
-    """
-
-    def connection(
-        encryption: TapoKasaEncryption,
-        version: int | None,
-        dialect: TapoKasaDialect | None = None,
-    ) -> TapoKasaConnection:
-        """Return connection parameters of a scheme at a login generation."""
-        return replace(connection_of(encryption, dialect), login_version=version)
-
-    assert renewed_connection(connection(*known), probed := connection(*found)) == (
-        replace(probed, login_version=login_version)
-    )
-
-
-@pytest.mark.parametrize(
-    ("known", "found"),
-    [
-        pytest.param(
-            connection_of(TapoKasaEncryption.KLAP),
-            connection_of(TapoKasaEncryption.AES),
-            id="klap_to_key_exchange",
-        ),
-        pytest.param(
-            connection_of(TapoKasaEncryption.TPAP, TapoKasaDialect.SMART),
-            connection_of(TapoKasaEncryption.AES),
-            id="spake2p_to_key_exchange",
-        ),
-        pytest.param(
-            connection_of(TapoKasaEncryption.TPAP, TapoKasaDialect.SMART),
-            connection_of(TapoKasaEncryption.KLAP),
-            id="spake2p_to_klap",
-        ),
-        pytest.param(
-            connection_of(TapoKasaEncryption.TPAP),
-            replace(connection_of(TapoKasaEncryption.PASSTHROUGH), login_version=3),
-            id="camera_spake2p_to_digest_login",
-        ),
-        pytest.param(
-            connection_of(TapoKasaEncryption.PASSTHROUGH),
-            connection_of(TapoKasaEncryption.TPAP, TapoKasaDialect.SMART),
-            id="camera_to_smart",
-        ),
-        pytest.param(
-            connection_of(TapoKasaEncryption.KLAP),
-            connection_of(TapoKasaEncryption.TPAP),
-            id="smart_to_camera",
-        ),
-    ],
-)
-def test_renewed_connection_refuses_weaker_login(
-    known: TapoKasaConnection, found: TapoKasaConnection
-) -> None:
-    """Test that a weaker login learned without credentials is refused.
-
-    A weaker login scheme of the same dialect, or any scheme of another
-    dialect, is reported as a device the client does not support, without
-    a scheme to try instead.
-    """
-    with pytest.raises(TapoKasaUnsupportedError) as raised:
-        renewed_connection(known, found)
-
-    assert raised.value.scheme is None
 
 
 @pytest.mark.parametrize("fixture_name", [SMART_HUB])
@@ -2268,8 +2363,9 @@ async def test_sub_ghz_device_follows_hub(
 
     Its own refresh, which wakes the device, does not run for that; its
     listeners only hear of a change, and its registry entry takes the new
-    name and firmware, while a name the user gave stays. A device the user
-    removed by hand is not registered again.
+    name and firmware, while a name the user gave stays. A registry device
+    removed behind the back of the entry, while the hub lists the device,
+    comes back at the next hub refresh as Home Assistant restores it.
     """
     climate = init_integration.runtime_data.coordinators[CLIMATE_ID]
     published: list[float] = []
@@ -2313,7 +2409,13 @@ async def test_sub_ghz_device_follows_hub(
     )
     await advance(hass, freezer, HUB_UPDATE_INTERVAL)
     assert climate.device.info.name == "Attic climate"
-    assert climate.async_device_entry() is None
+    restored = climate.async_device_entry()
+    assert restored is not None
+    assert (restored.id, restored.name, restored.name_by_user) == (
+        device_entry.id,
+        "Attic climate",
+        "Pantry",
+    )
     unsubscribe()
 
 
@@ -2330,7 +2432,7 @@ async def test_child_out_of_reach_logged_once(
     Each change is logged once, however many refreshes of the hub list the
     device the same way, and every later change is logged again.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     climate = init_integration.runtime_data.coordinators[CLIMATE_ID]
 
     for _ in range(2):
@@ -2536,7 +2638,7 @@ async def test_new_devices_registered_at_a_bounded_pace(
     devices are registered once the earlier ones left the window, which is
     logged.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     events = async_capture_events(hass, dr.EVENT_DEVICE_REGISTRY_UPDATED)
     rounds = [
         [f"{turn:02X}{index:038X}" for index in range(COPIES)] for turn in range(ROUNDS)
@@ -2617,9 +2719,7 @@ async def test_registry_pruned_from_complete_list(
     read in full as the client waits for before it removes a child said so.
     """
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_former")}
-    )
+    former = _former(hass, mock_config_entry)
     fake_device.shifted.add(CHILD_LIST[fake_device.dialect])
 
     await hass.config_entries.async_setup(ENTRY_ID)
@@ -2652,11 +2752,13 @@ async def test_cameras_listed_apart_registered(
 ) -> None:
     """Test that each camera a hub lists apart is a device of the entry, linked to the hub.
 
-    It is registered under the entry and its own identifier, with its MAC
-    address, its alias and its model. Its entities are disabled, with
-    unique ids made of the entry, the camera and the setting they show.
+    It is registered under the entry with its MAC address, which keys it,
+    and its link to the hub, with its alias and its model. Its entities are
+    disabled, with unique ids made of its key and the setting they show.
     """
-    hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
+    hub_entry = device_registry.async_get_device_by_identifier(
+        _root(init_integration), ENTRY_ID
+    )
     coordinators = init_integration.runtime_data.coordinators
     hub_id = init_integration.runtime_data.device.info.device_id
 
@@ -2667,8 +2769,9 @@ async def test_cameras_listed_apart_registered(
     ):
         assert coordinators[device_id].hub is coordinators[hub_id]
         device_entry = device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{device_id}"), ENTRY_ID
+            (DOMAIN, mac), ENTRY_ID
         )
+        assert _linked(init_integration, device_id) in device_entry.identifiers
         assert device_entry.via_device_id == hub_entry.id
         assert device_entry.connections == {(dr.CONNECTION_NETWORK_MAC, mac)}
         assert (
@@ -2683,7 +2786,7 @@ async def test_cameras_listed_apart_registered(
                 entity_registry, device_entry.id, include_disabled_entities=True
             )
         } == {
-            f"{ENTRY_ID}_{device_id}_{key}": er.RegistryEntryDisabler.INTEGRATION
+            f"{mac}_{key}": er.RegistryEntryDisabler.INTEGRATION
             for key in APART_SETTINGS
         }
 
@@ -2705,9 +2808,11 @@ async def test_camera_listed_apart_with_the_mac_address_of_its_hub(
     await setup_integration(hass, mock_config_entry)
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
-    hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
+    hub_entry = device_registry.async_get_device_by_identifier(
+        _root(mock_config_entry), ENTRY_ID
+    )
     camera_entry = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+        _linked(mock_config_entry, GARDEN_APART), ENTRY_ID
     )
     assert hub_entry.connections == {(dr.CONNECTION_NETWORK_MAC, "02:00:00:00:a5:02")}
     assert camera_entry.connections == set()
@@ -2728,13 +2833,15 @@ async def test_camera_listed_apart_removed_then_listed_again(
     """Test cameras a hub stops listing apart, lists again and lists anew, without a reload.
 
     A camera missing from the list goes out of reach at the first list
-    without it and leaves the entry, with its device and its entities,
-    after enough lists in a row. Listed again, it comes back with the same
-    identifiers, and so does a camera listed for the first time.
+    without it and leaves the entry with its entities after enough lists in
+    a row, its registry device kept without the hub. Listed again, it comes
+    back on that device with the same unique ids, and a camera listed for
+    the first time with the MAC address of another one is keyed by its link
+    to the hub.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     coordinators = init_integration.runtime_data.coordinators
-    garden = (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}")
+    garden = _linked(init_integration, GARDEN_APART)
     unique_ids = {
         entity.unique_id
         for entity in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
@@ -2758,10 +2865,12 @@ async def test_camera_listed_apart_removed_then_listed_again(
         await advance(hass, freezer)
 
         assert GARDEN_APART not in coordinators
-        assert device_registry.async_get_device_by_identifier(garden, ENTRY_ID) is None
+        kept = device_registry.async_get_device_by_identifier(garden, ENTRY_ID)
+        assert kept is not None
+        assert kept.via_device_id is None
         assert signals == [None]
         assert (
-            "Removing Garden camera, which Hallway base no longer lists"
+            "Letting Garden camera go, which Hallway base no longer lists"
             in _coordinator_logs(caplog, logging.INFO)
         )
 
@@ -2778,22 +2887,22 @@ async def test_camera_listed_apart_removed_then_listed_again(
     assert [*coordinators][1:] == [PORCH_APART, GARDEN_APART, SHED_APART]
     assert coordinators[GARDEN_APART].online
     assert not coordinators[GARDEN_APART].unlisted
-    hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
+    hub_entry = device_registry.async_get_device_by_identifier(
+        _root(init_integration), ENTRY_ID
+    )
     for device_id in (GARDEN_APART, SHED_APART):
         device_entry = device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{device_id}"), ENTRY_ID
+            _linked(init_integration, device_id), ENTRY_ID
         )
         assert device_entry.via_device_id == hub_entry.id
-    assert (
-        device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{SHED_APART}"), ENTRY_ID
-        ).name
-        == "Shed"
-    )
+    assert device_registry.async_get(kept.id).via_device_id == hub_entry.id
+    shed = _linked(init_integration, SHED_APART)
+    assert coordinators[SHED_APART].identifier == shed[1]
+    assert device_registry.async_get_device_by_identifier(shed, ENTRY_ID).name == "Shed"
     assert {
         entity.unique_id
         for entity in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
-    } == unique_ids | {f"{ENTRY_ID}_{SHED_APART}_{key}" for key in APART_SETTINGS}
+    } == unique_ids | {f"{shed[1]}_{key}" for key in APART_SETTINGS}
     assert signals == [None, None]
 
 
@@ -2811,7 +2920,7 @@ async def test_camera_listed_apart_removed_by_hand(
     """
     coordinators = init_integration.runtime_data.coordinators
     garden = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+        _linked(init_integration, GARDEN_APART), ENTRY_ID
     )
     listing = [*general_entries(fake_device.responses)]
     refusal = await _async_refused_removal(hass, init_integration, garden)
@@ -2843,13 +2952,14 @@ async def test_cameras_listed_apart_no_more_in_an_answer_that_omits_the_list(
 
     Its section of these cameras without the list is an empty list read in
     full: the user removes a camera once the hub answers it, and the other
-    one leaves the entry, with its device, after enough of them in a row.
+    one leaves the entry after enough of them in a row, its registry device
+    kept without the hub.
     """
     coordinators = init_integration.runtime_data.coordinators
     garden = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+        _linked(init_integration, GARDEN_APART), ENTRY_ID
     )
-    porch = (DOMAIN, f"{ENTRY_ID}_{PORCH_APART}")
+    porch = _linked(init_integration, PORCH_APART)
     fake_device.set(catalog.GENERAL_CAMERAS.method, general_without_list())
 
     await advance(hass, freezer)
@@ -2864,7 +2974,9 @@ async def test_cameras_listed_apart_no_more_in_an_answer_that_omits_the_list(
     await advance(hass, freezer)
 
     assert PORCH_APART not in coordinators
-    assert device_registry.async_get_device_by_identifier(porch, ENTRY_ID) is None
+    kept = device_registry.async_get_device_by_identifier(porch, ENTRY_ID)
+    assert kept is not None
+    assert kept.via_device_id is None
 
 
 @pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
@@ -2889,7 +3001,7 @@ async def test_camera_listed_apart_on_a_hub_refusing_the_list(
     coordinators = init_integration.runtime_data.coordinators
     camera = coordinators[GARDEN_APART]
     garden = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+        _linked(init_integration, GARDEN_APART), ENTRY_ID
     )
     shown = {
         entity_id: state_of(hass, entity_id)
@@ -2985,10 +3097,12 @@ async def test_cameras_listed_apart_refused_at_the_setup(
         GARDEN_APART,
         PORCH_APART,
     ]
-    hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
+    hub_entry = device_registry.async_get_device_by_identifier(
+        _root(mock_config_entry), ENTRY_ID
+    )
     for device_id in (GARDEN_APART, PORCH_APART):
         device_entry = device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{device_id}"), ENTRY_ID
+            _linked(mock_config_entry, device_id), ENTRY_ID
         )
         assert device_entry.via_device_id == hub_entry.id
         assert {
@@ -2996,7 +3110,10 @@ async def test_cameras_listed_apart_refused_at_the_setup(
             for entity in er.async_entries_for_device(
                 entity_registry, device_entry.id, include_disabled_entities=True
             )
-        } == {f"{ENTRY_ID}_{device_id}_{key}" for key in APART_SETTINGS}
+        } == {
+            f"{identifier_of(GENERAL_HUB, device_id)[0]}_{key}"
+            for key in APART_SETTINGS
+        }
     assert hass.states.async_entity_ids(Platform.BINARY_SENSOR)
 
 
@@ -3026,7 +3143,7 @@ async def test_new_firmware_asks_again_for_the_cameras_listed_apart(
     listing = fake_device.responses[method]
     devices = {
         device_id: device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{device_id}"), ENTRY_ID
+            _linked(init_integration, device_id), ENTRY_ID
         ).id
         for device_id in (GARDEN_APART, PORCH_APART)
     }
@@ -3104,18 +3221,9 @@ async def test_registry_pruned_while_the_hub_refuses_the_cameras_listed_apart(
     listing = fake_device.responses[catalog.GENERAL_CAMERAS.method]
     fake_device.set(catalog.GENERAL_CAMERAS.method, NO_SUCH_METHOD)
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_former")}
-    )
-    garden = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}")}
-    )
-    hass_storage[RECORD] = {
-        "version": 1,
-        "minor_version": 1,
-        "key": RECORD,
-        "data": [f"{ENTRY_ID}_{GARDEN_APART}"],
-    }
+    former = _former(hass, mock_config_entry)
+    garden = _former(hass, mock_config_entry, GARDEN_APART, GARDEN_KEY)
+    hass_storage[RECORD] = _stored({GARDEN_APART: (GARDEN_KEY, True)})
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
@@ -3130,7 +3238,8 @@ async def test_registry_pruned_while_the_hub_refuses_the_cameras_listed_apart(
 
     assert device_registry.async_get(former.id) is None
     assert device_registry.async_get(garden.id) is not None
-    assert hass_storage[RECORD]["data"] == [f"{ENTRY_ID}_{GARDEN_APART}"]
+    await advance(hass, freezer, REGISTRIES_STORED)
+    assert hass_storage[RECORD] == _stored({GARDEN_APART: (GARDEN_KEY, True)})
     for _ in range(CHILD_REMOVAL_LISTS):
         await advance(hass, freezer)
     assert device_registry.async_get(garden.id) is not None
@@ -3163,9 +3272,10 @@ async def test_recorded_camera_listed_apart_outlasts_the_child_lists(
     refresh after it, so that the complete child lists count without it,
     then answers it in full without the camera the record names at the
     refresh that ends their count. The devices the entry no longer stands
-    for leave then, while the recorded camera keeps its registry device and
-    its place in the record until as many complete lists of these cameras
-    as for a child list missed it.
+    for leave then, while the recorded camera keeps its registry device,
+    linked to the hub, until as many complete lists of these cameras as for
+    a child list missed it: it then keeps it without the hub, and its place
+    in the record for when the hub lists it again.
     """
     method = catalog.GENERAL_CAMERAS.method
     _list_apart(
@@ -3173,18 +3283,9 @@ async def test_recorded_camera_listed_apart_outlasts_the_child_lists(
     )
     fake_device.set(method, UNKNOWN_CODE)
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_former")}
-    )
-    garden = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}")}
-    )
-    hass_storage[RECORD] = {
-        "version": 1,
-        "minor_version": 1,
-        "key": RECORD,
-        "data": [f"{ENTRY_ID}_{GARDEN_APART}"],
-    }
+    former = _former(hass, mock_config_entry)
+    garden = _former(hass, mock_config_entry, GARDEN_APART, GARDEN_KEY)
+    hass_storage[RECORD] = _stored({GARDEN_APART: (GARDEN_KEY, True)})
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
@@ -3202,11 +3303,11 @@ async def test_recorded_camera_listed_apart_outlasts_the_child_lists(
     assert state.complete
     assert device_registry.async_get(former.id) is None
     for _ in range(CHILD_REMOVAL_LISTS - 1):
-        assert device_registry.async_get(garden.id) is not None
-        assert hass_storage[RECORD]["data"] == [f"{ENTRY_ID}_{GARDEN_APART}"]
+        assert device_registry.async_get(garden.id).via_device_id is not None
         await advance(hass, freezer)
-    assert device_registry.async_get(garden.id) is None
-    assert hass_storage[RECORD]["data"] == []
+    assert device_registry.async_get(garden.id).via_device_id is None
+    await advance(hass, freezer, REGISTRIES_STORED)
+    assert hass_storage[RECORD] == _stored({GARDEN_APART: (GARDEN_KEY, True)})
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -3288,7 +3389,7 @@ async def test_camera_listed_apart_follows_its_hub(
     assert camera.data.get(catalog.GENERAL_ENTRY, "plan_24h_record") is True
     assert (
         device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+            _linked(init_integration, GARDEN_APART), ENTRY_ID
         ).name
         == "Garden gate"
     )
@@ -3312,13 +3413,14 @@ async def test_camera_listed_apart_adopted_by_the_child_list(
 ) -> None:
     """Test a camera a hub lists apart that its child list then adopts, without a reload.
 
-    The refresh of the hub that replaces the device takes its coordinator,
-    registry device and entities away, with a line in the log, and the next
-    one gives them back under the same identifiers for the device relayed
-    to, which is read through the hub and has the entities of a camera
-    paired with it instead of those of a camera listed apart.
+    The refresh of the hub that replaces the device takes its coordinator
+    away, with a line in the log, leaves its registry device as it is, and
+    gives the device relayed another coordinator on that registry device,
+    under the same key. It is read through the hub, and once it was, the
+    device has the entities of a camera paired with it instead of those of a
+    camera listed apart.
     """
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
     listing = deepcopy(fake_device.responses["getChildDeviceList"])
     camera = next(
         entry
@@ -3335,7 +3437,10 @@ async def test_camera_listed_apart_adopted_by_the_child_list(
     coordinators = mock_config_entry.runtime_data.coordinators
     hub = coordinators[mock_config_entry.runtime_data.device.info.device_id]
     assert coordinators[HUB_CAMERA_ID].device.general
-    apart_ids = {f"{ENTRY_ID}_{HUB_CAMERA_ID}_{key}" for key in APART_SETTINGS}
+    key = coordinators[HUB_CAMERA_ID].identifier
+    assert key == identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)[0]
+    apart_ids = {f"{key}_{setting}" for setting in APART_SETTINGS}
+    listed_apart = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     assert apart_ids <= {
         entity.unique_id
         for entity in er.async_entries_for_config_entry(entity_registry, ENTRY_ID)
@@ -3345,10 +3450,8 @@ async def test_camera_listed_apart_adopted_by_the_child_list(
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
-        assert HUB_CAMERA_ID not in coordinators
-        assert (
-            device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID) is None
-        )
+        assert not coordinators[HUB_CAMERA_ID].device.general
+        assert coordinators[HUB_CAMERA_ID].device_id == listed_apart.id
         assert (
             "Setting Garden camera up again, which Hallway hub now lists another way"
             in _coordinator_logs(caplog, logging.INFO)
@@ -3363,6 +3466,8 @@ async def test_camera_listed_apart_adopted_by_the_child_list(
     assert not relayed.device.general
     assert relayed.last_update_success
     camera_entry = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    assert camera_entry.id == listed_apart.id
+    assert relayed.identifier == key
     assert (
         camera_entry.via_device_id
         == device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID).id
@@ -3374,7 +3479,7 @@ async def test_camera_listed_apart_adopted_by_the_child_list(
         )
     }
     assert unique_ids.isdisjoint(apart_ids)
-    assert f"{ENTRY_ID}_{HUB_CAMERA_ID}_led" in unique_ids
+    assert f"{key}_led" in unique_ids
     assert hass.states.get("switch.garden_camera_led").state == STATE_ON
 
 
@@ -3397,9 +3502,7 @@ async def test_registry_pruned_once_both_lists_are_complete(
     camera = next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
     _list_apart(fake_device, camera)
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_former")}
-    )
+    former = _former(hass, mock_config_entry)
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
@@ -3422,7 +3525,7 @@ async def test_registry_pruned_once_both_lists_are_complete(
     assert device_registry.async_get(former.id) is None
     assert (
         device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+            _linked(mock_config_entry, GARDEN_APART), ENTRY_ID
         )
         is not None
     )
@@ -3446,9 +3549,7 @@ async def test_registry_pruned_with_a_section_of_cameras_that_omits_the_list(
     _list_apart(fake_device)
     fake_device.set(catalog.GENERAL_CAMERAS.method, general_without_list())
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_former")}
-    )
+    former = _former(hass, mock_config_entry)
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
@@ -3467,25 +3568,38 @@ async def test_registry_pruned_with_a_section_of_cameras_that_omits_the_list(
 async def test_record_of_the_cameras_listed_apart(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
     hass_storage: dict[str, Any],
     init_integration: TapoKasaConfigEntry,
     fake_device: FakeDevice,
 ) -> None:
     """Test the record the entry keeps of the cameras its hub lists apart.
 
-    The setup writes the registry identifiers of the cameras listed apart. A
-    camera stays in the record while the client keeps it, out of reach,
-    and leaves it with its registry device. The record is deleted with the
-    entry.
+    The setup writes the key of each camera listed apart. A camera stays in
+    the record while the client keeps it, out of reach, then while its
+    registry device, kept without the hub once the camera is let go,
+    carries its link to the hub: it leaves the record once that device is
+    deleted. The record is deleted with the entry.
     """
     assert hass_storage[RECORD]["data"] == RECORDED_APART
     _relist_apart(fake_device, _without(GARDEN_APART))
 
-    for _ in range(CHILD_REMOVAL_LISTS - 1):
+    for _ in range(CHILD_REMOVAL_LISTS):
         await advance(hass, freezer)
-        assert hass_storage[RECORD]["data"] == RECORDED_APART
+        assert hass_storage[RECORD]["data"]["products"] == RECORDED_APART["products"]
+    garden = device_registry.async_get_device_by_identifier(
+        _linked(init_integration, GARDEN_APART), ENTRY_ID
+    )
+    assert garden.via_device_id is None
+    assert await async_remove_config_entry_device(hass, init_integration, garden)
+    device_registry.async_remove_device(garden.id)
     await advance(hass, freezer)
-    assert hass_storage[RECORD]["data"] == [f"{ENTRY_ID}_{PORCH_APART}"]
+    assert GARDEN_KEY in hass_storage[RECORD]["data"]["inherited"]
+    await advance(hass, freezer, REGISTRIES_STORED)
+    assert hass_storage[RECORD]["data"] == {
+        "products": {PORCH_APART: {"key": PORCH_KEY, "apart": True}},
+        "inherited": [],
+    }
 
     assert await hass.config_entries.async_remove(ENTRY_ID)
     await hass.async_block_till_done()
@@ -3499,22 +3613,20 @@ async def test_record_drops_a_device_of_the_child_list(
     hass_storage: dict[str, Any],
     mock_config_entry: MockConfigEntry,
 ) -> None:
-    """Test that a camera recorded as listed apart and now in the child list leaves the record.
+    """Test a camera recorded as listed apart and now in the child list.
 
     The device the child list holds is no camera listed apart any more, so
-    that only that list can remove it, and it keeps its registry device.
+    that only that list can let it go: the record keeps it as a camera of
+    the child list, under the key it recorded, which keys its registry
+    device.
     """
-    hass_storage[RECORD] = {
-        "version": 1,
-        "minor_version": 1,
-        "key": RECORD,
-        "data": [f"{ENTRY_ID}_{HUB_CAMERA_ID}"],
-    }
+    key = identifier_of(HUB_FIXTURE, HUB_CAMERA_ID)[0]
+    hass_storage[RECORD] = _stored({HUB_CAMERA_ID: (key, True)})
 
     await setup_integration(hass, mock_config_entry)
 
-    assert hass_storage[RECORD]["data"] == []
-    assert device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    assert hass_storage[RECORD] == _stored({HUB_CAMERA_ID: (key, False)})
+    assert device_registry.async_get_device_by_identifier((DOMAIN, key), ENTRY_ID)
 
 
 @pytest.mark.parametrize("fixture_name", [SMART_HUB])
@@ -3536,14 +3648,12 @@ async def test_device_missed_by_first_lists(
     waits for before it removes a child missed it.
     """
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_{CLIMATE_ID}")}
-    )
+    former = _former(hass, mock_config_entry, CLIMATE_ID)
     device_registry.async_update_device(former.id, name_by_user="Pantry")
     entity = entity_registry.async_get_or_create(
         Platform.SENSOR,
         DOMAIN,
-        f"{ENTRY_ID}_{CLIMATE_ID}_temperature",
+        f"{_linked(mock_config_entry, CLIMATE_ID)[1]}_temperature",
         config_entry=mock_config_entry,
         device_id=former.id,
     )
@@ -3575,6 +3685,51 @@ async def test_device_missed_by_first_lists(
 
 
 @pytest.mark.parametrize("fixture_name", [SMART_HUB])
+async def test_device_leaves_without_the_entity_of_another_integration(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the entities on a paired device that leaves the registry.
+
+    The one the hub provided leaves with it. The one another integration has
+    on the device stays with its entry, enabled, without device.
+    """
+    mock_config_entry.add_to_hass(hass)
+    former = _former(hass, mock_config_entry, CLIMATE_ID)
+    guest = MockConfigEntry(domain="guest")
+    guest.add_to_hass(hass)
+    provided, foreign = (
+        entity_registry.async_get_or_create(
+            Platform.SENSOR,
+            entry.domain,
+            f"{_linked(mock_config_entry, CLIMATE_ID)[1]}_temperature",
+            config_entry=entry,
+            device_id=former.id,
+        ).entity_id
+        for entry in (mock_config_entry, guest)
+    )
+    _relist(fake_device, _without(CLIMATE_ID))
+
+    await hass.config_entries.async_setup(ENTRY_ID)
+    await hass.async_block_till_done()
+    for _ in range(CHILD_REMOVAL_LISTS - 1):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    assert device_registry.async_get(former.id) is None
+    assert entity_registry.async_get(provided) is None
+    left = entity_registry.async_get(foreign)
+    assert (left.config_entry_id, left.device_id, left.disabled_by) == (
+        guest.entry_id,
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [SMART_HUB])
 async def test_lists_without_member_after_a_restart(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -3591,14 +3746,12 @@ async def test_lists_without_member_after_a_restart(
     once the hub lists them again.
     """
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_{CLIMATE_ID}")}
-    )
+    former = _former(hass, mock_config_entry, CLIMATE_ID)
     device_registry.async_update_device(former.id, name_by_user="Pantry")
     entity = entity_registry.async_get_or_create(
         Platform.SENSOR,
         DOMAIN,
-        f"{ENTRY_ID}_{CLIMATE_ID}_temperature",
+        f"{_linked(mock_config_entry, CLIMATE_ID)[1]}_temperature",
         config_entry=mock_config_entry,
         device_id=former.id,
     )
@@ -3626,7 +3779,14 @@ async def test_lists_without_member_after_a_restart(
 
 
 @pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
-@pytest.mark.parametrize("recorded", [True, False], ids=["recorded", "unrecorded"])
+@pytest.mark.parametrize(
+    ("recorded", "setting", "gone"),
+    [
+        pytest.param(True, APART_SETTINGS[0], True, id="recorded"),
+        pytest.param(False, APART_SETTINGS[0], True, id="unrecorded"),
+        pytest.param(False, "privacy_mode", False, id="unknown"),
+    ],
+)
 async def test_camera_hub_lists_without_member_after_a_restart(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -3636,64 +3796,62 @@ async def test_camera_hub_lists_without_member_after_a_restart(
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
     recorded: bool,
+    setting: str,
+    gone: bool,
 ) -> None:
     """Test a camera hub that answers its child list without the list after a restart.
 
     Its list of the cameras it lists apart is complete at each refresh. A
     camera that list held before the restart and no longer holds, which the
-    record of the entry names, leaves the registry with its entities once as
-    many complete lists of these cameras as the client waits for before it
-    removes a child missed it. A device the record does not name may be one
-    of the child list, which tells nothing: it stays however many lists
-    come, and so does the paired device of the child list, with what the
-    user set on it, which comes back on the same registry entry once the hub
-    lists it again.
+    record of the entry names, or an entity only that list feeds when the
+    record was lost, loses its entities and its link to the hub once as many
+    complete lists of these cameras as the client waits for before it removes
+    a child missed it, and keeps its registry device and its place in the
+    record. A device neither tells of may be one of the child list, which
+    tells nothing: it stays however many lists come, and so does the paired
+    device of the child list, with what the user set on it, which comes back
+    on the same registry entry once the hub lists it again.
     """
     mock_config_entry.add_to_hass(hass)
-    shed = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_{SHED_APART}")}
-    )
+    shed_key = _linked(mock_config_entry, SHED_APART)[1]
+    shed = _former(hass, mock_config_entry, SHED_APART, camera=True)
     shed_setting = entity_registry.async_get_or_create(
         Platform.BINARY_SENSOR,
         DOMAIN,
-        f"{ENTRY_ID}_{SHED_APART}_{APART_SETTINGS[0]}",
+        f"{shed_key}_{setting}",
         config_entry=mock_config_entry,
         device_id=shed.id,
     )
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID,
-        identifiers={(DOMAIN, f"{ENTRY_ID}_{HUB_CLIMATE_ID}")},
-    )
+    former = _former(hass, mock_config_entry, HUB_CLIMATE_ID)
     device_registry.async_update_device(former.id, name_by_user="Pantry")
     entity = entity_registry.async_get_or_create(
         Platform.SENSOR,
         DOMAIN,
-        f"{ENTRY_ID}_{HUB_CLIMATE_ID}_temperature",
+        f"{_linked(mock_config_entry, HUB_CLIMATE_ID)[1]}_temperature",
         config_entry=mock_config_entry,
         device_id=former.id,
     )
     entity_registry.async_update_entity(entity.entity_id, name="Pantry temperature")
     if recorded:
-        hass_storage[RECORD] = {
-            "version": 1,
-            "minor_version": 1,
-            "key": RECORD,
-            "data": [f"{ENTRY_ID}_{SHED_APART}"],
-        }
+        hass_storage[RECORD] = _stored({SHED_APART: (shed_key, True)})
+    products = RECORDED_APART["products"] | (
+        {SHED_APART: {"key": shed_key, "apart": True}} if recorded else {}
+    )
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
     for _ in range(CHILD_REMOVAL_LISTS - 2):
         await advance(hass, freezer)
-        assert device_registry.async_get(shed.id) is not None
+        assert device_registry.async_get(shed.id).via_device_id is not None
     for _ in range(2):
         await advance(hass, freezer)
-        assert (device_registry.async_get(shed.id) is None) is recorded
-        assert (entity_registry.async_get(shed_setting.entity_id) is None) is recorded
+        assert (device_registry.async_get(shed.id).via_device_id is None) is gone
+        assert (entity_registry.async_get(shed_setting.entity_id) is None) is gone
 
+    await advance(hass, freezer, REGISTRIES_STORED)
     coordinators = mock_config_entry.runtime_data.coordinators
     assert [*coordinators][1:] == [GARDEN_APART, PORCH_APART]
-    assert hass_storage[RECORD]["data"] == RECORDED_APART
+    assert hass_storage[RECORD]["data"] == {"products": products, "inherited": []}
     assert device_registry.async_get(former.id).name_by_user == "Pantry"
     assert entity_registry.async_get(entity.entity_id).name == "Pantry temperature"
 
@@ -3709,7 +3867,7 @@ async def test_camera_hub_lists_without_member_after_a_restart(
     device_entry = coordinators[HUB_CLIMATE_ID].async_device_entry()
     assert (device_entry.id, device_entry.name_by_user) == (former.id, "Pantry")
     assert entity_registry.async_get(entity.entity_id).name == "Pantry temperature"
-    assert hass_storage[RECORD]["data"] == RECORDED_APART
+    assert hass_storage[RECORD]["data"] == {"products": products, "inherited": []}
 
 
 @pytest.mark.parametrize("fixture_name", [SMART_HUB])
@@ -4006,7 +4164,7 @@ async def test_memory_card_issue(
         else (
             fake_device.children[child_id],
             BATTERY_UPDATE_INTERVAL,
-            f"sd_card_{ENTRY_ID}_{child_id}",
+            f"sd_card_{entry_scope(ENTRY_ID, child_id)}",
         )
     )
 
@@ -4058,7 +4216,7 @@ async def test_child_let_go_leaves_nothing_behind(
         shutdowns.append(coordinator.identifier)
         await shut_down(coordinator)
 
-    issue_id = f"sd_card_{HUB_CAMERA[1]}"
+    issue_id = f"sd_card_{HUB_CAMERA_SCOPE}"
     with patch.object(TapoKasaCoordinator, "async_shutdown", _note_shutdown):
         await setup_integration(hass, mock_config_entry)
         coordinators = mock_config_entry.runtime_data.coordinators
@@ -4082,7 +4240,7 @@ async def test_child_let_go_leaves_nothing_behind(
 
         assert HUB_CAMERA_ID not in coordinators
         assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
-        assert shutdowns == [HUB_CAMERA[1]]
+        assert shutdowns == [HUB_CAMERA_KEY]
         gc.collect()
         assert camera() is None
 
@@ -4090,7 +4248,7 @@ async def test_child_let_go_leaves_nothing_behind(
 
     assert sorted(shutdowns) == sorted(
         [
-            HUB_CAMERA[1],
+            HUB_CAMERA_KEY,
             *(coordinator.identifier for coordinator in coordinators.values()),
         ]
     )
@@ -4111,11 +4269,12 @@ async def test_issues_leave_with_a_device_nothing_stands_for(
 
     Once the entry is set up again, no coordinator stands for the camera,
     so nothing reads its memory card any more: the issue the card raised
-    before leaves with the registry device of the camera, whether the entry
-    removes it after enough complete lists or the user removes it by hand,
-    with the entry loaded or not.
+    before leaves as the entry lets the camera go after enough complete
+    lists, which keeps its registry device without the hub, or as the user
+    removes it by hand. The entry loaded allows that at once; not loaded, it
+    refuses it while the camera is linked to the hub, and keeps the issue.
     """
-    issue_id = f"sd_card_{HUB_CAMERA[1]}"
+    issue_id = f"sd_card_{HUB_CAMERA_SCOPE}"
     await setup_integration(hass, mock_config_entry)
     _card(fake_device.children[HUB_CAMERA_ID], "abnormal")
     await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
@@ -4134,8 +4293,17 @@ async def test_issues_leave_with_a_device_nothing_stands_for(
     if removal == "pruned":
         for _ in range(CHILD_REMOVAL_LISTS):
             await advance(hass, freezer, HUB_UPDATE_INTERVAL)
-        assert device_registry.async_get(device_entry.id) is None
+        assert device_registry.async_get(device_entry.id).via_device_id is None
     else:
+        if removal == "unloaded":
+            refusal = await _async_refused_removal(
+                hass, mock_config_entry, device_entry
+            )
+            assert refusal.translation_key == "remove_paired_camera"
+            assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
+            device_entry = device_registry.async_update_device(
+                device_entry.id, via_device_id=None
+            )
         assert await async_remove_config_entry_device(
             hass, mock_config_entry, device_entry
         )
@@ -4157,14 +4325,15 @@ async def test_child_let_go_while_its_refresh_waits(
     """Test a camera of the hub let go while one of its refreshes waits for the answer.
 
     The user removes the camera once the hub no longer lists it, or the hub
-    leaves it to a config entry of its own. The answer that comes afterwards
-    still reports the unhealthy memory card, but the repair issue deleted as
-    the camera left is not raised again, and the camera gets no registry
-    device back.
+    leaves it to a config entry of its own that reaches it, for which a
+    coordinator that reads nothing of the camera itself replaces the one
+    let go at the next relay. The answer that comes afterwards still reports the unhealthy
+    memory card, but the repair issue deleted as the camera left is not
+    raised again, and the entry gets no registry device of the camera back.
     """
     runtime = init_integration.runtime_data
     camera = fake_device.children[HUB_CAMERA_ID]
-    issue_id = f"sd_card_{HUB_CAMERA[1]}"
+    issue_id = f"sd_card_{HUB_CAMERA_SCOPE}"
     _card(camera, "abnormal")
     await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is not None
@@ -4172,9 +4341,8 @@ async def test_child_let_go_while_its_refresh_waits(
         _relist(fake_device, _without(HUB_CAMERA_ID))
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
     gate = fake_device.gate(HUB_CAMERA_ID)
-    refresh = hass.async_create_task(
-        runtime.coordinators[HUB_CAMERA_ID].async_refresh()
-    )
+    waiting = runtime.coordinators[HUB_CAMERA_ID]
+    refresh = hass.async_create_task(waiting.async_refresh())
     await until_held(fake_device)
 
     if release == "by_hand":
@@ -4185,10 +4353,15 @@ async def test_child_let_go_while_its_refresh_waits(
             hass, init_integration, device_entry
         )
         device_registry.async_remove_device(device_entry.id)
+        assert HUB_CAMERA_ID not in runtime.coordinators
     else:
-        _camera_entry(camera).add_to_hass(hass)
-        runtime.coordinators[runtime.device.info.device_id].async_follow_entries()
-    assert HUB_CAMERA_ID not in runtime.coordinators
+        (own := _camera_entry(camera)).add_to_hass(hass)
+        own.mock_state(hass, ConfigEntryState.LOADED)
+        hub = runtime.coordinators[runtime.device.info.device_id]
+        for _ in range(2):
+            await hub._async_relay()
+        assert runtime.coordinators[HUB_CAMERA_ID] is not waiting
+        assert runtime.coordinators[HUB_CAMERA_ID].held
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
     gate.set()
@@ -4523,7 +4696,9 @@ async def test_outage_starts_over_after_silence(
 
     def fail(err: TapoKasaError | None = TapoKasaConnectionError()) -> None:
         """Report what reaching the device gave."""
-        async_follow_reachability(hass, mock_config_entry, err)
+        async_follow_reachability(
+            hass, err, entry_id=mock_config_entry.entry_id, name=mock_config_entry.title
+        )
 
     fail()
     freezer.tick(timedelta(hours=2, seconds=1))
@@ -4642,7 +4817,7 @@ async def _set_up_camera_entry(
     assert entry is not None
     assert entry.state is ConfigEntryState.LOADED
     device_entry = dr.async_get(hass).async_get_device_by_identifier(
-        (DOMAIN, CAMERA_ENTRY_ID), CAMERA_ENTRY_ID
+        _root(entry), CAMERA_ENTRY_ID
     )
     assert device_entry is not None
     return device_entry
@@ -4705,14 +4880,17 @@ async def test_camera_the_hub_drops_stays_in_its_own_entry(
     """Test a camera the hub drops, whether another entry sets it up on its own.
 
     Without another entry, the hub entry gives the camera a device, linked
-    to the hub, which leaves with its entities once the hub lets the camera
-    go, after enough complete lists without it or at the first one after it
-    unpaired the camera. The device is known by the MAC address the hub
-    lists the camera with, and by none when it is the address of the hub.
-    Another entry that sets the camera up on its own holds it: the hub
-    entry never registers it, and the device and the entities of the other
-    entry stay as they were, available, whatever the hub lists, without
-    any warning of the registry.
+    to the hub, which loses its entities and its link to the hub once the
+    hub lets the camera go, after enough complete lists without it or at
+    the first one after it unpaired the camera, and stays, as the device of
+    a camera does. The device is known by the MAC address the hub lists the
+    camera with, and by none when it is the address of the hub. Another
+    entry that sets the camera up on its own owns its device, known by the
+    address that entry is known by: the hub keeps a coordinator for the
+    camera that reads nothing and adds no entity,
+    which links that device to the hub until the hub lets the camera go,
+    and the entities of the other entry stay as they were, available,
+    whatever the hub lists, without any warning of the registry.
     """
     camera = fake_device.children[HUB_CAMERA_ID]
     connection = _camera_connection(camera)
@@ -4726,27 +4904,27 @@ async def test_camera_the_hub_drops_stays_in_its_own_entry(
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
     hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
-    camera_entry = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     assert hub_entry is not None
-    assert (HUB_CAMERA_ID in runtime.coordinators) is not shared
-    if shared:
-        assert camera_entry is None
-        assert _holders(device_registry, connection) == {CAMERA_ENTRY_ID: other}
-        hub_entities = []
-    else:
-        assert camera_entry is not None
-        assert (camera_entry.connections, camera_entry.via_device_id) == (
-            {connection} if kept_id is None else set(),
-            hub_entry.id,
-        )
-        assert _holders(device_registry, connection) == (
-            {ENTRY_ID: camera_entry} if kept_id is None else {}
-        )
-        hub_entities = er.async_entries_for_device(
+    assert runtime.coordinators[HUB_CAMERA_ID].held is shared
+    (camera_entry,) = device_registry.async_get_devices(identifiers={HUB_CAMERA})
+    assert camera_entry.via_device_id == hub_entry.id
+    owner = ENTRY_ID if other is None else CAMERA_ENTRY_ID
+    assert _holders(device_registry, connection) == (
+        {owner: camera_entry} if kept_id is None else {}
+    )
+    hub_entities = [
+        entity
+        for entity in er.async_entries_for_device(
             entity_registry, camera_entry.id, include_disabled_entities=True
         )
+        if entity.config_entry_id == ENTRY_ID
+    ]
+    if other is not None:
+        assert camera_entry.id == other.id
+        assert not hub_entities
+    else:
+        assert camera_entry.connections == ({connection} if kept_id is None else set())
         assert hub_entities
-        assert {entity.config_entry_id for entity in hub_entities} == {ENTRY_ID}
 
     if unpaired:
         fake_device.set("removeChildDeviceList", 0)
@@ -4755,18 +4933,18 @@ async def test_camera_the_hub_drops_stays_in_its_own_entry(
     else:
         _relist(fake_device, _without(HUB_CAMERA_ID))
         for _ in range(CHILD_REMOVAL_LISTS):
-            assert (
-                camera_entry is None
-                or device_registry.async_get(camera_entry.id) == camera_entry
-            )
+            assert device_registry.async_get(camera_entry.id) == camera_entry
             await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
     assert HUB_CAMERA_ID not in runtime.coordinators
     assert HUB_CAMERA_ID not in {
         child.info.device_id for child in runtime.device.children
     }
-    assert device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID) is None
-    assert device_registry.async_get_device_by_connection(connection, ENTRY_ID) is None
+    kept = device_registry.async_get(camera_entry.id)
+    assert (kept.config_entry_id, kept.via_device_id) == (
+        camera_entry.config_entry_id,
+        None,
+    )
     assert not [
         entity.entity_id
         for entity in hub_entities
@@ -4774,7 +4952,7 @@ async def test_camera_the_hub_drops_stays_in_its_own_entry(
         or hass.states.get(entity.entity_id) is not None
     ]
     assert _holders(device_registry, connection) == (
-        {} if other is None else {CAMERA_ENTRY_ID: other}
+        {owner: kept} if kept_id is None else {}
     )
     assert _entry_entities(hass, entity_registry, CAMERA_ENTRY_ID) == others
     assert device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
@@ -4796,13 +4974,11 @@ async def test_camera_pruned_from_the_hub_stays_in_its_own_entry(
 ) -> None:
     """Test a camera the hub forgot while Home Assistant was stopped.
 
-    The hub entry still holds the device of the camera, known by its MAC
-    address, with an entity. Without another entry, the device leaves with
-    its entity once enough complete lists missed the camera. Another entry
-    that sets the camera up on its own, with a device known by the same
-    address, holds it: the device of the hub entry leaves with its entity
-    at the setup of the hub entry, without waiting for any list, and the
-    device and the entities of the other entry stay as they were.
+    The device of the camera is still linked to the hub, with an entity of
+    the hub entry. Once enough complete lists missed the camera, the device
+    loses that entity and its link to the hub and stays, as the device of a
+    camera does, with the entry that holds it: the one of the hub, or that of
+    the camera set up on its own, whose entities stay as they were.
     """
     camera = fake_device.children[HUB_CAMERA_ID]
     connection = _camera_connection(camera)
@@ -4814,32 +4990,31 @@ async def test_camera_pruned_from_the_hub_stays_in_its_own_entry(
     )
     others = _entry_entities(hass, entity_registry, CAMERA_ENTRY_ID)
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={HUB_CAMERA}, connections={connection}
-    )
-    led = entity_registry.async_get_or_create(
-        SWITCH_DOMAIN,
+    owner = CAMERA_ENTRY_ID if shared else ENTRY_ID
+    former = _former(hass, mock_config_entry, HUB_CAMERA_ID, HUB_CAMERA_KEY, owner)
+    assert other is None or former.id == other.id
+    # The hub alone relays it, which no other entry provides.
+    listed = entity_registry.async_get_or_create(
+        Platform.SENSOR,
         DOMAIN,
-        f"{ENTRY_ID}_{HUB_CAMERA_ID}_led",
+        f"{HUB_CAMERA_KEY}_battery",
         config_entry=mock_config_entry,
         device_id=former.id,
     )
-    assert _holders(device_registry, connection) == {ENTRY_ID: former} | (
-        {} if other is None else {CAMERA_ENTRY_ID: other}
-    )
+    assert _holders(device_registry, connection) == {owner: former}
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
     for _ in range(CHILD_REMOVAL_LISTS - 1):
-        assert (device_registry.async_get(former.id) is None) is shared
+        assert device_registry.async_get(former.id).via_device_id is not None
+        assert entity_registry.async_get(listed.entity_id) is not None
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
-    assert device_registry.async_get(former.id) is None
-    assert entity_registry.async_get(led.entity_id) is None
-    assert _holders(device_registry, connection) == (
-        {} if other is None else {CAMERA_ENTRY_ID: other}
-    )
+    kept = device_registry.async_get(former.id)
+    assert kept.via_device_id is None
+    assert entity_registry.async_get(listed.entity_id) is None
+    assert _holders(device_registry, connection) == {owner: kept}
     assert _entry_entities(hass, entity_registry, CAMERA_ENTRY_ID) == others
 
 
@@ -4858,9 +5033,10 @@ async def test_camera_held_by_its_own_entry_left_alone_by_the_hub(
     """Test that the hub sends nothing to a camera another entry sets up on its own.
 
     The other entry reaches the camera directly, here a copy that keeps its
-    former identity. The camera the hub relays to never runs a request,
-    whatever its identity becomes and however long the hub runs, and the
-    device of the other entry, never linked to the hub, follows the
+    former identity. The hub keeps a coordinator for the camera that reads
+    nothing: the camera the hub relays to never runs a request, whatever
+    its identity becomes and however long the hub runs. The device of the
+    other entry stays in that entry, linked to the hub, and follows the
     identity its own entry reads.
     """
     other = await _set_up_camera_entry(
@@ -4880,10 +5056,23 @@ async def test_camera_held_by_its_own_entry_left_alone_by_the_hub(
     assert child.calls == []
     assert _relayed(fake_device, HUB_CAMERA_ID) == 0
     assert fake_device.relays()
-    assert HUB_CAMERA_ID not in mock_config_entry.runtime_data.coordinators
+    held = mock_config_entry.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert held.held
+    assert held.update_interval is None
     assert device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID) is None
-    assert device_registry.async_get(other.id) == other
-    assert other.via_device_id is None
+    device_entry = device_registry.async_get(other.id)
+    assert HUB_CAMERA in device_entry.identifiers
+    assert (
+        device_entry.config_entry_id,
+        device_entry.via_device_id,
+        device_entry.name,
+        device_entry.sw_version,
+    ) == (
+        CAMERA_ENTRY_ID,
+        device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID).id,
+        other.name,
+        other.sw_version,
+    )
 
 
 def _camera_entities(
@@ -4896,6 +5085,12 @@ def _camera_entities(
             entity_registry, device_entry.id, include_disabled_entities=True
         )
     }
+
+
+def _give_to_its_entry(device_registry: dr.DeviceRegistry) -> None:
+    """Give the device of the camera of the hub to the entry of the camera."""
+    (device,) = device_registry.async_get_devices(identifiers={HUB_CAMERA})
+    device_registry.async_update_device(device.id, new_config_entry_id=CAMERA_ENTRY_ID)
 
 
 def _kept(entity: er.RegistryEntry) -> tuple[object, ...]:
@@ -4922,11 +5117,18 @@ async def test_camera_held_by_its_own_entry_from_the_start(
 ) -> None:
     """Test a camera that has an entry of its own when Home Assistant starts.
 
-    Both entries are set up together, in either order. The hub entry never
-    registers the camera nor relays to it, and keeps listing it. A device
-    of the camera that the hub entry registered before, with its entity,
-    leaves at the setup of the hub entry, without waiting for any list. The
-    entry of the camera keeps its own device, with its entities, available.
+    Both entries are set up together, in either order. The entry of the
+    camera owns its device once it connects, which a device of the camera
+    that the hub entry registered before becomes, with its id, and takes over
+    its entity, whatever the hub knows the camera by. A hub set up first relays
+    the camera until then, on that device, which it restores when the user
+    deleted it, while a camera set up first gets another one. The deleted
+    entity comes back when the entry of the camera connects once the hub
+    linked its device, which the threads that draw the keys of the logins
+    decide. Within two refreshes, the hub keeps listing the camera with a
+    coordinator for it that links that device to the hub and relays
+    nothing to the camera. The entry of the camera keeps its entities
+    available.
     """
     camera = fake_device.children[HUB_CAMERA_ID]
     _camera_wire(aioclient_mock, wires, camera)
@@ -4937,15 +5139,12 @@ async def test_camera_held_by_its_own_entry_from_the_start(
         else (camera_entry, mock_config_entry)
     ):
         entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID,
-        identifiers={HUB_CAMERA},
-        connections={_camera_connection(camera)},
-    )
+    key = HUB_CAMERA_KEY if kept_id is None else None
+    former = _former(hass, mock_config_entry, HUB_CAMERA_ID, key, camera=True)
     led = entity_registry.async_get_or_create(
         SWITCH_DOMAIN,
         DOMAIN,
-        f"{ENTRY_ID}_{HUB_CAMERA_ID}_led",
+        f"{key or HUB_CAMERA[1]}_led",
         config_entry=mock_config_entry,
         device_id=former.id,
     )
@@ -4954,25 +5153,34 @@ async def test_camera_held_by_its_own_entry_from_the_start(
 
     await hass.config_entries.async_setup(first)
     await hass.async_block_till_done()
+    for _ in range(2):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert camera_entry.state is ConfigEntryState.LOADED
     runtime = mock_config_entry.runtime_data
-    assert [*runtime.coordinators] == [runtime.device.info.device_id, HUB_SENSOR_ID]
+    assert runtime.coordinators[HUB_CAMERA_ID].held
     assert HUB_CAMERA_ID in {child.info.device_id for child in runtime.device.children}
-    assert device_registry.async_get(former.id) is None
-    assert device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID) is None
-    assert entity_registry.async_get(led.entity_id) is None
-    own = device_registry.async_get_device_by_identifier(
-        (DOMAIN, CAMERA_ENTRY_ID), CAMERA_ENTRY_ID
+    (own,) = device_registry.async_get_devices(identifiers={HUB_CAMERA})
+    assert (own.config_entry_id, own.via_device_id) == (
+        CAMERA_ENTRY_ID,
+        device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID).id,
     )
-    assert own is not None
+    assert _root(camera_entry) in own.identifiers
+    assert (own.id == former.id) is (stale or first == ENTRY_ID)
+    taken = entity_registry.async_get(led.entity_id)
+    assert (taken is None and not stale) or (
+        taken.id,
+        taken.unique_id,
+        taken.config_entry_id,
+    ) == (led.id, f"{camera_entry.unique_id}_led", CAMERA_ENTRY_ID)
     others = _entry_entities(hass, entity_registry, CAMERA_ENTRY_ID)
     assert _available(hass, set(others))
+    relayed = _relayed(fake_device, HUB_CAMERA_ID)
     for _ in range(ROUNDS):
         await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
-    assert _relayed(fake_device, HUB_CAMERA_ID) == 0
-    assert HUB_CAMERA_ID not in runtime.coordinators
+    assert _relayed(fake_device, HUB_CAMERA_ID) == relayed
+    assert runtime.coordinators[HUB_CAMERA_ID].held
     assert _entry_entities(hass, entity_registry, CAMERA_ENTRY_ID).keys() == (
         others.keys()
     )
@@ -4994,17 +5202,19 @@ async def test_camera_handed_over_to_an_entry_added_then_removed(
 ) -> None:
     """Test a camera the hub relays for until an entry of its own comes, then goes.
 
-    The entry added for the camera holds it at once, without a reload of
-    the hub entry: the hub entry removes the device of the camera, with its
-    entities, stops relaying to it and keeps listing it, while the hub and
-    the sensor keep their devices and coordinators. Once that entry is
-    removed, the hub entry registers the camera again under its former
-    identifiers: the registries give back its device, with the name the
-    user gave it and the MAC address the camera reports through the hub,
-    and its entities, with their entity ids and settings, and the hub
-    relays to it again.
+    The entry added for the camera takes its device once it connects, with
+    its id and the name the user gave it, without a reload of the hub
+    entry, whose entities on it leave once the entry of the camera gave up
+    the reads the camera refuses. Within two refreshes, the hub entry
+    hands the camera to that entry and keeps a coordinator for it that
+    relays nothing, while the hub and the sensor keep their devices and
+    coordinators. Once that entry is removed, the device goes back to the
+    hub entry, which takes the camera back: the registry gives back its
+    entities, with their entity ids and settings, and the hub relays to it
+    again.
     """
     camera = fake_device.children[HUB_CAMERA_ID]
+    caplog.set_level(logging.INFO)
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
     root, sensor = (
@@ -5021,39 +5231,56 @@ async def test_camera_handed_over_to_an_entry_added_then_removed(
     entity_ids = {unique_id: entity.entity_id for unique_id, entity in entities.items()}
     assert _available(hass, set(entity_ids.values()))
     _camera_wire(aioclient_mock, wires, camera)
+    own = _camera_entry(camera, device_id=kept_id)
 
-    await hass.config_entries.async_add(_camera_entry(camera, device_id=kept_id))
+    await hass.config_entries.async_add(own)
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    assert hass.config_entries.async_get_entry(CAMERA_ENTRY_ID).state is (
-        ConfigEntryState.LOADED
+    assert own.state is ConfigEntryState.LOADED
+    moved = device_registry.async_get(camera_entry.id)
+    assert (moved.config_entry_id, moved.name_by_user) == (
+        CAMERA_ENTRY_ID,
+        "Front lawn",
     )
-    assert [*runtime.coordinators.values()] == [root, sensor]
+    for _ in range(2):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    assert [*runtime.coordinators.values()][:2] == [root, sensor]
+    assert runtime.coordinators[HUB_CAMERA_ID].held
     assert HUB_CAMERA_ID in {child.info.device_id for child in runtime.device.children}
-    assert device_registry.async_get(camera_entry.id) is None
     assert device_registry.async_get(hub_entry.id) == hub_entry
-    assert not [
-        unique_id
-        for unique_id in entities
-        if entity_registry.async_get_entity_id(SWITCH_DOMAIN, DOMAIN, unique_id)
-    ]
-    assert "Leaving Garden camera to its own entry" in caplog.text
+    assert device_registry.async_get(camera_entry.id).via_device_id == hub_entry.id
+    assert (
+        "Handing Garden camera to its own entry, Hallway hub keeps adding what it "
+        "lists of it" in caplog.text
+    )
     relayed = _relayed(fake_device, HUB_CAMERA_ID)
-    for _ in range(ROUNDS):
+    for _ in range(GIVE_UP_REFUSALS):
         await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
     assert _relayed(fake_device, HUB_CAMERA_ID) == relayed
     assert sensor.last_update_success
+    assert not [
+        entity
+        for entity in _camera_entities(entity_registry, moved).values()
+        if entity.config_entry_id == ENTRY_ID
+    ]
 
     await hass.config_entries.async_remove(CAMERA_ENTRY_ID)
     await hass.async_block_till_done(wait_background_tasks=True)
+    for _ in range(2):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
+    assert "Handing Front lawn back to Hallway hub, which lists it" in caplog.text
+    assert (
+        "Taking Garden camera back from its own entry, Hallway hub lists it"
+        in caplog.text
+    )
     back = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     assert back is not None
     assert (back.id, back.name_by_user, back.via_device_id, back.connections) == (
         camera_entry.id,
         "Front lawn",
         hub_entry.id,
-        {_camera_connection(camera)},
+        {(dr.CONNECTION_NETWORK_MAC, own.unique_id)},
     )
     returned = _camera_entities(entity_registry, back)
     assert {
@@ -5063,6 +5290,7 @@ async def test_camera_handed_over_to_an_entry_added_then_removed(
         unique_id: _kept(entity) for unique_id, entity in entities.items()
     }
     assert runtime.coordinators[HUB_CAMERA_ID].hub is root
+    assert not runtime.coordinators[HUB_CAMERA_ID].held
     assert _relayed(fake_device, HUB_CAMERA_ID) > relayed
     assert _available(hass, set(entity_ids.values()))
 
@@ -5082,18 +5310,18 @@ async def test_camera_held_by_its_own_entry_unless_disabled(
 ) -> None:
     """Test the hub following the entry of its camera through every state.
 
-    The entry holds the camera while its setup fails, once it is set up and
-    once it is unloaded: the hub entry has no device for the camera and
-    relays nothing to it. Disabled, whether its setup failed or not, the
-    entry holds nothing, and the hub entry registers the camera again,
-    under the same registry device and registry entries of its entities,
-    and relays to it; enabled again, the entry holds it once more. The
-    entities the disabled entry keeps keep their entity ids, which the
-    entities the hub entry gets back may take new ones beside.
+    While the setup of the entry fails, and while it is disabled, whether
+    its setup failed or not, the hub entry owns the device of the camera,
+    with the registry entries of its entities, and relays to the camera:
+    the hub reaches it in place of the entry. Once the entry is set up, and
+    once it is unloaded, the entry owns that device, and the hub keeps a
+    coordinator for the camera that relays nothing. The hub follows each
+    change within two of its refreshes.
     """
     camera = fake_device.children[HUB_CAMERA_ID]
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
+    hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
     camera_entry = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     entities = {
         unique_id: _kept(entity)
@@ -5106,38 +5334,39 @@ async def test_camera_held_by_its_own_entry_unless_disabled(
     async def check(state: ConfigEntryState, *, held: bool) -> None:
         """Check the state of the entry of the camera and what the hub does.
 
-        The hub follows the entry before its next refresh, then relays to
-        the camera at its refreshes unless the entry holds it.
+        The hub follows the entry within two of its refreshes, then relays
+        to the camera at its refreshes unless the entry holds it.
         """
         await hass.async_block_till_done(wait_background_tasks=True)
         assert entry.state is state
-        assert (HUB_CAMERA_ID in runtime.coordinators) is not held
-        device_entry = device_registry.async_get_device_by_identifier(
-            HUB_CAMERA, ENTRY_ID
+        for _ in range(2):
+            await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+        assert runtime.coordinators[HUB_CAMERA_ID].held is held
+        device_entry = device_registry.async_get(camera_entry.id)
+        assert (device_entry.config_entry_id, device_entry.via_device_id) == (
+            CAMERA_ENTRY_ID if held else ENTRY_ID,
+            hub_entry.id,
         )
         relayed = _relayed(fake_device, HUB_CAMERA_ID)
         await advance(hass, freezer, BATTERY_UPDATE_INTERVAL)
         assert (_relayed(fake_device, HUB_CAMERA_ID) == relayed) is held
-        if held:
-            assert device_entry is None
-            return
-        assert device_entry is not None
-        assert device_entry.id == camera_entry.id
-        assert {
-            unique_id: _kept(entity)
-            for unique_id, entity in _camera_entities(
-                entity_registry, device_entry
-            ).items()
-        } == entities
+        if not held:
+            assert {
+                unique_id: _kept(entity)
+                for unique_id, entity in _camera_entities(
+                    entity_registry, device_entry
+                ).items()
+                if entity.config_entry_id == ENTRY_ID
+            } == entities
 
     await hass.config_entries.async_add(entry)
-    await check(ConfigEntryState.SETUP_RETRY, held=True)
+    await check(ConfigEntryState.SETUP_RETRY, held=False)
     await hass.config_entries.async_set_disabled_by(
         CAMERA_ENTRY_ID, ConfigEntryDisabler.USER
     )
     await check(ConfigEntryState.NOT_LOADED, held=False)
     await hass.config_entries.async_set_disabled_by(CAMERA_ENTRY_ID, None)
-    await check(ConfigEntryState.SETUP_RETRY, held=True)
+    await check(ConfigEntryState.SETUP_RETRY, held=False)
     wire._login_script.clear()
     await hass.config_entries.async_reload(CAMERA_ENTRY_ID)
     await check(ConfigEntryState.LOADED, held=True)
@@ -5224,8 +5453,7 @@ async def test_entry_that_holds_nothing_the_hub_lists(
 @pytest.mark.usefixtures("log_hunt")
 async def test_camera_held_once_its_entry_keeps_its_identifier(
     hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    wires: list[object],
+    freezer: FrozenDateTimeFactory,
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
@@ -5234,13 +5462,15 @@ async def test_camera_held_once_its_entry_keeps_its_identifier(
     """Test an entry of the camera that gets the identifier of its device, then another one.
 
     The hub lists the camera with the MAC address of the hub itself, and
-    the entry of the camera knows it by an address and an identifier no
-    hub reports: the entry holds nothing until its data gets the identifier
-    the camera reports, as the login of a flow stores it. It then holds the
-    camera, without a reload of the hub entry, which lets the camera go
-    with its device. Once the data name a device the hub does not list,
-    the hub entry registers the camera again, under the same registry
-    device and registry entries of its entities.
+    the loaded entry of the camera knows it by an address and an identifier
+    no hub reports: the entry holds nothing until its data gets the
+    identifier the camera reports, as the login of a flow stores it. It
+    then owns the device of the camera, which the hub entry hands it with
+    its id, without a reload, while the entities of the hub entry on it
+    wait for that entry to read the camera and the hub keeps a coordinator
+    for the camera that relays nothing. The device now carries the key of
+    the entry, which keeps it there once the data name a device the hub does
+    not list.
     """
     _listed_with_the_hub_mac(fake_device)
     camera = fake_device.children[HUB_CAMERA_ID]
@@ -5249,46 +5479,37 @@ async def test_camera_held_once_its_entry_keeps_its_identifier(
     coordinators = dict(runtime.coordinators)
     camera_entry = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     assert camera_entry is not None
-    entities = {
-        unique_id: _kept(entity)
-        for unique_id, entity in _camera_entities(entity_registry, camera_entry).items()
-    }
+    entities = _camera_entities(entity_registry, camera_entry)
     assert entities
-    _camera_wire(aioclient_mock, wires, camera).fail_login(
-        *[ClientConnectionError()] * 1000
-    )
     entry = _camera_entry(camera, UNREPORTED_MAC, UNLISTED_ID)
-    await hass.config_entries.async_add(entry)
-    await hass.async_block_till_done(wait_background_tasks=True)
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+
+    async def follow(device_id: str) -> None:
+        """Give the entry of the camera an identifier, and let the hub follow it."""
+        hass.config_entries.async_update_entry(
+            entry, data=entry.data | {CONF_DEVICE_ID: device_id}
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        for _ in range(2):
+            await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    await follow(UNLISTED_ID)
     assert runtime.coordinators == coordinators
+    assert device_registry.async_get(camera_entry.id) == camera_entry
 
-    hass.config_entries.async_update_entry(
-        entry, data=entry.data | {CONF_DEVICE_ID: camera.device_id}
-    )
-    await hass.async_block_till_done(wait_background_tasks=True)
+    for device_id in (camera.device_id, UNLISTED_ID):
+        await follow(device_id)
 
-    assert mock_config_entry.runtime_data is runtime
-    assert runtime.coordinators == {
-        device_id: coordinator
-        for device_id, coordinator in coordinators.items()
-        if device_id != HUB_CAMERA_ID
-    }
-    assert device_registry.async_get(camera_entry.id) is None
-
-    hass.config_entries.async_update_entry(
-        entry, data=entry.data | {CONF_DEVICE_ID: UNLISTED_ID}
-    )
-    await hass.async_block_till_done(wait_background_tasks=True)
-
-    back = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
-    assert back is not None
-    assert back.id == camera_entry.id
-    assert {
-        unique_id: _kept(entity)
-        for unique_id, entity in _camera_entities(entity_registry, back).items()
-    } == entities
-    assert HUB_CAMERA_ID in runtime.coordinators
-    assert mock_config_entry.runtime_data is runtime
+        assert mock_config_entry.runtime_data is runtime
+        assert runtime.coordinators[HUB_CAMERA_ID].held
+        moved = device_registry.async_get(camera_entry.id)
+        assert (moved.config_entry_id, moved.via_device_id) == (
+            CAMERA_ENTRY_ID,
+            camera_entry.via_device_id,
+        )
+        assert _root(entry) in moved.identifiers
+        assert _camera_entities(entity_registry, moved).keys() == entities.keys()
 
 
 @pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
@@ -5297,8 +5518,8 @@ async def test_camera_held_once_its_entry_keeps_its_identifier(
 @pytest.mark.usefixtures("log_hunt")
 async def test_camera_listed_apart_held_by_its_own_entry(
     hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
     aioclient_mock: AiohttpClientMocker,
-    wires: list[object],
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
@@ -5308,53 +5529,64 @@ async def test_camera_listed_apart_held_by_its_own_entry(
     """Test a camera the hub lists apart that an entry of its own holds.
 
     The entry holds the camera by its MAC address, or by its identifier
-    while the hub lists it with the MAC address of the hub itself. The hub
-    entry lets the camera go, with its device and entities, while the other
-    camera listed apart stays, and the hub keeps its record of the camera
-    in its list.
+    while the hub lists it with the MAC address of the hub itself, once it
+    connected, and even while its setup fails later: no hub relays a camera
+    listed apart. It owns the device of the camera, which keeps its id and
+    its link to the hub, and the hub keeps a coordinator for the camera that
+    adds back, on that device, the entities of what the hub lists of it, with
+    their entity ids. The other camera listed apart stays as it was.
     """
     if by_id:
         _listed_apart_with_the_hub_mac(fake_device)
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
     garden = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{GARDEN_APART}"), ENTRY_ID
+        _linked(mock_config_entry, GARDEN_APART), ENTRY_ID
     )
     assert garden is not None
-    gone = _camera_entities(entity_registry, garden)
-    assert gone
-    camera = FakeDevice.load(HUB_FIXTURE).children[HUB_CAMERA_ID]
-    _camera_wire(aioclient_mock, wires, camera).fail_login(
-        *[ClientConnectionError()] * 1000
+    listed = {
+        unique_id: entity.entity_id
+        for unique_id, entity in _camera_entities(entity_registry, garden).items()
+    }
+    assert listed
+    own = await async_add_own_entry(
+        hass,
+        aioclient_mock,
+        fake_device,
+        GARDEN_APART,
+        reachable=True,
+        by_id=by_id,
+        add=False,
     )
 
-    await hass.config_entries.async_add(
-        _camera_entry(camera, device_id=GARDEN_APART)
-        if by_id
-        else _camera_entry(camera, "02:00:00:00:c2:60")
-    )
+    await hass.config_entries.async_add(own.entry)
     await hass.async_block_till_done(wait_background_tasks=True)
+    assert own.entry.state is ConfigEntryState.LOADED
+    own.reach(False)
+    await hass.config_entries.async_reload(own.entry.entry_id)
+    for _ in range(2):
+        await advance(hass, freezer)
 
-    assert [*runtime.coordinators] == [runtime.device.info.device_id, PORCH_APART]
-    assert device_registry.async_get(garden.id) is None
-    assert not [
-        unique_id
-        for unique_id in gone
-        if entity_registry.async_get_entity_id(
-            Platform.BINARY_SENSOR, DOMAIN, unique_id
-        )
-    ]
-    assert [
-        (
-            child.info.device_id,
-            child.general,
-            runtime.coordinators[runtime.device.info.device_id].held(child),
-        )
-        for child in runtime.device.children
-    ] == [(GARDEN_APART, True, True), (PORCH_APART, True, False)]
-    assert device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{PORCH_APART}"), ENTRY_ID
+    assert own.entry.state is ConfigEntryState.SETUP_RETRY
+    assert runtime.coordinators[GARDEN_APART].held
+    assert not runtime.coordinators[PORCH_APART].held
+    moved = device_registry.async_get(garden.id)
+    assert (moved.config_entry_id, moved.via_device_id) == (
+        own.entry.entry_id,
+        garden.via_device_id,
     )
+    assert {
+        unique_id: (entity.entity_id, entity.config_entry_id)
+        for unique_id, entity in _camera_entities(entity_registry, moved).items()
+        if unique_id in listed
+    } == {unique_id: (entity_id, ENTRY_ID) for unique_id, entity_id in listed.items()}
+    assert [
+        (child.info.device_id, child.general) for child in runtime.device.children
+    ] == [(GARDEN_APART, True), (PORCH_APART, True)]
+    assert device_registry.async_get_device_by_identifier(
+        _linked(mock_config_entry, PORCH_APART), ENTRY_ID
+    )
+    assert not fake_device.relays()
 
 
 @pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
@@ -5366,7 +5598,6 @@ async def test_unlisted_camera_listed_apart_held_by_its_own_entry(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     aioclient_mock: AiohttpClientMocker,
-    wires: list[object],
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     hass_storage: dict[str, Any],
@@ -5381,26 +5612,39 @@ async def test_unlisted_camera_listed_apart_held_by_its_own_entry(
     good, or held back after its reads ran out of time since the setup, so
     that the cameras it listed before are known by their registry devices
     and the record of the entry alone. The camera that an entry of its own
-    then holds, by its MAC address or by its identifier, loses its device
-    and entities through the hub, and leaves the record at the next
-    refresh, while the other camera keeps them.
+    then holds, by its MAC address or by its identifier, goes into that
+    entry with its device as the entry connects, still linked to the hub, and
+    stays in the record while that device carries its link to the hub. Both
+    cameras keep the entities of what the hub lists of them, until the hub
+    lists them again.
     """
     if by_id:
         _listed_apart_with_the_hub_mac(fake_device)
     await setup_integration(hass, mock_config_entry)
     garden, porch = (
         device_registry.async_get_device_by_identifier(
-            (DOMAIN, f"{ENTRY_ID}_{device_id}"), ENTRY_ID
+            _linked(mock_config_entry, device_id), ENTRY_ID
         )
         for device_id in (GARDEN_APART, PORCH_APART)
     )
     assert garden is not None
     assert porch is not None
-    gone, kept = (
-        _camera_entities(entity_registry, garden),
-        _camera_entities(entity_registry, porch),
+    kept = {
+        device.id: _camera_entities(entity_registry, device).keys()
+        for device in (garden, porch)
+    }
+    assert all(kept.values())
+    recorded = deepcopy(hass_storage[RECORD]["data"])
+    assert recorded["products"].keys() == {GARDEN_APART, PORCH_APART}
+    own = await async_add_own_entry(
+        hass,
+        aioclient_mock,
+        fake_device,
+        GARDEN_APART,
+        reachable=True,
+        by_id=by_id,
+        add=False,
     )
-    assert gone
     assert await hass.config_entries.async_unload(ENTRY_ID)
     fake_device.set(
         catalog.GENERAL_CAMERAS.method,
@@ -5411,32 +5655,28 @@ async def test_unlisted_camera_listed_apart_held_by_its_own_entry(
     runtime = mock_config_entry.runtime_data
     assert runtime.device.general_refused is refused
     assert [*runtime.coordinators] == [runtime.device.info.device_id]
-    camera = FakeDevice.load(HUB_FIXTURE).children[HUB_CAMERA_ID]
-    _camera_wire(aioclient_mock, wires, camera).fail_login(
-        *[ClientConnectionError()] * 1000
-    )
 
-    await hass.config_entries.async_add(
-        _camera_entry(camera, device_id=GARDEN_APART)
-        if by_id
-        else _camera_entry(camera, "02:00:00:00:c2:60")
-    )
+    await hass.config_entries.async_add(own.entry)
     await hass.async_block_till_done(wait_background_tasks=True)
 
-    assert device_registry.async_get(garden.id) is None
-    assert not [
-        unique_id
-        for unique_id in gone
-        if entity_registry.async_get_entity_id(
-            Platform.BINARY_SENSOR, DOMAIN, unique_id
-        )
-    ]
+    moved = device_registry.async_get(garden.id)
+    assert (moved.config_entry_id, moved.via_device_id) == (
+        own.entry.entry_id,
+        garden.via_device_id,
+    )
     assert device_registry.async_get(porch.id) is not None
-    assert _camera_entities(entity_registry, porch).keys() == kept.keys()
+    assert {
+        device.id: {
+            unique_id
+            for unique_id, entity in _camera_entities(entity_registry, device).items()
+            if entity.config_entry_id == ENTRY_ID
+        }
+        for device in (moved, porch)
+    } == kept
 
     await advance(hass, freezer)
 
-    assert hass_storage[RECORD]["data"] == [f"{ENTRY_ID}_{PORCH_APART}"]
+    assert hass_storage[RECORD]["data"] == recorded
     assert device_registry.async_get(porch.id) is not None
 
 
@@ -5447,66 +5687,70 @@ async def test_camera_listed_apart_given_back_is_recorded_at_once(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     aioclient_mock: AiohttpClientMocker,
-    wires: list[object],
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     hass_storage: dict[str, Any],
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
 ) -> None:
-    """Test that the record follows a camera listed apart as entries of its own take it and give it back.
+    """Test that the record keeps a camera listed apart as an entry of its own takes it and gives it back.
 
-    The hub reads its child list in full and lists a camera apart. An entry of
-    its own that holds the camera takes its device away from the hub entry and
-    out of the record at once, and a refresh of the hub follows. Once that
-    entry is removed, the hub gives the camera its device and entities back,
-    and names it in the record again at once, before any refresh of the hub:
-    set up again with its reads of the cameras listed apart running out of
-    time, so that the camera has no coordinator, the hub entry spares its
-    device as it prunes the registry devices its complete child lists miss,
-    among which the device of a camera an earlier setup left goes.
+    The hub reads its child list in full and lists a camera apart. An entry
+    of its own that holds the camera takes its device, which the hub keeps
+    linked to it through a coordinator that relays nothing, and the record
+    names the camera under the same key at every step, before any refresh
+    of the hub. Once that entry is removed, the hub takes the camera back
+    with its device and entities: set up again with its reads of the
+    cameras listed apart running out of time, so that the camera has no
+    coordinator, the hub entry spares its device as it prunes the registry
+    devices its complete child lists miss, among which the device of a
+    camera an earlier setup left goes.
     """
     _list_apart(
         fake_device, next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
     )
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
-    identifier = f"{ENTRY_ID}_{GARDEN_APART}"
-    assert hass_storage[RECORD]["data"] == [identifier]
-    camera = FakeDevice.load(HUB_FIXTURE).children[HUB_CAMERA_ID]
-    _camera_wire(aioclient_mock, wires, camera).fail_login(
-        *[ClientConnectionError()] * 1000
-    )
-
-    await hass.config_entries.async_add(
-        _camera_entry(camera, "02:00:00:00:c2:60", UNLISTED_ID)
-    )
-    await hass.async_block_till_done(wait_background_tasks=True)
-
-    assert (
-        device_registry.async_get_device_by_identifier((DOMAIN, identifier), ENTRY_ID)
-        is None
-    )
-    assert hass_storage[RECORD]["data"] == []
-    await advance(hass, freezer)
-    assert hass_storage[RECORD]["data"] == []
-
-    assert await hass.config_entries.async_remove(CAMERA_ENTRY_ID)
-    await hass.async_block_till_done(wait_background_tasks=True)
-
-    garden = device_registry.async_get_device_by_identifier(
-        (DOMAIN, identifier), ENTRY_ID
-    )
+    recorded = {
+        "products": {GARDEN_APART: {"key": GARDEN_KEY, "apart": True}},
+        "inherited": [],
+    }
+    assert hass_storage[RECORD]["data"] == recorded
+    garden = runtime.coordinators[GARDEN_APART].async_device_entry()
     assert garden is not None
-    assert GARDEN_APART in runtime.coordinators
-    assert hass_storage[RECORD]["data"] == [identifier]
+    own = await async_add_own_entry(
+        hass,
+        aioclient_mock,
+        fake_device,
+        GARDEN_APART,
+        reachable=True,
+        by_id=False,
+        add=False,
+    )
+
+    await hass.config_entries.async_add(own.entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert device_registry.async_get(garden.id).config_entry_id == own.entry.entry_id
+    assert hass_storage[RECORD]["data"] == recorded
+    for _ in range(2):
+        await advance(hass, freezer)
+    assert runtime.coordinators[GARDEN_APART].held
+    assert hass_storage[RECORD]["data"] == recorded
+
+    assert await hass.config_entries.async_remove(own.entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert device_registry.async_get(garden.id).config_entry_id == ENTRY_ID
+    assert hass_storage[RECORD]["data"] == recorded
+    for _ in range(2):
+        await advance(hass, freezer)
+    assert not runtime.coordinators[GARDEN_APART].held
     entities = _camera_entities(entity_registry, garden)
     assert entities
 
     assert await hass.config_entries.async_unload(ENTRY_ID)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID, identifiers={(DOMAIN, f"{ENTRY_ID}_former")}
-    )
+    former = _former(hass, mock_config_entry)
     fake_device.set(catalog.GENERAL_CAMERAS.method, _never_answered)
     assert await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
@@ -5519,7 +5763,50 @@ async def test_camera_listed_apart_given_back_is_recorded_at_once(
     assert device_registry.async_get(former.id) is None
     assert device_registry.async_get(garden.id) is not None
     assert _camera_entities(entity_registry, garden).keys() == entities.keys()
-    assert hass_storage[RECORD]["data"] == [identifier]
+    await advance(hass, freezer, REGISTRIES_STORED)
+    assert hass_storage[RECORD]["data"] == recorded
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("platforms", [[Platform.SENSOR]])
+async def test_entity_of_a_value_a_camera_does_not_tell_for_a_while(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a value a camera of the hub does not tell while its hub is set up again.
+
+    A camera tells of its latest alert only once it had one, and the user may
+    clear them all: its entity stays in the registry, with what the user made
+    of it, and shows a value again once the camera tells one.
+    """
+    entity_id = entity_registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{HUB_CAMERA_KEY}_last_alert"
+    )
+    assert entity_id is not None
+    before, told = entity_registry.async_get(entity_id), hass.states.get(entity_id)
+    assert told is not None
+    camera = fake_device.children[HUB_CAMERA_ID]
+    answer = deepcopy(camera.responses["getLastAlarmInfo"])
+    camera.set("getLastAlarmInfo", {"system": {"last_alarm_info": {}}})
+
+    assert await hass.config_entries.async_reload(ENTRY_ID)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    assert entity_registry.async_get(entity_id) == before
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == STATE_UNAVAILABLE
+
+    camera.set("getLastAlarmInfo", answer)
+    assert await hass.config_entries.async_reload(ENTRY_ID)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entity_registry.async_get(entity_id) == before
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == told.state
 
 
 @pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
@@ -5529,20 +5816,20 @@ async def test_camera_listed_apart_kept_whatever_address_it_was_registered_with(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     aioclient_mock: AiohttpClientMocker,
-    wires: list[object],
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
 ) -> None:
-    """Test a camera listed apart whose registry device keeps an address another entry holds.
+    """Test a camera listed apart keyed by an address another entry is known by.
 
-    The camera was registered with the MAC address the hub first listed it
-    with, which its registry device keeps once the hub lists it with the
-    MAC address of the hub itself. An entry of its own that holds the first
-    address alone, under an identifier the hub lists for no device, does
-    not hold the camera the hub now lists: the camera keeps its
-    coordinator, its registry device and its entities through the hub.
+    The camera is keyed by the MAC address the hub first listed it with,
+    which keys its registry device and stays its key once the hub lists it
+    with the MAC address of the hub itself. An entry of its own known by
+    that first address, under an identifier the hub lists for no device,
+    holds the camera by that key: it takes the registry device as it connects,
+    with its id and connection, and the hub keeps a coordinator for the camera
+    that adds back the entities of what the hub lists of it.
     """
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
@@ -5553,25 +5840,38 @@ async def test_camera_listed_apart_kept_whatever_address_it_was_registered_with(
     assert garden.connections == {connection}
     entities = _camera_entities(entity_registry, garden)
     assert entities
+    own = await async_add_own_entry(
+        hass,
+        aioclient_mock,
+        fake_device,
+        GARDEN_APART,
+        reachable=True,
+        by_id=False,
+        add=False,
+    )
     _listed_apart_with_the_hub_mac(fake_device)
     await advance(hass, freezer)
     assert runtime.coordinators[GARDEN_APART] is coordinator
     assert coordinator.device.info.mac == dr.format_mac(fake_device.identity["mac"])
-    camera = FakeDevice.load(HUB_FIXTURE).children[HUB_CAMERA_ID]
-    _camera_wire(aioclient_mock, wires, camera).fail_login(
-        *[ClientConnectionError()] * 1000
-    )
 
-    await hass.config_entries.async_add(
-        _camera_entry(camera, connection[1], UNLISTED_ID)
-    )
+    await hass.config_entries.async_add(own.entry)
     await hass.async_block_till_done(wait_background_tasks=True)
-    await advance(hass, freezer)
+    for _ in range(2):
+        await advance(hass, freezer)
 
-    assert runtime.coordinators[GARDEN_APART] is coordinator
+    held = runtime.coordinators[GARDEN_APART]
+    assert held.held
+    assert held.identifier == coordinator.identifier == GARDEN_KEY
     assert (kept := device_registry.async_get(garden.id)) is not None
-    assert kept.connections == {connection}
-    assert _camera_entities(entity_registry, kept).keys() == entities.keys()
+    assert (kept.config_entry_id, kept.connections) == (
+        own.entry.entry_id,
+        {connection},
+    )
+    assert {
+        unique_id
+        for unique_id, entity in _camera_entities(entity_registry, kept).items()
+        if entity.config_entry_id == ENTRY_ID
+    } == entities.keys()
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -5582,8 +5882,8 @@ async def test_camera_listed_apart_kept_whatever_address_it_was_registered_with(
 @pytest.mark.usefixtures("log_hunt")
 async def test_unlisted_camera_of_the_child_list_held_by_its_own_entry(
     hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
     aioclient_mock: AiohttpClientMocker,
-    wires: list[object],
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
@@ -5599,52 +5899,62 @@ async def test_unlisted_camera_of_the_child_list_held_by_its_own_entry(
     relayed to before is known by its registry device alone. An entry of
     its own that holds the camera, by its MAC address or by its identifier
     while the hub lists it with the MAC address of the hub itself, takes
-    the device of the camera away from the hub entry, with its entities,
-    without waiting for any list, whether it was added before the setup of
-    the hub entry or after. The device of the sensor paired with the hub,
-    which no other entry holds, stays.
+    the device of the camera from the hub entry as it connects, before the
+    hub is set up again as after, without waiting for any list. The
+    entities of the hub entry stay for it to take over, with their registry
+    ids. The device of the sensor paired with the hub, which no other entry
+    holds, stays.
     """
     if by_id:
         _listed_with_the_hub_mac(fake_device)
     await setup_integration(hass, mock_config_entry)
     camera_device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
     sensor_device = device_registry.async_get_device_by_identifier(
-        (DOMAIN, f"{ENTRY_ID}_{HUB_SENSOR_ID}"), ENTRY_ID
+        _linked(mock_config_entry, HUB_SENSOR_ID), ENTRY_ID
     )
     assert camera_device is not None
     assert sensor_device is not None
-    gone = _camera_entities(entity_registry, camera_device)
-    assert gone
+    kept = {
+        entity.id
+        for entity in _camera_entities(entity_registry, camera_device).values()
+    }
+    assert kept
+    own = await async_add_own_entry(
+        hass,
+        aioclient_mock,
+        fake_device,
+        HUB_CAMERA_ID,
+        reachable=True,
+        by_id=by_id,
+        add=False,
+    )
     assert await hass.config_entries.async_unload(ENTRY_ID)
     fake_device.set(CHILD_LIST[fake_device.dialect], answer)
-    camera = fake_device.children[HUB_CAMERA_ID]
-    _camera_wire(aioclient_mock, wires, camera).fail_login(
-        *[ClientConnectionError()] * 1000
-    )
-    camera_entry = (
-        _camera_entry(camera, device_id=HUB_CAMERA_ID)
-        if by_id
-        else _camera_entry(camera, _camera_connection(camera)[1], UNLISTED_ID)
-    )
     if before:
-        await hass.config_entries.async_add(camera_entry)
+        await hass.config_entries.async_add(own.entry)
 
     assert await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
     runtime = mock_config_entry.runtime_data
     assert runtime.device.children == ()
     assert [*runtime.coordinators] == [runtime.device.info.device_id]
-    assert (device_registry.async_get(camera_device.id) is None) is before
+    assert device_registry.async_get(camera_device.id).config_entry_id == (
+        own.entry.entry_id if before else ENTRY_ID
+    )
     if not before:
-        await hass.config_entries.async_add(camera_entry)
+        await hass.config_entries.async_add(own.entry)
     await hass.async_block_till_done(wait_background_tasks=True)
+    await advance(hass, freezer, timedelta(minutes=1))
 
-    assert device_registry.async_get(camera_device.id) is None
-    assert not [
-        entity.entity_id
-        for entity in gone.values()
-        if entity_registry.async_get(entity.entity_id) is not None
-    ]
+    moved = device_registry.async_get(camera_device.id)
+    assert (moved.config_entry_id, moved.via_device_id) == (
+        own.entry.entry_id,
+        camera_device.via_device_id,
+    )
+    assert own.entry.state is ConfigEntryState.LOADED
+    assert {
+        entity.id for entity in _camera_entities(entity_registry, moved).values()
+    } >= kept
     assert device_registry.async_get(sensor_device.id) is not None
 
 
@@ -5660,9 +5970,11 @@ async def test_cameras_listed_with_one_mac_address_registered_apart(
 ) -> None:
     """Test two cameras the hub lists with one MAC address, registered for the first time.
 
-    Whichever comes first, each camera gets a registry device of its own,
-    linked to the hub and known by no connection, since the registry would
-    merge the devices of an entry known by the same one.
+    Each camera gets a registry device of its own, linked to the hub. The
+    first one in list order is known by the MAC address, with its
+    connection; the other only by its link identifier, without connection,
+    since the registry would merge the devices of an entry known by the
+    same one.
     """
     _relist(fake_device, edit := partial(_with_twin, first=first))
     fake_device._edit(COMPONENT_LIST[fake_device.dialect], COMPONENT_LIST_KEY, edit)
@@ -5674,20 +5986,27 @@ async def test_cameras_listed_with_one_mac_address_registered_apart(
     await setup_integration(hass, mock_config_entry)
 
     hub_entry = device_registry.async_get_device_by_identifier(HUB_DEVICE, ENTRY_ID)
-    twins = [
-        device_registry.async_get_device_by_identifier(identifier, ENTRY_ID)
-        for identifier in (HUB_CAMERA, TWIN)
-    ]
+    keyed, linked = (TWIN, HUB_CAMERA) if first else (HUB_CAMERA, TWIN)
     assert [
         (device_entry.identifiers, device_entry.connections, device_entry.via_device_id)
-        for device_entry in twins
-    ] == [({HUB_CAMERA}, set(), hub_entry.id), ({TWIN}, set(), hub_entry.id)]
+        for device_entry in (
+            device_registry.async_get_device_by_identifier(identifier, ENTRY_ID)
+            for identifier in (keyed, linked)
+        )
+    ] == [
+        (
+            {(DOMAIN, HUB_CAMERA_KEY), keyed},
+            {_camera_connection(camera)},
+            hub_entry.id,
+        ),
+        ({linked}, set(), hub_entry.id),
+    ]
 
 
 # Identifier of a second camera that the hub of the camera family lists with
 # the MAC address of its first one, and the identifier of its registry device.
 TWIN_ID: Final = "7E1C" * 10
-TWIN: Final = (DOMAIN, f"{ENTRY_ID}_{TWIN_ID}")
+TWIN: Final = (DOMAIN, link_identifier(HUB_KEY, TWIN_ID))
 
 
 def _with_twin(entries: list[JsonObject], *, first: bool = False) -> list[JsonObject]:
@@ -5703,43 +6022,63 @@ def _with_twin(entries: list[JsonObject], *, first: bool = False) -> list[JsonOb
     return [twin, *entries] if first else [*entries, twin]
 
 
-async def _set_up_twins(
-    hass: HomeAssistant,
-    device_registry: dr.DeviceRegistry,
-    entry: MockConfigEntry,
-    fake_device: FakeDevice,
-    *,
-    first: bool = False,
-) -> dr.DeviceEntry:
-    """Set up the hub listing two cameras that share a registry device.
+def _listed_as(*device_ids: str) -> Callable[[list[JsonObject]], list[JsonObject]]:
+    """Return what makes a list of the hub hold its camera under identifiers.
 
-    The hub lists a second camera with the MAC address of the first. The
-    registry makes one device of the devices of an entry that share a
-    connection, and an earlier setup left the registry device both stand
-    for. Return that device once the entry is set up.
+    The camera comes first, once for each identifier, in their order.
     """
-    _relist(fake_device, edit := partial(_with_twin, first=first))
-    fake_device._edit(COMPONENT_LIST[fake_device.dialect], COMPONENT_LIST_KEY, edit)
+
+    def edit(entries: list[JsonObject]) -> list[JsonObject]:
+        """Return the entries of a list, the camera under the identifiers given."""
+        names = {HUB_CAMERA_ID, TWIN_ID}
+        camera = next(entry for entry in entries if entry["device_id"] in names)
+        return [
+            *(camera | {"device_id": device_id} for device_id in device_ids),
+            *(entry for entry in entries if entry["device_id"] not in names),
+        ]
+
+    return edit
+
+
+def _named_twice(fake_device: FakeDevice) -> None:
+    """Let the hub answer for its camera under either of two identifiers."""
     camera = fake_device.children[HUB_CAMERA_ID]
     fake_device.children[TWIN_ID] = FakeDevice(
         camera.dialect, deepcopy(camera.responses)
     )
+    fake_device._edit(
+        COMPONENT_LIST[fake_device.dialect],
+        COMPONENT_LIST_KEY,
+        _listed_as(HUB_CAMERA_ID, TWIN_ID),
+    )
+
+
+async def _set_up_listed_twice(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> dr.DeviceEntry:
+    """Set up the hub listing one camera under two identifiers.
+
+    The registry device an earlier setup left carries both, which tells that
+    they are one camera. Return that device once the entry is set up.
+    """
+    _named_twice(fake_device)
+    _relist(fake_device, _listed_as(HUB_CAMERA_ID, TWIN_ID))
     entry.add_to_hass(hass)
     shared = device_registry.async_get_or_create(
         config_entry_id=ENTRY_ID,
-        identifiers={HUB_CAMERA, TWIN},
-        connections={_camera_connection(camera)},
+        identifiers=(names := {(DOMAIN, HUB_CAMERA_KEY), HUB_CAMERA, TWIN}),
+        connections={_camera_connection(fake_device.children[HUB_CAMERA_ID])},
     )
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
     coordinators = entry.runtime_data.coordinators
-    device_entry = device_registry.async_get(shared.id)
+    assert [*coordinators][1:] == [HUB_CAMERA_ID, HUB_SENSOR_ID]
+    device_entry = coordinators[HUB_CAMERA_ID].async_device_entry()
     assert device_entry is not None
-    assert device_entry.identifiers == {HUB_CAMERA, TWIN}
-    assert [
-        coordinators[device_id].async_device_entry()
-        for device_id in (HUB_CAMERA_ID, TWIN_ID)
-    ] == [device_entry, device_entry]
+    assert (device_entry.id, device_entry.identifiers) == (shared.id, names)
     return device_entry
 
 
@@ -5755,193 +6094,244 @@ def _device_entities(
     }
 
 
-def _of(entities: dict[str, str], device_id: str) -> set[str]:
-    """Return the entities whose unique ids are those of a device of the hub."""
+def _of(entities: dict[str, str], key: str) -> set[str]:
+    """Return the entities whose unique ids are those of a product key."""
     return {
         entity_id
         for entity_id, unique_id in entities.items()
-        if unique_id.startswith(f"{ENTRY_ID}_{device_id}_")
+        if unique_id.startswith(f"{key}_")
     }
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("left", [HUB_CAMERA_ID, TWIN_ID], ids=["first", "second"])
 @pytest.mark.usefixtures("log_hunt")
-async def test_camera_sharing_its_registry_device_keeps_it(
+async def test_camera_listed_under_two_identifiers_shown_once(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
+    left: str,
 ) -> None:
-    """Test a camera whose registry device another camera the hub drops shares.
+    """Test a camera listed under two identifiers that its registry device carries.
 
-    Once the hub lets the second camera go, the registry device only loses
-    its identifier and its entities: the first camera keeps the device,
-    linked to the hub, its coordinator and its entities, available.
+    The first identifier shows the camera and the other one waits, without
+    a coordinator, so that no entity comes twice. Whichever leaves the list,
+    the camera keeps its key, its registry device linked to the hub, and its
+    entities, available.
     """
-    device_entry = await _set_up_twins(
+    device_entry = await _set_up_listed_twice(
         hass, device_registry, mock_config_entry, fake_device
     )
     coordinators = mock_config_entry.runtime_data.coordinators
     entities = _device_entities(entity_registry, device_entry.id)
-    kept, gone = _of(entities, HUB_CAMERA_ID), _of(entities, TWIN_ID)
-    assert kept
-    assert gone
-    assert kept | gone == set(entities)
+    assert entities
+    assert _of(entities, HUB_CAMERA_KEY) == set(entities)
 
-    _relist(fake_device, _without(TWIN_ID))
-    for _ in range(CHILD_REMOVAL_LISTS):
-        assert TWIN_ID in coordinators
+    _relist(fake_device, _without(left))
+    for _ in range(CHILD_REMOVAL_LISTS + 1):
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
-    assert TWIN_ID not in coordinators
-    assert HUB_CAMERA_ID in coordinators
-    camera_entry = device_registry.async_get(device_entry.id)
-    assert camera_entry is not None
-    assert (
-        camera_entry.identifiers,
-        camera_entry.connections,
-        camera_entry.via_device_id,
-    ) == ({HUB_CAMERA}, device_entry.connections, device_entry.via_device_id)
-    assert set(_device_entities(entity_registry, device_entry.id)) == kept
-    assert not [
-        entity_id
-        for entity_id in gone
-        if entity_registry.async_get(entity_id) is not None
-        or hass.states.get(entity_id) is not None
-    ]
-    assert _available(hass, kept)
+    (shown,) = {HUB_CAMERA_ID, TWIN_ID} - {left}
+    assert left not in coordinators
+    assert coordinators[shown].identifier == HUB_CAMERA_KEY
+    kept = attrgetter("config_entry_id", "identifiers", "connections", "via_device_id")
+    assert kept(device_registry.async_get(device_entry.id)) == kept(device_entry)
+    assert _device_entities(entity_registry, device_entry.id) == entities
+    assert _available(hass, set(entities))
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize(
+    "first", [(HUB_CAMERA_ID,), (HUB_CAMERA_ID, TWIN_ID)], ids=["once", "twice"]
+)
+@pytest.mark.parametrize(
+    "listed",
+    [(HUB_CAMERA_ID, TWIN_ID), (TWIN_ID, HUB_CAMERA_ID)],
+    ids=["in_order", "reversed"],
+)
 @pytest.mark.usefixtures("log_hunt")
-async def test_former_device_taken_off_the_registry_device_it_shares(
+async def test_camera_its_own_entry_knows_under_the_second_of_two_identifiers(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
+    first: tuple[str, ...],
+    listed: tuple[str, str],
 ) -> None:
-    """Test a camera gone while Home Assistant was stopped, sharing its device.
+    """Test a camera listed under two identifiers, the second of which its entry stores.
 
-    The hub entry still holds the registry device of a camera the hub no
-    longer lists, with an entity, and the camera the hub lists with the same
-    MAC address joins that registry device at the setup. Once enough
-    complete lists missed the camera gone, the registry device only loses
-    its identifier and its entity: the camera listed keeps it, with its
-    entities, available.
+    That entry, which the user disabled, has the address the hub lists both
+    with, so that the two are one camera from the first list on: one
+    coordinator shows it at every step, reloads included, on one registry
+    device, with the same entities, available, and no value comes twice.
+    Once the hub lists the second identifier alone, that one shows it.
+    """
+    _named_twice(fake_device)
+    camera_entry = _camera_entry(
+        fake_device.children[HUB_CAMERA_ID], mac=HUB_CAMERA_KEY, device_id=TWIN_ID
+    )
+    camera_entry.add_to_hass(hass)
+    await hass.config_entries.async_set_disabled_by(
+        camera_entry.entry_id, ConfigEntryDisabler.USER
+    )
+    _relist(fake_device, _listed_as(*first))
+    await setup_integration(hass, mock_config_entry)
+    (device,) = device_registry.async_get_devices(
+        identifiers={(DOMAIN, HUB_CAMERA_KEY)}
+    )
+    entities = _device_entities(entity_registry, device.id)
+    assert entities
+
+    for reload, *names in (
+        (False, *listed),
+        (True, *listed),
+        (False, TWIN_ID),
+        (True, TWIN_ID),
+    ):
+        _relist(fake_device, _listed_as(*names))
+        if reload:
+            await hass.config_entries.async_reload(ENTRY_ID)
+            await hass.async_block_till_done(wait_background_tasks=True)
+        for _ in range(CHILD_REMOVAL_LISTS + 1):
+            await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+        (shown,) = {HUB_CAMERA_ID, TWIN_ID} & (
+            mock_config_entry.runtime_data.coordinators.keys()
+        )
+        assert shown in names
+        assert device_registry.async_get_devices(identifiers={HUB_CAMERA, TWIN}) == [
+            device_registry.async_get(device.id)
+        ]
+        assert _device_entities(entity_registry, device.id) == entities
+        assert _available(hass, set(entities))
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("log_hunt")
+async def test_camera_paired_again_while_home_assistant_was_stopped(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera the hub lists under another identifier at the next start.
+
+    The record and the registry device know the camera by the identifier it
+    was paired under before. The setup finds both by its MAC address, adds the
+    link of the new identifier to the device, which never loses one, and takes
+    over its entity, and the lists that miss the earlier identifier let
+    nothing go: the camera keeps its entities, available.
     """
     mock_config_entry.add_to_hass(hass)
-    former = device_registry.async_get_or_create(
-        config_entry_id=ENTRY_ID,
-        identifiers={TWIN},
-        connections={_camera_connection(fake_device.children[HUB_CAMERA_ID])},
-    )
-    stale = entity_registry.async_get_or_create(
+    hass_storage[RECORD] = _stored({TWIN_ID: (HUB_CAMERA_KEY, False)})
+    former = _former(hass, mock_config_entry, TWIN_ID, HUB_CAMERA_KEY)
+    led = entity_registry.async_get_or_create(
         SWITCH_DOMAIN,
         DOMAIN,
-        f"{TWIN[1]}_led",
+        f"{HUB_CAMERA_KEY}_led",
         config_entry=mock_config_entry,
         device_id=former.id,
     )
 
     await hass.config_entries.async_setup(ENTRY_ID)
     await hass.async_block_till_done()
-    assert device_registry.async_get(former.id).identifiers == {TWIN, HUB_CAMERA}
-    kept = _of(_device_entities(entity_registry, former.id), HUB_CAMERA_ID)
-    assert kept
-    for _ in range(CHILD_REMOVAL_LISTS - 1):
-        assert entity_registry.async_get(stale.entity_id) is not None
+    identifiers = {TWIN, HUB_CAMERA, (DOMAIN, HUB_CAMERA_KEY)}
+    assert device_registry.async_get(former.id).identifiers == identifiers
+    kept = _device_entities(entity_registry, former.id)
+    assert _of(kept, HUB_CAMERA_KEY) == set(kept)
+    assert entity_registry.async_get(led.entity_id).id == led.id
+    for _ in range(CHILD_REMOVAL_LISTS):
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
-    assert device_registry.async_get(former.id).identifiers == {HUB_CAMERA}
-    assert entity_registry.async_get(stale.entity_id) is None
-    assert set(_device_entities(entity_registry, former.id)) == kept
-    assert _available(hass, kept)
+    device = device_registry.async_get(former.id)
+    assert (device.identifiers, device.via_device_id) == (
+        identifiers,
+        former.via_device_id,
+    )
+    assert _device_entities(entity_registry, former.id) == kept
+    assert _available(hass, set(kept))
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
-@pytest.mark.parametrize("first", [False, True], ids=["twin_last", "twin_first"])
 @pytest.mark.usefixtures("log_hunt")
-async def test_shared_registry_device_removed_by_hand_once_none_listed(
+async def test_camera_listed_under_two_identifiers_removed_once_none_listed(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     device_registry: dr.DeviceRegistry,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
-    first: bool,
 ) -> None:
-    """Test the removal by hand of a registry device two cameras share.
+    """Test the deletion by hand of a camera the hub lists under two identifiers.
 
-    Whichever camera the hub lists first, the removal is refused while the
-    hub lists either camera, even once the latest complete list misses the
-    other, and lets both go once it misses both.
+    It is refused while the hub lists the identifier that shows the camera,
+    even once the latest complete list misses the other one, and lets the
+    camera go once the hub lists neither: the identifier that waited, which
+    the client still keeps, does not bring it back.
     """
-    device_entry = await _set_up_twins(
-        hass, device_registry, mock_config_entry, fake_device, first=first
+    device_entry = await _set_up_listed_twice(
+        hass, device_registry, mock_config_entry, fake_device
     )
     coordinators = mock_config_entry.runtime_data.coordinators
-    order = [*coordinators]
-    assert (order.index(TWIN_ID) < order.index(HUB_CAMERA_ID)) is first
-    kept = dict(coordinators)
+    root_id = next(iter(coordinators))
 
-    refusal = await _async_refused_removal(hass, mock_config_entry, device_entry)
-    assert refusal.translation_key == "remove_paired_camera"
-    _relist(fake_device, _without(TWIN_ID))
-    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
-    assert coordinators[TWIN_ID].unlisted
-    refusal = await _async_refused_removal(hass, mock_config_entry, device_entry)
-    assert refusal.translation_key == "remove_paired_camera"
-    assert coordinators == kept
+    for listed in ((HUB_CAMERA_ID, TWIN_ID), (HUB_CAMERA_ID,)):
+        _relist(fake_device, _listed_as(*listed))
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+        refusal = await _async_refused_removal(hass, mock_config_entry, device_entry)
+        assert refusal.translation_key == "remove_paired_camera"
 
     _relist(fake_device, _without(HUB_CAMERA_ID))
     await advance(hass, freezer, HUB_UPDATE_INTERVAL)
     assert await async_remove_config_entry_device(hass, mock_config_entry, device_entry)
-    assert [*coordinators] == [order[0], HUB_SENSOR_ID]
+    device_registry.async_remove_device(device_entry.id)
+    for _ in range(CHILD_REMOVAL_LISTS + 1):
+        assert [*coordinators] == [root_id, HUB_SENSOR_ID]
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    assert not device_registry.async_get_devices(identifiers={HUB_CAMERA, TWIN})
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
-@pytest.mark.parametrize("first", [False, True], ids=["twin_last", "twin_first"])
 @pytest.mark.usefixtures("log_hunt")
-async def test_shared_registry_device_removed_by_hand_as_the_hub_lets_go(
+async def test_camera_removed_by_hand_as_the_hub_lets_it_go(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     device_registry: dr.DeviceRegistry,
     mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
-    first: bool,
 ) -> None:
-    """Test the removal by hand of a shared registry device a refresh overtakes.
+    """Test the deletion by hand of a camera that a refresh of its hub overtakes.
 
-    The hub lists neither camera any more and the client still keeps both.
-    While the first camera the removal lets go leaves its media session,
-    the complete list that misses both once too often lets the other go,
-    with the registry device. The removal then ends without letting that
-    camera go a second time: each session is left once.
+    The hub lists the camera no more and the client still keeps it. While
+    the camera the deletion lets go leaves its media session, the complete
+    list that misses it once too often lets it go, which takes its registry
+    device off the hub and keeps it. The deletion then goes through, and the
+    session is left once.
     """
-    device_entry = await _set_up_twins(
-        hass, device_registry, mock_config_entry, fake_device, first=first
-    )
+    await setup_integration(hass, mock_config_entry)
     coordinators = mock_config_entry.runtime_data.coordinators
+    device_entry = coordinators[HUB_CAMERA_ID].async_device_entry()
+    assert device_entry is not None
     order = [*coordinators]
-    _relist(fake_device, _without(TWIN_ID))
     _relist(fake_device, _without(HUB_CAMERA_ID))
     for _ in range(CHILD_REMOVAL_LISTS - 1):
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
     assert [*coordinators] == order
-    media = mock_config_entry.runtime_data.media
+    media = coordinators[HUB_CAMERA_ID].media
     leave = media.async_forget
     left: list[str] = []
     reached, released = hass.loop.create_future(), hass.loop.create_future()
 
     async def held_back(device_id: str) -> None:
-        """Leave the session of a device, the first one once the test lets it."""
+        """Leave the session of a device once the test lets it."""
         left.append(device_id)
-        if not reached.done():
-            reached.set_result(None)
-            await released
+        reached.set_result(None)
+        await released
         await leave(device_id)
 
     with patch.object(media, "async_forget", held_back):
@@ -5953,12 +6343,1971 @@ async def test_shared_registry_device_removed_by_hand_as_the_hub_lets_go(
         await reached
         await advance(hass, freezer, HUB_UPDATE_INTERVAL)
         assert [*coordinators] == [order[0], HUB_SENSOR_ID]
-        assert device_registry.async_get(device_entry.id) is None
+        assert device_registry.async_get(device_entry.id).via_device_id is None
         released.set_result(None)
         assert await removal
         await hass.async_block_till_done(wait_background_tasks=True)
 
-    assert left == [
-        device_id for device_id in order if device_id in {TWIN_ID, HUB_CAMERA_ID}
-    ]
+    assert left == [HUB_CAMERA_ID]
     assert [*coordinators] == [order[0], HUB_SENSOR_ID]
+
+
+def test_entry_without_unique_id_has_no_key() -> None:
+    """Test that an entry without unique id fails loudly when its key is asked."""
+    with pytest.raises(ConfigEntryError) as raised:
+        entry_key(MockConfigEntry(domain=DOMAIN, unique_id=None))
+
+    assert raised.value.translation_key == "missing_unique_id"
+
+
+# Identifiers of a product a placement looks up, and the MAC address it is
+# known by, all synthetic.
+PRODUCT: Final = (DOMAIN, "02:00:00:00:53:20")
+PRODUCT_LINK: Final = (DOMAIN, "02:00:00:00:53:21_5E7E")
+PRODUCT_CONNECTION: Final = (dr.CONNECTION_NETWORK_MAC, "02:00:00:00:53:20")
+
+
+def _other_entry(hass: HomeAssistant, **kwargs: Any) -> MockConfigEntry:
+    """Add another config entry, of the integration unless told, reached directly."""
+    entry = MockConfigEntry(
+        **{
+            "domain": DOMAIN,
+            "entry_id": CAMERA_ENTRY_ID,
+            "unique_id": "02:00:00:00:53:30",
+            "title": "Garden camera",
+        }
+        | kwargs
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_place_device_warns_once_about_duplicates(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a product two registry devices stand for, which a placement warns about once.
+
+    The device the entry owns is the one placed, although the other one is
+    the older, and the warning tells neither identifier.
+    """
+    mock_config_entry.add_to_hass(hass)
+    _other_entry(hass)
+    device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={PRODUCT_LINK}
+    )
+    own = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={PRODUCT}
+    )
+
+    for _ in range(2):
+        placed = async_place_device(
+            hass,
+            ENTRY_ID,
+            identifiers={PRODUCT, PRODUCT_LINK},
+            connections=set(),
+            name="Garden camera",
+        )
+        assert placed.id == own.id
+
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.WARNING
+    ]
+    assert warnings == [
+        f"{mock_config_entry.title} has 2 devices in Home Assistant, "
+        f"{mock_config_entry.title} keeps the one it owns: the others can be deleted"
+    ]
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["fallback", "found"])
+async def test_place_device_refused_by_a_device_known_the_same_way(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    refused: bool,
+) -> None:
+    """Test a move Home Assistant refuses, the target holding a device known the same way.
+
+    The placement warns once and gives the device of the target, or the
+    device found as it is when the target cannot give one either. The entity
+    of the other entry is back on the device that did not move.
+    """
+    mock_config_entry.add_to_hass(hass)
+    other = _other_entry(hass)
+    found = device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={PRODUCT}
+    )
+    kept = entity_registry.async_get_or_create(
+        SWITCH_DOMAIN,
+        DOMAIN,
+        f"{PRODUCT[1]}_led",
+        config_entry=other,
+        device_id=found.id,
+    )
+    held = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, connections={PRODUCT_CONNECTION}
+    )
+
+    with patch.object(
+        dr.DeviceRegistry,
+        "async_get_or_create_from_info",
+        side_effect=dr.DeviceInfoError(DOMAIN, {}, "refused") if refused else None,
+        autospec=True,
+        wraps=None if refused else dr.DeviceRegistry.async_get_or_create_from_info,
+    ):
+        placed = async_place_device(
+            hass,
+            ENTRY_ID,
+            identifiers={PRODUCT},
+            connections={PRODUCT_CONNECTION},
+            name="Garden camera",
+        )
+
+    left = entity_registry.async_get(kept.entity_id)
+    assert (left.id, left.device_id) == (kept.id, found.id)
+    assert placed.id == (found.id if refused else held.id)
+    assert device_registry.async_get(found.id).config_entry_id == CAMERA_ENTRY_ID
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.WARNING
+    ] == [
+        f"Could not move Garden camera to {mock_config_entry.title}, which already "
+        "has a device known the same way: delete the one no longer used"
+    ]
+
+
+async def test_move_out_of_a_disabled_entry(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test the move of a device its disabled entry keeps disabled into an enabled one.
+
+    Every entity stays on the device with its entry: those of the enabled
+    entry the device kept disabled are enabled, which reloads nothing, one
+    the user disabled stays so, and those of the disabled entry are disabled
+    with it.
+    """
+    mock_config_entry.add_to_hass(hass)
+    _other_entry(hass, disabled_by=ConfigEntryDisabler.USER)
+    device = device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID,
+        identifiers={PRODUCT},
+        disabled_by=dr.DeviceEntryDisabler.CONFIG_ENTRY,
+    )
+    before = {
+        key: entity_registry.async_get_or_create(
+            SWITCH_DOMAIN,
+            DOMAIN,
+            f"{PRODUCT[1]}_{key}",
+            config_entry=hass.config_entries.async_get_entry(entry_id),
+            device_id=device.id,
+            disabled_by=disabled_by,
+        )
+        for key, entry_id, disabled_by in (
+            ("led", ENTRY_ID, er.RegistryEntryDisabler.DEVICE),
+            ("privacy", ENTRY_ID, er.RegistryEntryDisabler.USER),
+            ("flip", CAMERA_ENTRY_ID, er.RegistryEntryDisabler.CONFIG_ENTRY),
+        )
+    }
+    assert {key: entity.disabled_by for key, entity in before.items()} == {
+        "led": er.RegistryEntryDisabler.DEVICE,
+        "privacy": er.RegistryEntryDisabler.USER,
+        "flip": er.RegistryEntryDisabler.CONFIG_ENTRY,
+    }
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        moved = async_apply_placement(
+            hass, device, {"new_config_entry_id": mock_config_entry.entry_id}
+        )
+        await advance(hass, freezer, timedelta(seconds=RELOAD_AFTER_UPDATE_DELAY + 1))
+
+    reload.assert_not_called()
+    assert (moved.id, moved.config_entry_id, moved.disabled_by) == (
+        device.id,
+        ENTRY_ID,
+        None,
+    )
+    after = {
+        key: entity_registry.async_get(entity.entity_id)
+        for key, entity in before.items()
+    }
+    assert {
+        key: (entity.id, entity.config_entry_id, entity.device_id)
+        for key, entity in after.items()
+    } == {
+        key: (entity.id, entity.config_entry_id, device.id)
+        for key, entity in before.items()
+    }
+    assert {key: entity.disabled_by for key, entity in after.items()} == {
+        "led": None,
+        "privacy": er.RegistryEntryDisabler.USER,
+        "flip": er.RegistryEntryDisabler.CONFIG_ENTRY,
+    }
+
+
+async def test_product_names(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test the names of a product: its keys, and those its device carries if any."""
+    mock_config_entry.add_to_hass(hass)
+    device = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID,
+        identifiers={(DOMAIN, "5E7E"), ("guest", "5E7F")},
+    )
+    assert product_names(device, "5E80") == {"5E7E", "5E80"}
+    assert product_names(None, "5E80", "5E81") == {"5E80", "5E81"}
+
+
+@pytest.mark.parametrize(
+    ("identifiers", "listed"),
+    [
+        pytest.param({PRODUCT, PRODUCT_LINK}, True, id="linked"),
+        pytest.param({PRODUCT}, False, id="never_linked"),
+        pytest.param({("guest", PRODUCT_LINK[1])}, False, id="another_integration"),
+    ],
+)
+async def test_listed_under(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    identifiers: set[tuple[str, str]],
+    listed: bool,
+) -> None:
+    """Test which devices carry the identifier a hub links a product by.
+
+    Home Assistant does not know that hub, and an identifier of another
+    integration says nothing of one.
+    """
+    mock_config_entry.add_to_hass(hass)
+    device = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers=identifiers
+    )
+    assert listed_under(device, "5E7E") is listed
+    assert not listed_under(device, "5E7F")
+
+
+@pytest.mark.parametrize(
+    ("listed", "value", "given"),
+    [
+        pytest.param({}, "led", True, id="unrecorded"),
+        pytest.param({"5E7E": False}, "led", True, id="relayed"),
+        pytest.param({"5E7E": True}, "led", False, id="listed_apart"),
+        pytest.param({"5E7E": True}, "backup_wifi", True, id="listed_apart_by_both"),
+        pytest.param({"5E7E": True, "5E7F": False}, "led", False, id="another_relayed"),
+        pytest.param({"5E7E": True, "5E80": False}, "led", True, id="in_both_lists"),
+    ],
+)
+async def test_entities_of_a_removed_entry_a_hub_inherits(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    listed: dict[str, bool],
+    value: str,
+    given: bool,
+) -> None:
+    """Test which entities of a product a hub gets, as its record tells it lists it.
+
+    It gets those built on any name of the product, unless it only lists the
+    product apart from its child list, under every identifier the device
+    carries, and none of them is one such a list feeds.
+    """
+    mock_config_entry.add_to_hass(hass)
+    own = _other_entry(hass)
+    link = (DOMAIN, link_identifier(entry_key(mock_config_entry), "5E80"))
+    device = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={PRODUCT, PRODUCT_LINK, link}
+    )
+    entities = [
+        entity_registry.async_get_or_create(
+            SWITCH_DOMAIN,
+            DOMAIN,
+            f"{name}_{value}",
+            config_entry=own,
+            device_id=device.id,
+        ).entity_id
+        for _, name in (PRODUCT, PRODUCT_LINK, link)
+    ]
+    record = TapoKasaRecord(hass, mock_config_entry, mock_config_entry.title)
+    record.products = {
+        device_id: TapoKasaProductRecord(key=f"key of {device_id}", apart=apart)
+        for device_id, apart in listed.items()
+    }
+
+    async_inherit(hass, device, own.entry_id, record)
+
+    assert {
+        entity_registry.async_get(entity_id).config_entry_id for entity_id in entities
+    } == {ENTRY_ID if given else own.entry_id}
+    assert record.inherited == (
+        {name for _, name in (PRODUCT, PRODUCT_LINK, link)} if given else set()
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
+async def test_record_lost(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a camera keeps the key its device carries once the record is lost.
+
+    The hub lists an address for the camera it knows by its link identifier,
+    which would be its key if it were new.
+    """
+    link = link_identifier(entry_key(mock_config_entry), PORCH_APART)
+    hass_storage[RECORD] = _stored({PORCH_APART: (link, True)})
+    await setup_integration(hass, mock_config_entry)
+    devices = {
+        device.id: device.identifiers
+        for device in dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
+    }
+    assert await hass.config_entries.async_unload(ENTRY_ID)
+    del hass_storage[RECORD]
+
+    await hass.config_entries.async_setup(ENTRY_ID)
+    await hass.async_block_till_done()
+
+    coordinators = mock_config_entry.runtime_data.coordinators
+    assert coordinators[PORCH_APART].identifier == link
+    assert coordinators[GARDEN_APART].identifier == GARDEN_KEY
+    assert {
+        device.id: device.identifiers
+        for device in dr.async_entries_for_config_entry(device_registry, ENTRY_ID)
+    } == devices
+
+
+@pytest.mark.parametrize("fixture_name", [GENERAL_HUB])
+async def test_recorded_key_kept_from_the_first_listed(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test two cameras listed with one address, recorded as the key of the second.
+
+    The first one of the list, which the record does not know, is another
+    camera: it takes its link identifier, and a device of its own.
+    """
+    hass_storage[RECORD] = _stored({PORCH_APART: (GARDEN_KEY, True)})
+    _relist_apart(
+        fake_device,
+        lambda entries: [entry | {"mac": entries[0]["mac"]} for entry in entries],
+    )
+    await setup_integration(hass, mock_config_entry)
+
+    coordinators = mock_config_entry.runtime_data.coordinators
+    assert coordinators[PORCH_APART].identifier == GARDEN_KEY
+    assert coordinators[GARDEN_APART].identifier == link_identifier(
+        entry_key(mock_config_entry), GARDEN_APART
+    )
+    assert len(
+        {coordinator.async_device_entry().id for coordinator in coordinators.values()}
+    ) == len(coordinators)
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_record_unreadable(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a record of the hub Home Assistant cannot read, then can again.
+
+    The setup waits, with a translated reason, instead of giving the camera
+    of the hub another key, and a later one takes the key recorded.
+    """
+    link = HUB_CAMERA[1]
+    hass_storage[RECORD] = _stored({HUB_CAMERA_ID: (link, False)})
+    load = Store.async_load
+
+    async def failing(store: Store[Any]) -> Any:
+        """Read a file, except the one of the record."""
+        if store.key == RECORD:
+            raise HomeAssistantError("Error while loading") from PermissionError()
+        return await load(store)
+
+    with patch.object(Store, "async_load", failing):
+        await setup_integration(hass, mock_config_entry)
+        assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+        assert mock_config_entry.error_reason_translation_key == "record_unreadable"
+
+    await hass.config_entries.async_reload(ENTRY_ID)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    coordinators = mock_config_entry.runtime_data.coordinators
+    assert coordinators[HUB_CAMERA_ID].identifier == link
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_record_of_a_later_version(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a record of the hub in a later version of its format, left as it is.
+
+    The setup waits, with a translated reason, for a record it can read.
+    """
+    stored = _stored({HUB_CAMERA_ID: (HUB_CAMERA_KEY, False)}) | {
+        "version": RECORD_VERSION + 1
+    }
+    hass_storage[RECORD] = deepcopy(stored)
+
+    await setup_integration(hass, mock_config_entry)
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert mock_config_entry.error_reason_translation_key == "record_unreadable"
+    assert hass_storage[RECORD] == stored
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_own_entry_beside_an_unreadable_record(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the own entry of a camera whose hub waits for a record it cannot read.
+
+    The entry never reads that record: it is set up, and takes the device the
+    hub had, while the hub waits. The hub links the device it no longer holds
+    once its record can be read.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    assert await hass.config_entries.async_unload(ENTRY_ID)
+    load = Store.async_load
+
+    async def failing(store: Store[Any]) -> Any:
+        """Read a file, except the one of the record."""
+        if store.key == RECORD:
+            raise HomeAssistantError("Error while loading") from PermissionError()
+        return await load(store)
+
+    own = await async_add_own_entry(
+        hass, aioclient_mock, fake_device, HUB_CAMERA_ID, reachable=True, by_id=False
+    )
+    with patch.object(Store, "async_load", failing):
+        assert not await hass.config_entries.async_setup(ENTRY_ID)
+        assert await hass.config_entries.async_setup(own.entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert mock_config_entry.error_reason_translation_key == "record_unreadable"
+    assert own.entry.state is ConfigEntryState.LOADED
+    held = device_registry.async_get(device.id)
+    assert held.config_entry_id == own.entry.entry_id
+
+    await hass.config_entries.async_reload(ENTRY_ID)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    held = device_registry.async_get(device.id)
+    assert held.config_entry_id == own.entry.entry_id
+    hub = device_registry.async_get_device_by_identifier((DOMAIN, HUB_KEY), ENTRY_ID)
+    assert held.via_device_id == hub.id
+
+
+@pytest.mark.parametrize("disabled_by", [None, ConfigEntryDisabler.USER])
+@pytest.mark.parametrize("state", ConfigEntryState)
+async def test_hub_shows_what_it_links_while_its_setup_runs(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    state: ConfigEntryState,
+    disabled_by: ConfigEntryDisabler | None,
+) -> None:
+    """Test a hub that has not relayed in its current setup, in each state of its entry.
+
+    It shows what it links while Home Assistant holds its setup lock, as in
+    a setup, an unload or a reload, but for one whose setup or unload failed,
+    or that the user disables meanwhile, which relays nothing.
+    """
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_set_disabled_by(ENTRY_ID, disabled_by)
+    mock_config_entry.mock_state(hass, state)
+    assert not async_shows(hass, mock_config_entry, HUB_CAMERA_ID)
+
+    async with mock_config_entry.setup_lock:
+        assert async_shows(hass, mock_config_entry, HUB_CAMERA_ID) is (
+            disabled_by is None
+            and state
+            in {
+                ConfigEntryState.NOT_LOADED,
+                ConfigEntryState.SETUP_IN_PROGRESS,
+                ConfigEntryState.LOADED,
+                ConfigEntryState.UNLOAD_IN_PROGRESS,
+            }
+        )
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_listing_hub_of_a_camera_out_of_reach(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a hub that lists a camera out of reach.
+
+    The hub still lists the camera, so it is still found as the hub that
+    lists it. It keeps relaying for the camera while it owns its device,
+    since its loss of reach gives the camera back to no one, and does not
+    once the entry of the camera owns it.
+    """
+    await setup_integration(hass, mock_config_entry)
+    camera_entry = _camera_entry(fake_device.children[HUB_CAMERA_ID])
+    camera_entry.add_to_hass(hass)
+    assert async_listing_hub(hass, device_id=HUB_CAMERA_ID, relayed=True) is (
+        mock_config_entry
+    )
+
+    fake_device.offline(HUB_CAMERA_ID)
+    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    assert async_listing_hub(hass, device_id=HUB_CAMERA_ID, relayed=True) is (
+        mock_config_entry
+    )
+
+    _give_to_its_entry(device_registry)
+
+    assert async_listing_hub(hass, device_id=HUB_CAMERA_ID) is mock_config_entry
+    assert async_listing_hub(hass, device_id=HUB_CAMERA_ID, relayed=True) is None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_reached_directly_reloads_once_while_relayed(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    wires: list[object],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera reached directly that stops answering while the hub relays it.
+
+    Its entry is reloaded once for failures in a row, so that its setup
+    waits while the hub shows the camera, but neither while it installs a
+    firmware, which restarts the camera, nor before the entry is loaded,
+    since Home Assistant then tries its setup again by itself.
+    """
+    await setup_integration(hass, mock_config_entry)
+    await _set_up_camera_entry(
+        hass, aioclient_mock, wires, fake_device.children[HUB_CAMERA_ID]
+    )
+    camera_entry = hass.config_entries.async_get_known_entry(CAMERA_ENTRY_ID)
+    runtime = camera_entry.runtime_data
+    root = runtime.coordinators[runtime.device.info.device_id]
+
+    with patch.object(root, "async_schedule_reload") as reload:
+        with patch.object(root, "installing", True):
+            root.async_handle_failure(TapoKasaConnectionError())
+        camera_entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+        root.async_handle_failure(TapoKasaConnectionError())
+        camera_entry.mock_state(hass, ConfigEntryState.LOADED)
+        reload.assert_not_called()
+        for _ in range(2):
+            root.async_handle_failure(TapoKasaConnectionError())
+
+    reload.assert_called_once_with("a hub relays it")
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_hub_disabled_while_it_relays_places_nothing(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a hub whose entry is being disabled while it refreshes.
+
+    The relay places, detaches and records nothing: a camera the hub no
+    longer lists keeps its link, and no registry event comes.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    events = async_capture_events(hass, dr.EVENT_DEVICE_REGISTRY_UPDATED)
+    _relist(fake_device, _without(HUB_CAMERA_ID))
+    mock_config_entry.disabled_by = ConfigEntryDisabler.USER
+
+    for _ in range(CHILD_REMOVAL_LISTS + 1):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    assert events == []
+    assert device_registry.async_get(device.id) == device
+    assert HUB_CAMERA_ID in mock_config_entry.runtime_data.coordinators
+    mock_config_entry.disabled_by = None
+
+
+# Config entry, address and MAC address of a second hub of the model of the
+# hub, which lists the devices of the hub with the same MAC addresses.
+SECOND_HUB_ENTRY_ID: Final = "01KTAPOKASATESTENTRY000003"
+SECOND_HUB_HOST: Final = "192.0.2.45"
+SECOND_HUB_MAC: Final = "02-00-00-00-53-45"
+
+
+async def _set_up_second_hub(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    fake_device: FakeDevice,
+    *listed_apart: JsonObject,
+) -> MockConfigEntry:
+    """Set up a second hub that lists the devices of the hub, at its own address.
+
+    Given cameras to list apart, it lists them in place of the camera of the
+    hub.
+    """
+    second = FakeDevice.from_content(
+        loads(
+            dumps(fixture_content(HUB_FIXTURE)).replace(
+                dumps(identity(fake_device)["mac"]), dumps(SECOND_HUB_MAC)
+            )
+        )
+    )
+    if listed_apart:
+        _relist(second, _without(HUB_CAMERA_ID))
+        _list_apart(second, *listed_apart)
+    wire_of(aioclient_mock, second, encryption_of(second), SECOND_HUB_HOST)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id=SECOND_HUB_ENTRY_ID,
+        unique_id=mac_identifier(SECOND_HUB_MAC),
+        title="Attic hub",
+        data=entry_data(second, encryption_of(second), host=SECOND_HUB_HOST),
+    )
+    await setup_integration(hass, entry)
+    return entry
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_two_hubs_list(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera two hubs list with its MAC address, which one hub links.
+
+    The hub set up first gives the camera its coordinator and links its
+    registry device, which the other leaves to it. Once the first hub no
+    longer reads its child list in full, the other hub shows the camera
+    alone and takes the link at once, without a coordinator; the first hub
+    then lets its coordinator go, and the other gives the camera a
+    coordinator under the same key, on the same registry device, with the
+    same entities, none of which left the registry meanwhile. Which hub reads
+    its lists first decides how many refreshes that takes, four at most.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    second = await _set_up_second_hub(hass, aioclient_mock, fake_device)
+    second_root = device_registry.async_get_device_by_identifier(
+        (DOMAIN, entry_key(second)), SECOND_HUB_ENTRY_ID
+    )
+    assert HUB_CAMERA_ID not in second.runtime_data.coordinators
+    assert device_registry.async_get(device.id).via_device_id == device.via_device_id
+    assert "Leaving Garden camera to another hub, which already shows it" in (
+        caplog.text
+    )
+
+    entities = {
+        entity.entity_id: entity.id
+        for entity in er.async_entries_for_device(
+            entity_registry, device.id, include_disabled_entities=True
+        )
+    }
+    changes = async_capture_events(hass, er.EVENT_ENTITY_REGISTRY_UPDATED)
+    fake_device.missing.add(CHILD_LIST[fake_device.dialect])
+    for _ in range(4):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    assert "Showing Garden camera, which no other hub shows any more" in caplog.text
+    assert HUB_CAMERA_ID not in mock_config_entry.runtime_data.coordinators
+    coordinator = second.runtime_data.coordinators[HUB_CAMERA_ID]
+    assert coordinator.identifier == HUB_CAMERA_KEY
+    assert coordinator.device_id == device.id
+    assert device_registry.async_get(device.id).via_device_id == second_root.id
+    assert {change.data["action"] for change in changes} == {"update"}
+    assert {
+        entity.entity_id: entity.id
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, SECOND_HUB_ENTRY_ID
+        )
+        if entity.device_id == device.id
+    } == entities
+    assert all(
+        hass.states.get(entity_id) is not None
+        for entity_id in entities
+        if not entity_registry.async_get(entity_id).disabled
+    )
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_paired_again_waits_for_its_earlier_listing(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera the hub lists again under a new identifier, then the first.
+
+    While the client keeps the earlier identifier, the new one waits,
+    without a coordinator, which is logged once: two coordinators never
+    share a key, even once the registry device carries both identifiers.
+    Once the client dropped the earlier one, the camera inherits its key,
+    its registry device and its entities, and takes its place in the record.
+    """
+    await setup_integration(hass, mock_config_entry)
+    coordinators = mock_config_entry.runtime_data.coordinators
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    entities = _device_entities(entity_registry, device.id)
+    camera = fake_device.children[HUB_CAMERA_ID]
+    fake_device.children[TWIN_ID] = FakeDevice(
+        camera.dialect, deepcopy(camera.responses)
+    )
+    for earlier, later in (HUB_CAMERA_ID, TWIN_ID), (TWIN_ID, HUB_CAMERA_ID):
+        caplog.clear()
+        paired_again = _identified(earlier, later)
+        _relist(fake_device, paired_again)
+        fake_device._edit(
+            COMPONENT_LIST[fake_device.dialect], COMPONENT_LIST_KEY, paired_again
+        )
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+        assert later not in coordinators
+        for _ in range(CHILD_REMOVAL_LISTS + 1):
+            await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+            assert len({known.identifier for known in coordinators.values()}) == len(
+                coordinators
+            )
+
+        waiting = "again once Hallway hub drops its earlier listing"
+        assert caplog.text.count(waiting) == 1
+        assert "does not generate unique IDs" not in caplog.text
+        assert earlier not in coordinators
+        assert coordinators[later].identifier == HUB_CAMERA_KEY
+        assert coordinators[later].device_id == device.id
+        assert _device_entities(entity_registry, device.id) == entities
+        assert STATE_UNAVAILABLE not in {
+            state.state for state in map(hass.states.get, entities) if state is not None
+        }
+        await advance(hass, freezer, REGISTRIES_STORED)
+        assert hass_storage[RECORD]["data"] == {
+            "products": {later: {"key": HUB_CAMERA_KEY, "apart": False}},
+            "inherited": [],
+        }
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize(
+    "history",
+    [
+        [(1, HUB_CAMERA_ID), (CHILD_REMOVAL_LISTS + 1, TWIN_ID)],
+        [(2, HUB_CAMERA_ID), (CHILD_REMOVAL_LISTS + 1, TWIN_ID)],
+        [(3, TWIN_ID, HUB_CAMERA_ID), (CHILD_REMOVAL_LISTS + 1, TWIN_ID)],
+        [(3, TWIN_ID, HUB_CAMERA_ID), (CHILD_REMOVAL_LISTS + 1, HUB_CAMERA_ID)],
+        [(3, HUB_CAMERA_ID, TWIN_ID), (CHILD_REMOVAL_LISTS + 1, HUB_CAMERA_ID)],
+    ],
+    ids=["once", "twice", "beside", "beside_then_alone", "ahead_then_alone"],
+)
+@pytest.mark.usefixtures("log_hunt")
+async def test_camera_paired_again_whose_earlier_identifier_comes_back(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    registry_events: list[Event[dr.EventDeviceRegistryUpdatedData]],
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    history: list[tuple[int, *tuple[str, ...]]],
+) -> None:
+    """Test a camera paired again whose hub lists its earlier identifier once more.
+
+    The camera inherited its key and its registry device under its new
+    identifier, and the earlier one is listed again, in its place for a few
+    lists or beside it: the device carries both, so they are one camera. At
+    every step one coordinator at most shows it, on its registry device, and
+    in the end its entities are those it had, available, under its key. The
+    identifier that waited leaves without a trace: the hub neither unlinks
+    the camera it still shows nor tells that it lets it go.
+    """
+    await setup_integration(hass, mock_config_entry)
+    coordinators = mock_config_entry.runtime_data.coordinators
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    entities = _device_entities(entity_registry, device.id)
+    _named_twice(fake_device)
+
+    for lists, *listed in [(CHILD_REMOVAL_LISTS + 1, TWIN_ID), *history]:
+        caplog.clear()
+        registry_events.clear()
+        shown = coordinators.keys() & {HUB_CAMERA_ID, TWIN_ID}
+        _relist(fake_device, _listed_as(*listed))
+        for _ in range(lists):
+            await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+            assert len(coordinators.keys() & {HUB_CAMERA_ID, TWIN_ID}) <= 1
+            assert not device_registry.async_get_devices(
+                identifiers={HUB_CAMERA, TWIN}
+            )[1:]
+
+    assert listed[0] in coordinators
+    # The device is unlinked, then linked again, when its coordinator goes.
+    replaced = shown != {listed[0]}
+    assert ("Letting" in caplog.text) is replaced
+    assert [
+        event.data["changes"].keys()
+        for event in registry_events
+        if event.data["device_id"] == device.id
+    ] == [{"via_device_id"}] * (2 if replaced else 0)
+    assert coordinators[listed[0]].identifier == HUB_CAMERA_KEY
+    assert coordinators[listed[0]].device_id == device.id
+    assert _device_entities(entity_registry, device.id) == entities
+    assert _available(hass, set(entities))
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_let_go_unlinked_by_hand(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera the hub lets go, whose device the user took off the hub.
+
+    Every entity the hub provided leaves the device, which is kept, without
+    link.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    assert _device_entities(entity_registry, device.id)
+    coordinators = mock_config_entry.runtime_data.coordinators
+    _relist(fake_device, _without(HUB_CAMERA_ID))
+    for _ in range(CHILD_REMOVAL_LISTS - 1):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    assert HUB_CAMERA_ID in coordinators
+    device_registry.async_update_device(device.id, via_device_id=None)
+
+    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    assert HUB_CAMERA_ID not in coordinators
+    assert not _device_entities(entity_registry, device.id)
+    assert device_registry.async_get(device.id).via_device_id is None
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "weighed", "moves"),
+    [
+        pytest.param({}, False, False, id="enabled"),
+        pytest.param({}, True, True, id="weighed"),
+        pytest.param(
+            {"disabled_by": ConfigEntryDisabler.USER}, False, True, id="disabled"
+        ),
+        pytest.param({"domain": "demo"}, False, True, id="other_domain"),
+        pytest.param({"unique_id": None}, False, True, id="without_unique_id"),
+    ],
+)
+async def test_place_device_that_stands_for_another_entry(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    kwargs: dict[str, Any],
+    weighed: bool,
+    moves: bool,
+) -> None:
+    """Test the placement in a hub of a device that carries the key of another entry.
+
+    An enabled entry of the integration keeps it, unless the hub weighed
+    that entry and names its key.
+    """
+    mock_config_entry.add_to_hass(hass)
+    own = (DOMAIN, _other_entry(hass, **kwargs).unique_id or "02:00:00:00:53:30")
+    device = device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={own, PRODUCT_LINK}
+    )
+
+    placed = async_place_device(
+        hass,
+        ENTRY_ID,
+        identifiers={PRODUCT, PRODUCT_LINK},
+        connections={PRODUCT_CONNECTION},
+        name="Garden camera",
+        lookup={own} if weighed else frozenset(),
+    )
+
+    assert (placed.id, placed.config_entry_id) == (
+        device.id,
+        ENTRY_ID if moves else CAMERA_ENTRY_ID,
+    )
+    assert placed.identifiers == {own, PRODUCT, PRODUCT_LINK}
+
+
+async def test_place_device_takes_the_oldest_duplicate(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a product known by two devices of another entry, whose oldest one moves.
+
+    It keeps the connections it had, beside the one the placement gives it.
+    """
+    mock_config_entry.add_to_hass(hass)
+    _other_entry(hass)
+    earlier = (dr.CONNECTION_NETWORK_MAC, "02:00:00:00:53:31")
+    oldest = device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID,
+        identifiers={PRODUCT_LINK},
+        connections={earlier},
+    )
+    freezer.tick(60)
+    device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={PRODUCT}
+    )
+
+    placed = async_place_device(
+        hass,
+        ENTRY_ID,
+        identifiers={PRODUCT, PRODUCT_LINK},
+        connections={PRODUCT_CONNECTION},
+        name="Garden camera",
+    )
+
+    assert (placed.id, placed.config_entry_id) == (oldest.id, ENTRY_ID)
+    assert placed.connections == {earlier, PRODUCT_CONNECTION}
+
+
+@pytest.mark.parametrize("age", [0, 60], ids=["same_instant", "older_alias"])
+async def test_place_device_takes_an_identifier_before_an_alias(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    age: int,
+) -> None:
+    """Test a product known by several devices, all but one of which an alias finds.
+
+    The one that carries an identifier of the product moves, although the
+    others were created before it or at the same instant.
+    """
+    mock_config_entry.add_to_hass(hass)
+    _other_entry(hass)
+    aliases = {(DOMAIN, f"02:00:00:00:53:4{rank}") for rank in range(8)}
+    for alias in aliases:
+        device_registry.async_get_or_create(
+            config_entry_id=CAMERA_ENTRY_ID, identifiers={alias}
+        )
+    freezer.tick(age)
+    known = device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={PRODUCT_LINK}
+    )
+
+    placed = async_place_device(
+        hass,
+        ENTRY_ID,
+        identifiers={PRODUCT, PRODUCT_LINK},
+        connections={PRODUCT_CONNECTION},
+        name="Garden camera",
+        lookup=aliases,
+    )
+
+    assert (placed.id, placed.config_entry_id) == (known.id, ENTRY_ID)
+
+
+# Device id and key of a camera a hub lists in the tests of the entries that
+# stand for it, and its link identifier under the hub.
+LISTED_ID: Final = "5E7E"
+LISTED_KEY: Final = "02:00:00:00:53:33"
+LISTED_LINK: Final = link_identifier(HUB_KEY, LISTED_ID)
+
+
+def _listed_child(*, general: bool = False, online: bool = True) -> Mock:
+    """Return what the client of a hub tells of the camera it lists."""
+    return Mock(info=Mock(device_id=LISTED_ID), general=general, online=online)
+
+
+async def test_order_of_the_entries_of_a_camera(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera three entries stand for, whatever the order they were added in.
+
+    The one whose key its device carries comes first, then the one whose
+    camera reported the identifier the hub lists, then the one keyed by its
+    MAC address.
+    """
+    mock_config_entry.add_to_hass(hass)
+    for entry_id, unique_id, device_id in (
+        ("by_key", LISTED_KEY, "other"),
+        ("by_device_id", "02:00:00:00:53:32", LISTED_ID),
+        ("linked", "02:00:00:00:53:31", "reset"),
+    ):
+        _other_entry(
+            hass,
+            entry_id=entry_id,
+            unique_id=unique_id,
+            data={CONF_DEVICE_ID: device_id},
+        )
+    device_registry.async_get_or_create(
+        config_entry_id="linked",
+        identifiers={(DOMAIN, LISTED_LINK), (DOMAIN, "02:00:00:00:53:31")},
+    )
+
+    claiming = async_claiming_entries(
+        hass, mock_config_entry, device_id=LISTED_ID, key=LISTED_KEY, link=LISTED_LINK
+    )
+    entries = async_product_entries(
+        hass,
+        mock_config_entry,
+        _listed_child(general=True),
+        key=LISTED_KEY,
+        link=LISTED_LINK,
+    )
+
+    assert [entry.entry_id for entry in claiming.values()] == [
+        "linked",
+        "by_device_id",
+        "by_key",
+    ]
+    assert entries.owner == "linked"
+
+
+@pytest.mark.parametrize("online", [True, False], ids=["within_reach", "out_of_reach"])
+@pytest.mark.parametrize("owner", [CAMERA_ENTRY_ID, ENTRY_ID, None])
+@pytest.mark.parametrize("state", ConfigEntryState)
+async def test_holder_of_a_camera_by_the_state_of_its_entry(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    state: ConfigEntryState,
+    owner: str | None,
+    online: bool,
+) -> None:
+    """Test which of a hub and the entry of a camera holds it, in each state of the entry.
+
+    The entry keeps the camera while it owns its device, except one of the
+    child list within reach of the hub, which goes to the hub while the setup
+    of its entry fails. An entry that does not own the device holds the camera
+    only once it is loaded.
+    """
+    mock_config_entry.add_to_hass(hass)
+    own = _other_entry(hass, unique_id=LISTED_KEY, data={CONF_DEVICE_ID: LISTED_ID})
+    own.mock_state(hass, state)
+    if owner is not None:
+        device_registry.async_get_or_create(
+            config_entry_id=owner, identifiers={(DOMAIN, LISTED_KEY)}
+        )
+    holds = partial(
+        async_product_entries, hass, mock_config_entry, key=LISTED_KEY, link=LISTED_LINK
+    )
+
+    for general in (True, False):
+        child = _listed_child(general=general, online=online)
+        assert (holds(child).holder is own) is (
+            general
+            or not online
+            or state not in {ConfigEntryState.SETUP_RETRY, ConfigEntryState.SETUP_ERROR}
+            if owner == CAMERA_ENTRY_ID
+            else state is ConfigEntryState.LOADED
+        )
+
+
+async def test_entry_keeps_a_camera_it_knows_by_another_address(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera whose device carries the key of its own entry alone.
+
+    The hub lists it with another MAC address, under the identifier the
+    camera reported to its entry, which keeps it while it is set up again.
+    """
+    mock_config_entry.add_to_hass(hass)
+    own = _other_entry(hass, data={CONF_DEVICE_ID: LISTED_ID})
+    own.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    holds = partial(
+        async_product_entries,
+        hass,
+        mock_config_entry,
+        _listed_child(),
+        key=LISTED_KEY,
+        link=LISTED_LINK,
+    )
+    assert holds().holder is None
+
+    device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={(DOMAIN, own.unique_id)}
+    )
+
+    assert holds().holder is own
+
+
+async def test_only_the_first_entry_of_a_camera_is_weighed(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test a camera two entries stand for, the first of which cannot reach it.
+
+    The hub relays for the camera: the other entry, which is loaded, does
+    not get it in the place of the first one.
+    """
+    mock_config_entry.add_to_hass(hass)
+    for entry_id, unique_id, device_id, state in (
+        ("first", "02:00:00:00:53:31", LISTED_ID, ConfigEntryState.SETUP_RETRY),
+        ("other", LISTED_KEY, "other", ConfigEntryState.LOADED),
+    ):
+        _other_entry(
+            hass,
+            entry_id=entry_id,
+            unique_id=unique_id,
+            data={CONF_DEVICE_ID: device_id},
+        ).mock_state(hass, state)
+
+    entries = async_product_entries(
+        hass, mock_config_entry, _listed_child(), key=LISTED_KEY, link=LISTED_LINK
+    )
+
+    assert entries.holder is None
+    assert {(DOMAIN, "02:00:00:00:53:31"), (DOMAIN, LISTED_KEY)} <= entries.aliases
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_hub_shows_what_it_links_until_its_first_relay(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, fake_device: FakeDevice
+) -> None:
+    """Test a hub that connected and has not relayed yet, which shows what it links."""
+    mock_config_entry.add_to_hass(hass)
+    name = CHILD_LIST[fake_device.dialect]
+    connection = fake_device.gates[name] = Gate()
+    starting = hass.async_create_task(hass.config_entries.async_setup(ENTRY_ID))
+    await until_reached(starting, connection)
+    connection.set()
+    refresh = fake_device.gates[name] = Gate()
+    await until_reached(starting, refresh)
+
+    assert async_shows(hass, mock_config_entry, "any device")
+
+    refresh.set()
+    assert await starting
+    assert not async_shows(hass, mock_config_entry, "any device")
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_in_both_lists_of_the_hub_first_seen_at_once(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, fake_device: FakeDevice
+) -> None:
+    """Test two cameras of a hub with one MAC address, which the child list one keeps."""
+    _list_apart(
+        fake_device,
+        next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
+        | {
+            "device_id": UNLISTED_ID,
+            "mac": fake_device.children[HUB_CAMERA_ID].identity["mac"],
+        },
+    )
+
+    await setup_integration(hass, mock_config_entry)
+
+    coordinators = mock_config_entry.runtime_data.coordinators
+    assert coordinators[HUB_CAMERA_ID].identifier == HUB_CAMERA_KEY
+    assert coordinators[UNLISTED_ID].identifier == link_identifier(HUB_KEY, UNLISTED_ID)
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_with_a_device_of_its_own_entry_is_not_new(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera whose own entry has its device, which a hub adds beyond its limit."""
+    _listed_with_the_hub_mac(fake_device)
+    camera = fake_device.children[HUB_CAMERA_ID]
+    own = _camera_entry(camera, device_id=camera.device_id)
+    own.add_to_hass(hass)
+    own.mock_state(hass, ConfigEntryState.LOADED)
+    device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID, identifiers={_root(own)}
+    )
+
+    with patch(ROOM_CONSTANT, 0):
+        await setup_integration(hass, mock_config_entry)
+
+    coordinators = mock_config_entry.runtime_data.coordinators
+    assert HUB_CAMERA_ID in coordinators
+    assert HUB_SENSOR_ID not in coordinators
+    own.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_device_created_for_an_own_entry_is_named_after_it(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the device a hub creates for a camera that has an entry of its own."""
+    own = _camera_entry(fake_device.children[HUB_CAMERA_ID])
+    own.add_to_hass(hass)
+    hass.config_entries.async_update_entry(own, title="Tree house")
+    own.mock_state(hass, ConfigEntryState.LOADED)
+
+    await setup_integration(hass, mock_config_entry)
+
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, CAMERA_ENTRY_ID)
+    assert device is not None
+    assert device.name == "Tree house"
+    own.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_of_an_own_entry_gone_from_the_hub_is_unlinked(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera with an entry of its own that left the hub while it was not loaded.
+
+    The hub lets its device go after enough complete lists, without a
+    coordinator for it: the device stays with its entry, without the link.
+    """
+    mock_config_entry.add_to_hass(hass)
+    own = _other_entry(
+        hass, data={CONF_KIND: TapoKasaDeviceKind.CAMERA, CONF_DEVICE_ID: UNLISTED_ID}
+    )
+    root = device_registry.async_get_or_create(
+        config_entry_id=ENTRY_ID, identifiers={HUB_DEVICE}
+    )
+    gone = device_registry.async_get_or_create(
+        config_entry_id=CAMERA_ENTRY_ID,
+        identifiers={_root(own), (DOMAIN, link_identifier(HUB_KEY, UNLISTED_ID))},
+        connections={(dr.CONNECTION_NETWORK_MAC, own.unique_id)},
+        via_device_id=root.id,
+    )
+
+    await setup_integration(hass, mock_config_entry)
+    for _ in range(CHILD_REMOVAL_LISTS):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+
+    left = device_registry.async_get(gone.id)
+    assert (left.config_entry_id, left.via_device_id) == (CAMERA_ENTRY_ID, None)
+
+
+def _root_of(entry: TapoKasaConfigEntry) -> TapoKasaCoordinator:
+    """Return the coordinator of the device a loaded entry reaches directly."""
+    runtime = entry.runtime_data
+    return runtime.coordinators[runtime.device.info.device_id]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("linked", [False, True])
+async def test_camera_that_moved_to_another_hub(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    linked: bool,
+) -> None:
+    """Test a camera a hub stops listing while another hub lists it.
+
+    The first complete list without the camera ends what the hub shows,
+    which lets the other one take the link. The hub that drops the camera
+    first gives the other one its entities, none of which leaves the
+    registry, and clears its own link alone.
+    """
+    await setup_integration(hass, mock_config_entry)
+    second = await _set_up_second_hub(hass, aioclient_mock, fake_device)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    root, taker = _root_of(mock_config_entry), _root_of(second)
+    assert async_shows(hass, mock_config_entry, device.id)
+    entities = {
+        entity.entity_id: entity.id
+        for entity in er.async_entries_for_device(
+            entity_registry, device.id, include_disabled_entities=True
+        )
+    }
+    changes = async_capture_events(hass, er.EVENT_ENTITY_REGISTRY_UPDATED)
+
+    _relist(fake_device, _without(HUB_CAMERA_ID))
+    await root.async_refresh()
+
+    assert not async_shows(hass, mock_config_entry, device.id)
+    for _ in range(CHILD_REMOVAL_LISTS - 2):
+        await root.async_refresh()
+    assert HUB_CAMERA_ID in mock_config_entry.runtime_data.coordinators
+    if linked:
+        device_registry.async_update_device(device.id, via_device_id=taker.device_id)
+    await root.async_refresh()
+    assert HUB_CAMERA_ID not in mock_config_entry.runtime_data.coordinators
+    assert device_registry.async_get(device.id).via_device_id == (
+        taker.device_id if linked else None
+    )
+
+    await taker.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    moved = device_registry.async_get(device.id)
+    assert (moved.config_entry_id, moved.via_device_id) == (
+        SECOND_HUB_ENTRY_ID,
+        taker.device_id,
+    )
+    assert {change.data["action"] for change in changes} == {"update"}
+    assert {
+        entity.entity_id: entity.id
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, SECOND_HUB_ENTRY_ID
+        )
+        if entity.device_id == device.id
+    } == entities
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_left_to_a_hub_that_reloads(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera a hub leaves to another one that reloads at that moment.
+
+    The other hub took the link as the first one no longer read its child
+    list in full, and keeps it while its setup runs. It then gives the
+    camera its coordinator on the same registry device, with the same
+    entities, none of which left the registry meanwhile.
+    """
+    await setup_integration(hass, mock_config_entry)
+    second = await _set_up_second_hub(hass, aioclient_mock, fake_device)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    root, taker = _root_of(mock_config_entry), _root_of(second)
+    before = {
+        unique_id: entity.id
+        for unique_id, entity in _camera_entities(entity_registry, device).items()
+    }
+    changes = async_capture_events(hass, er.EVENT_ENTITY_REGISTRY_UPDATED)
+    fake_device.missing.add(CHILD_LIST[fake_device.dialect])
+    await root.async_refresh()
+    await taker.async_refresh()
+    assert device_registry.async_get(device.id).via_device_id == taker.device_id
+
+    assert await hass.config_entries.async_unload(SECOND_HUB_ENTRY_ID)
+    async with second.setup_lock:
+        await root.async_refresh()
+    assert HUB_CAMERA_ID in root.listing.elsewhere
+    assert HUB_CAMERA_ID not in mock_config_entry.runtime_data.coordinators
+    assert await hass.config_entries.async_setup(SECOND_HUB_ENTRY_ID)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    moved = device_registry.async_get(device.id)
+    assert (moved.config_entry_id, moved.via_device_id) == (
+        SECOND_HUB_ENTRY_ID,
+        _root_of(second).device_id,
+    )
+    assert {change.data["action"] for change in changes} == {"update"}
+    after = _camera_entities(entity_registry, moved)
+    assert {unique_id: entity.id for unique_id, entity in after.items()} == before
+    assert {entity.config_entry_id for entity in after.values()} == {
+        SECOND_HUB_ENTRY_ID
+    }
+
+
+@pytest.mark.parametrize("platforms", [[Platform.BINARY_SENSOR, Platform.SWITCH]])
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_that_moved_to_the_other_list_of_another_hub(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera a hub relays for that another hub lists apart.
+
+    The two hubs share no entity of the camera: those the first one gives as
+    it drops the camera leave once the other one read it.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    relayed = _camera_entities(entity_registry, device)
+    second = await _set_up_second_hub(
+        hass,
+        aioclient_mock,
+        fake_device,
+        next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
+        | {"mac": _camera_connection(fake_device.children[HUB_CAMERA_ID])[1]},
+    )
+    root, taker = _root_of(mock_config_entry), _root_of(second)
+
+    _relist(fake_device, _without(HUB_CAMERA_ID))
+    for _ in range(CHILD_REMOVAL_LISTS):
+        await root.async_refresh()
+    await taker.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    moved = device_registry.async_get(device.id)
+    assert (moved.config_entry_id, moved.via_device_id) == (
+        SECOND_HUB_ENTRY_ID,
+        taker.device_id,
+    )
+    camera = second.runtime_data.coordinators[GARDEN_APART]
+    assert (camera.identifier, camera.device_id) == (HUB_CAMERA_KEY, device.id)
+    assert camera.provided
+    assert _camera_entities(entity_registry, moved).keys() == camera.provided
+    assert not relayed.keys() & camera.provided
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_link_not_taken_before_the_list_is_read_in_full(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a hub that did not read its own list in full while the other hub stops.
+
+    The camera stays linked to the hub that is not loaded any more until the
+    list of the other one, read in full, holds it.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    second = await _set_up_second_hub(hass, aioclient_mock, fake_device)
+    taker = _root_of(second)
+    assert await hass.config_entries.async_unload(ENTRY_ID)
+
+    with patch(
+        f"custom_components.{DOMAIN}.listing.listed_in_full", return_value=False
+    ):
+        await taker.async_refresh()
+        assert device_registry.async_get(device.id).via_device_id == (
+            device.via_device_id
+        )
+    await taker.async_refresh()
+
+    assert device_registry.async_get(device.id).via_device_id == taker.device_id
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_pruning_spares_a_camera_the_client_keeps(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test the device of a camera without a coordinator that the client still keeps."""
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+
+    with patch.dict(mock_config_entry.runtime_data.coordinators):
+        del mock_config_entry.runtime_data.coordinators[HUB_CAMERA_ID]
+        _root_of(mock_config_entry)._async_prune_devices(apart=None)
+
+    assert device_registry.async_get(device.id) == device
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_the_hub_knows_by_its_device_id_alone(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    wires: list[object],
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a camera listed with the MAC address of the hub that stops answering.
+
+    Nothing but the identifier it reports tells it, not even its registry
+    device: the hub relays for it, so that its entry reloads.
+    """
+    _listed_with_the_hub_mac(fake_device)
+    camera = fake_device.children[HUB_CAMERA_ID]
+    await setup_integration(hass, mock_config_entry)
+    device = await _set_up_camera_entry(
+        hass, aioclient_mock, wires, camera, camera.device_id
+    )
+    own = hass.config_entries.async_get_known_entry(CAMERA_ENTRY_ID)
+    device_registry.async_update_device(device.id, new_identifiers={_root(own)})
+    root = _root_of(own)
+
+    with patch.object(root, "async_schedule_reload") as reload:
+        root.async_handle_failure(TapoKasaConnectionError())
+
+    reload.assert_called_once_with("a hub relays it")
+
+
+@pytest.fixture(name="saves")
+def saves_fixture() -> Generator[list[HomeAssistantError | str | None]]:
+    """Note each write of the record of the hub, and fail those a test gives a failure for.
+
+    The list holds what the next writes end with: the error that Home
+    Assistant raises, or the one it only logs, and None for each one made
+    once it is empty.
+    """
+    save, outcomes = Store.async_save, list[HomeAssistantError | str | None]()
+
+    async def async_save(store: Store[Any], data: Any) -> None:
+        """Write a record, or fail to."""
+        if store.key != RECORD:
+            await save(store, data)
+            return
+        if (outcome := next(filter(None, outcomes), None)) is None:
+            outcomes.append(None)
+            await save(store, data)
+            return
+        outcomes.remove(outcome)
+        if isinstance(outcome, HomeAssistantError):
+            raise outcome
+
+    with patch.object(Store, "async_save", async_save):
+        yield outcomes
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_record_written_only_when_it_changes(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    saves: list[HomeAssistantError | str | None],
+) -> None:
+    """Test that neither a refresh nor a reload writes a record that stays the same."""
+    await setup_integration(hass, mock_config_entry)
+    for _ in range(10):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    assert await hass.config_entries.async_reload(ENTRY_ID)
+    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    assert saves == [None]
+
+    _list_apart(
+        fake_device, next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
+    )
+    await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+    assert await hass.config_entries.async_reload(ENTRY_ID)
+    assert saves == [None, None]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (WriteError("No space left on device"), "No space left on device"),
+        ("No space left on device", "it does not read back as it was written"),
+    ],
+    ids=["raised", "logged"],
+)
+async def test_record_that_cannot_be_written(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    saves: list[HomeAssistantError | str | None],
+    failure: HomeAssistantError | str,
+    reason: str,
+) -> None:
+    """Test a hub whose record Home Assistant cannot write for a while.
+
+    The hub works all the same, tries again at each refresh until the record
+    is written, and logs each run of failures once, whether Home Assistant
+    raises the error of the write or only logs it.
+    """
+    saves.extend([failure] * 3)
+    _list_apart(fake_device)
+    await setup_integration(hass, mock_config_entry)
+    root = _root_of(mock_config_entry)
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    await root.async_refresh()
+    assert len(saves) == 1
+    assert root.last_update_success
+    assert RECORD not in hass_storage
+    await root.async_refresh()
+    await root.async_refresh()
+
+    assert saves == [None]
+    assert HUB_CAMERA_ID in hass_storage[RECORD]["data"]["products"]
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.ERROR
+    ] == [
+        "Could not store which cameras and doorbells Hallway hub lists, which is "
+        f"tried again at its next refresh: {reason}"
+    ]
+
+    saves.append(failure)
+    _list_apart(
+        fake_device, next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
+    )
+    await root.async_refresh()
+    assert len(hass_storage[RECORD]["data"]["products"]) == 1
+    await root.async_refresh()
+    assert len(hass_storage[RECORD]["data"]["products"]) == 2
+    assert caplog.text.count("Could not store which cameras") == 2
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("log_hunt")
+async def test_record_changed_while_it_is_read_back(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    saves: list[HomeAssistantError | str | None],
+) -> None:
+    """Test a record written again while a relay reads its own back.
+
+    The hub lists one more camera as another hub that showed its first one is
+    removed. The first relay reads what the second one wrote, which is no
+    failed write: nothing is logged, and nothing is written again. The sweep
+    of the entities the removal gives the hub may write the record once more
+    before the second relay, so the writes are counted from that relay on.
+    """
+    _list_apart(fake_device)
+    await _set_up_second_hub(hass, aioclient_mock, fake_device)
+    await setup_integration(hass, mock_config_entry)
+    assert not saves
+    root, listed = (
+        _root_of(mock_config_entry),
+        next(general_entries(FakeDevice.load(GENERAL_HUB).responses)),
+    )
+    load, reading, released = Store.async_load, AsyncEvent(), AsyncEvent()
+
+    async def async_load(store: Store[Any]) -> Any:
+        """Read a record back, the first one once the test lets it."""
+        if store.key == RECORD and not reading.is_set():
+            reading.set()
+            await released.wait()
+        return await load(store)
+
+    _list_apart(fake_device, listed)
+    with patch.object(Store, "async_load", async_load):
+        refresh = hass.loop.create_task(root.async_refresh())
+        await reading.wait()
+        assert await hass.config_entries.async_remove(SECOND_HUB_ENTRY_ID)
+        while HUB_CAMERA_ID not in hass_storage[RECORD]["data"]["products"]:
+            await sleep(0)
+        written = [*saves]
+        released.set()
+        await refresh
+    await root.async_refresh()
+
+    assert saves == written
+    assert hass_storage[RECORD]["data"]["products"].keys() == {
+        HUB_CAMERA_ID,
+        listed["device_id"],
+    }
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("log_hunt")
+async def test_hub_removed_while_a_refresh_relays(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a hub entry removed while a refresh an action asked for relays.
+
+    The hub gives a camera another coordinator, since its registry device
+    left, and lists one more. The refresh outlives the entry, whose removal
+    does not wait for it: it places no device and writes no record for it,
+    and logs nothing.
+    """
+    _list_apart(fake_device)
+    await setup_integration(hass, mock_config_entry)
+    media = _root_of(mock_config_entry).media
+    device_registry = dr.async_get(hass)
+    camera = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    device_registry.async_remove_device(camera.id)
+    _list_apart(
+        fake_device, next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
+    )
+    leave, leaving, released = media.async_forget, AsyncEvent(), AsyncEvent()
+
+    async def async_leave_slowly(device_id: str) -> None:
+        """Leave the media session of a device, the first one once the test lets it."""
+        if not leaving.is_set():
+            leaving.set()
+            await released.wait()
+        await leave(device_id)
+
+    with patch.object(media, "async_forget", async_leave_slowly):
+        refresh = hass.loop.create_task(_root_of(mock_config_entry).async_refresh())
+        while not leaving.is_set():
+            await sleep(0)
+        assert RECORD in hass_storage
+        removal = hass.loop.create_task(hass.config_entries.async_remove(ENTRY_ID))
+        while hass.config_entries.async_get_entry(ENTRY_ID) is not None:
+            await sleep(0)
+        released.set()
+        await gather(refresh, removal)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert RECORD not in hass_storage
+    assert not device_registry.devices
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("log_hunt")
+async def test_hub_removed_while_a_refresh_writes_its_record(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a hub entry removed before its record, just written, is read back.
+
+    The refresh an action asked for outlives the entry, whose record goes
+    with it: the write did not fail, so that nothing is logged.
+    """
+    _list_apart(fake_device)
+    await setup_integration(hass, mock_config_entry)
+    _list_apart(
+        fake_device, next(general_entries(FakeDevice.load(GENERAL_HUB).responses))
+    )
+    save, written, released = Store.async_save, AsyncEvent(), AsyncEvent()
+
+    async def async_save_slowly(store: Store[Any], data: Any) -> None:
+        """Write a store, then let the test act before the first is read back."""
+        await save(store, data)
+        if not written.is_set():
+            written.set()
+            await released.wait()
+
+    with patch.object(Store, "async_save", async_save_slowly):
+        refresh = hass.loop.create_task(_root_of(mock_config_entry).async_refresh())
+        await written.wait()
+        await hass.config_entries.async_remove(ENTRY_ID)
+        released.set()
+        await refresh
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert RECORD not in hass_storage
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_record_changed_while_it_is_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a record that is changed back while its write goes on.
+
+    A camera whose entities are left to sweep has the record written, and is
+    done with before the write ends: the record written next no longer holds
+    it, whenever the next relay comes.
+    """
+    await setup_integration(hass, mock_config_entry)
+    root = _root_of(mock_config_entry)
+    save, writing, released = Store.async_save, AsyncEvent(), AsyncEvent()
+
+    async def async_save_held(store: Store[Any], data: Any) -> None:
+        """Write a store, the first record of the hub once the test lets it go."""
+        if store.key == RECORD and not writing.is_set():
+            writing.set()
+            await released.wait()
+        await save(store, data)
+
+    with patch.object(Store, "async_save", async_save_held):
+        root.record.inherited.add(HUB_CAMERA_KEY)
+        write = hass.loop.create_task(root.record.async_save())
+        await writing.wait()
+        root.record.inherited.discard(HUB_CAMERA_KEY)
+        released.set()
+        await write
+
+    assert hass_storage[RECORD]["data"] == {
+        "products": {HUB_CAMERA_ID: {"key": HUB_CAMERA_KEY, "apart": False}},
+        "inherited": [],
+    }
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize("starting", [False, True], ids=["running", "starting"])
+async def test_record_holds_what_was_swept_until_the_registry_is_stored(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    starting: bool,
+) -> None:
+    """Test that no start finds an entity back whose key the record dropped.
+
+    Home Assistant stores the entity registry some time after the hub removed
+    the entity, later still while it starts, as each change puts the write off.
+    """
+    await setup_integration(hass, mock_config_entry)
+    root = _root_of(mock_config_entry)
+    left = entity_registry.async_get_or_create(
+        SWITCH_DOMAIN,
+        DOMAIN,
+        f"{HUB_CAMERA_KEY}_left",
+        config_entry=mock_config_entry,
+        device_id=root.coordinators[HUB_CAMERA_ID].device_id,
+    )
+    await advance(hass, freezer, REGISTRIES_STORED)
+
+    def held() -> tuple[bool, bool]:
+        """Tell whether the storage holds the key, then the entity."""
+        return HUB_CAMERA_KEY in hass_storage[RECORD]["data"]["inherited"], any(
+            entity["id"] == left.id
+            for entity in hass_storage[er.STORAGE_KEY]["data"]["entities"]
+        )
+
+    assert held() == (False, True)
+    if starting:
+        hass.set_state(CoreState.starting)
+    root.record.inherited.add(HUB_CAMERA_KEY)
+    async_dispatcher_send(hass, SIGNAL_INHERITED.format(ENTRY_ID))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entity_registry.async_get(left.entity_id) is None
+    if starting:
+        await advance(hass, freezer, timedelta(seconds=SAVE_DELAY_LONG - 1))
+        entity_registry.async_get_or_create(SWITCH_DOMAIN, "guest", "last")
+        hass.set_state(CoreState.running)
+    assert held() == (True, True)
+
+    seen = []
+    for _ in range(2 * REGISTRIES_STORED // HUB_UPDATE_INTERVAL):
+        await advance(hass, freezer, HUB_UPDATE_INTERVAL)
+        seen.append(held())
+    assert (False, True) not in seen
+    assert seen[-1] == (False, False)
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_of_a_removed_hub_is_recorded_at_once(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    device_registry: dr.DeviceRegistry,
+    hass_storage: dict[str, Any],
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the record of a hub that takes the camera of a hub the user removes.
+
+    The removal of that entry gives the hub the camera, on the device it had
+    and with its entities, which the hub sorts out by the key it writes in its
+    record with the camera, before any refresh.
+    """
+    await setup_integration(hass, mock_config_entry)
+    device = device_registry.async_get_device_by_identifier(HUB_CAMERA, ENTRY_ID)
+    await _set_up_second_hub(hass, aioclient_mock, fake_device)
+    record = f"{DOMAIN}.{SECOND_HUB_ENTRY_ID}"
+    assert record not in hass_storage
+
+    assert await hass.config_entries.async_remove(ENTRY_ID)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert device_registry.async_get(device.id).config_entry_id == SECOND_HUB_ENTRY_ID
+    assert hass_storage[record]["data"] == {
+        "products": {HUB_CAMERA_ID: {"key": HUB_CAMERA_KEY, "apart": False}},
+        "inherited": [HUB_CAMERA_KEY],
+    }
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_entry_added_as_the_hub_ends_its_setup(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the entry of a camera that comes while the hub sets its platforms up.
+
+    The hub follows the entries from then on only: the end of its setup
+    hands the camera over, before any refresh.
+    """
+    own = _camera_entry(fake_device.children[HUB_CAMERA_ID])
+    forward = hass.config_entries.async_forward_entry_setups
+
+    async def async_add_meanwhile(entry: ConfigEntry, platforms: Any) -> None:
+        """Add the entry of the camera once the platforms are set up."""
+        await forward(entry, platforms)
+        own.add_to_hass(hass)
+        own.mock_state(hass, ConfigEntryState.LOADED)
+
+    with patch.object(
+        hass.config_entries, "async_forward_entry_setups", async_add_meanwhile
+    ):
+        await setup_integration(hass, mock_config_entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    (device,) = device_registry.async_get_devices(identifiers={HUB_CAMERA})
+    assert device.config_entry_id == CAMERA_ENTRY_ID
+    own.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_camera_back_before_the_hub_ends_its_setup(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    device_registry: dr.DeviceRegistry,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test the entry of a camera removed as the last part of the hub starts.
+
+    The setup of the hub has read its devices by then: the relay reads the
+    camera at once, rather than at its next refresh, minutes later.
+    """
+    own = _camera_entry(fake_device.children[HUB_CAMERA_ID])
+    own.add_to_hass(hass)
+    own.mock_state(hass, ConfigEntryState.LOADED)
+
+    async def async_remove_meanwhile(
+        _hass: HomeAssistant, entry: TapoKasaConfigEntry
+    ) -> None:
+        """Remove the entry of the camera, then wait for the hub to take it."""
+        coordinators = entry.runtime_data.coordinators
+        assert coordinators[HUB_CAMERA_ID].held
+        own.mock_state(hass, ConfigEntryState.NOT_LOADED)
+        await hass.config_entries.async_remove(CAMERA_ENTRY_ID)
+        async with timeout(10):
+            while (camera := coordinators.get(HUB_CAMERA_ID)) is None or camera.held:
+                await sleep(0)
+        assert entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+
+    with patch("custom_components.tapo_kasa.async_start_rings", async_remove_meanwhile):
+        await setup_integration(hass, mock_config_entry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    (device,) = device_registry.async_get_devices(identifiers={HUB_CAMERA})
+    assert device.config_entry_id == ENTRY_ID
+    assert _available(
+        hass,
+        {
+            entity.entity_id
+            for entity in _camera_entities(entity_registry, device).values()
+            if not entity.disabled_by
+        },
+    )

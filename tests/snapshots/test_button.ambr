@@ -9,7 +9,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c1:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -32,7 +32,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:c1:00_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -59,7 +59,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c1:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -82,7 +82,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:c1:00_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -110,7 +110,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -133,7 +133,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:c2:25_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -160,7 +160,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -183,7 +183,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pan_left',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pan_left',
+    'unique_id': '02:00:00:00:c2:25_pan_left',
     'unit_of_measurement': None,
   })
 # ---
@@ -210,7 +210,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -233,7 +233,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pan_right',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pan_right',
+    'unique_id': '02:00:00:00:c2:25_pan_right',
     'unit_of_measurement': None,
   })
 # ---
@@ -260,7 +260,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -283,7 +283,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'ptz_calibrate',
-    'unique_id': '01KTAPOKASATESTENTRY000001_ptz_calibrate',
+    'unique_id': '02:00:00:00:c2:25_ptz_calibrate',
     'unit_of_measurement': None,
   })
 # ---
@@ -310,7 +310,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -333,7 +333,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:c2:25_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -361,7 +361,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -384,7 +384,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'tilt_down',
-    'unique_id': '01KTAPOKASATESTENTRY000001_tilt_down',
+    'unique_id': '02:00:00:00:c2:25_tilt_down',
     'unit_of_measurement': None,
   })
 # ---
@@ -411,7 +411,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -434,7 +434,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'tilt_up',
-    'unique_id': '01KTAPOKASATESTENTRY000001_tilt_up',
+    'unique_id': '02:00:00:00:c2:25_tilt_up',
     'unit_of_measurement': None,
   })
 # ---
@@ -461,7 +461,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -484,7 +484,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:c2:46_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -511,7 +511,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -534,7 +534,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pan_left',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pan_left',
+    'unique_id': '02:00:00:00:c2:46_pan_left',
     'unit_of_measurement': None,
   })
 # ---
@@ -561,7 +561,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -584,7 +584,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pan_right',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pan_right',
+    'unique_id': '02:00:00:00:c2:46_pan_right',
     'unit_of_measurement': None,
   })
 # ---
@@ -611,7 +611,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -634,7 +634,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'ptz_calibrate',
-    'unique_id': '01KTAPOKASATESTENTRY000001_ptz_calibrate',
+    'unique_id': '02:00:00:00:c2:46_ptz_calibrate',
     'unit_of_measurement': None,
   })
 # ---
@@ -661,7 +661,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -684,7 +684,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:c2:46_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -712,7 +712,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -735,7 +735,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'tilt_down',
-    'unique_id': '01KTAPOKASATESTENTRY000001_tilt_down',
+    'unique_id': '02:00:00:00:c2:46_tilt_down',
     'unit_of_measurement': None,
   })
 # ---
@@ -762,7 +762,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:c2:46')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -785,7 +785,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'tilt_up',
-    'unique_id': '01KTAPOKASATESTENTRY000001_tilt_up',
+    'unique_id': '02:00:00:00:c2:46_tilt_up',
     'unit_of_measurement': None,
   })
 # ---
@@ -812,7 +812,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d1:0c')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -835,7 +835,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'play_chime',
-    'unique_id': '01KTAPOKASATESTENTRY000001_play_chime',
+    'unique_id': '02:00:00:00:d1:0c_play_chime',
     'unit_of_measurement': None,
   })
 # ---
@@ -862,7 +862,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d1:0c')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -885,7 +885,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:d1:0c_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -913,7 +913,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d1:0d')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': None,
@@ -936,7 +936,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'play_chime',
-    'unique_id': '01KTAPOKASATESTENTRY000001_play_chime',
+    'unique_id': '02:00:00:00:d1:0d_play_chime',
     'unit_of_measurement': None,
   })
 # ---
@@ -963,7 +963,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d1:0d')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -986,7 +986,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:d1:0d_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1014,7 +1014,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1037,7 +1037,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:d2:25_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -1064,7 +1064,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:d2:25')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1087,7 +1087,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:d2:25_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1115,7 +1115,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_932944B8B109796AE5EEAEF6916B0F532CDADC5E')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_932944B8B109796AE5EEAEF6916B0F532CDADC5E')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1138,7 +1138,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_932944B8B109796AE5EEAEF6916B0F532CDADC5E_restart',
+    'unique_id': '02:00:00:00:a1:00_932944B8B109796AE5EEAEF6916B0F532CDADC5E_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1166,7 +1166,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_932944B8B109796AE5EEAEF6916B0F532CDADC5E')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_932944B8B109796AE5EEAEF6916B0F532CDADC5E')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1189,7 +1189,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_932944B8B109796AE5EEAEF6916B0F532CDADC5E_unpair',
+    'unique_id': '02:00:00:00:a1:00_932944B8B109796AE5EEAEF6916B0F532CDADC5E_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1216,7 +1216,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_37E279D0509A9E70E675512520AF02A19BC59F89')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_37E279D0509A9E70E675512520AF02A19BC59F89')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1239,7 +1239,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_37E279D0509A9E70E675512520AF02A19BC59F89_restart',
+    'unique_id': '02:00:00:00:a1:00_37E279D0509A9E70E675512520AF02A19BC59F89_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1267,7 +1267,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_37E279D0509A9E70E675512520AF02A19BC59F89')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_37E279D0509A9E70E675512520AF02A19BC59F89')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1290,7 +1290,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_37E279D0509A9E70E675512520AF02A19BC59F89_unpair',
+    'unique_id': '02:00:00:00:a1:00_37E279D0509A9E70E675512520AF02A19BC59F89_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1317,7 +1317,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1340,7 +1340,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6_restart',
+    'unique_id': '02:00:00:00:a1:00_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1368,7 +1368,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1391,7 +1391,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6_unpair',
+    'unique_id': '02:00:00:00:a1:00_BD54AE16E4F0A5445DEDD66669665135ECA1CAA6_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1418,7 +1418,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1441,7 +1441,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6_restart',
+    'unique_id': '02:00:00:00:a1:00_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1469,7 +1469,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1492,7 +1492,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6_unpair',
+    'unique_id': '02:00:00:00:a1:00_99AB37C7338780BBAC9AE2B39D1FE22D548CD2E6_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1519,7 +1519,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1542,7 +1542,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863_restart',
+    'unique_id': '02:00:00:00:a1:00_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1570,7 +1570,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1593,7 +1593,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863_unpair',
+    'unique_id': '02:00:00:00:a1:00_AA1A37E82DEA6B08E29A34136F519AD6AFEE3863_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1620,7 +1620,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1643,7 +1643,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a1:00_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1670,7 +1670,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1693,7 +1693,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a1:00_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1721,7 +1721,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1744,7 +1744,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a1:00_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -1771,7 +1771,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_499F30543B78E71EFBB8DF3EF846EC961FA1034F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_499F30543B78E71EFBB8DF3EF846EC961FA1034F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1794,7 +1794,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_499F30543B78E71EFBB8DF3EF846EC961FA1034F_restart',
+    'unique_id': '02:00:00:00:a1:00_499F30543B78E71EFBB8DF3EF846EC961FA1034F_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1822,7 +1822,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_499F30543B78E71EFBB8DF3EF846EC961FA1034F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_499F30543B78E71EFBB8DF3EF846EC961FA1034F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1845,7 +1845,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_499F30543B78E71EFBB8DF3EF846EC961FA1034F_unpair',
+    'unique_id': '02:00:00:00:a1:00_499F30543B78E71EFBB8DF3EF846EC961FA1034F_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1872,7 +1872,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_CD065E93DDA5430A151F97CD95187FC3BE3C78CC')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_CD065E93DDA5430A151F97CD95187FC3BE3C78CC')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1895,7 +1895,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_CD065E93DDA5430A151F97CD95187FC3BE3C78CC_restart',
+    'unique_id': '02:00:00:00:a1:00_CD065E93DDA5430A151F97CD95187FC3BE3C78CC_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -1923,7 +1923,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_CD065E93DDA5430A151F97CD95187FC3BE3C78CC')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_CD065E93DDA5430A151F97CD95187FC3BE3C78CC')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1946,7 +1946,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_CD065E93DDA5430A151F97CD95187FC3BE3C78CC_unpair',
+    'unique_id': '02:00:00:00:a1:00_CD065E93DDA5430A151F97CD95187FC3BE3C78CC_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -1973,7 +1973,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -1996,7 +1996,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1_restart',
+    'unique_id': '02:00:00:00:a1:00_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2024,7 +2024,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2047,7 +2047,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1_unpair',
+    'unique_id': '02:00:00:00:a1:00_BCFCF0EF317E5AB8A6F764F73A37338A5E1D01A1_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2074,7 +2074,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_2565656D96605F5C8BED4449851F7E7922BAEE91')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_2565656D96605F5C8BED4449851F7E7922BAEE91')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2097,7 +2097,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_2565656D96605F5C8BED4449851F7E7922BAEE91_restart',
+    'unique_id': '02:00:00:00:a1:00_2565656D96605F5C8BED4449851F7E7922BAEE91_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2125,7 +2125,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_2565656D96605F5C8BED4449851F7E7922BAEE91')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_2565656D96605F5C8BED4449851F7E7922BAEE91')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2148,7 +2148,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_2565656D96605F5C8BED4449851F7E7922BAEE91_unpair',
+    'unique_id': '02:00:00:00:a1:00_2565656D96605F5C8BED4449851F7E7922BAEE91_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2175,7 +2175,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_CA3A378B34133FB9F54AEAA4179F955841EA9E57')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_CA3A378B34133FB9F54AEAA4179F955841EA9E57')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2198,7 +2198,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_CA3A378B34133FB9F54AEAA4179F955841EA9E57_restart',
+    'unique_id': '02:00:00:00:a1:00_CA3A378B34133FB9F54AEAA4179F955841EA9E57_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2226,7 +2226,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_CA3A378B34133FB9F54AEAA4179F955841EA9E57')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_CA3A378B34133FB9F54AEAA4179F955841EA9E57')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2249,7 +2249,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_CA3A378B34133FB9F54AEAA4179F955841EA9E57_unpair',
+    'unique_id': '02:00:00:00:a1:00_CA3A378B34133FB9F54AEAA4179F955841EA9E57_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2276,7 +2276,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2299,7 +2299,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4_restart',
+    'unique_id': '02:00:00:00:a1:00_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2327,7 +2327,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2350,7 +2350,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4_unpair',
+    'unique_id': '02:00:00:00:a1:00_4D7A0CD210C36156AFC8A69287AEEC8EA76F1AE4_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2377,7 +2377,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2400,7 +2400,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2_restart',
+    'unique_id': '02:00:00:00:a1:00_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2428,7 +2428,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:00_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2451,7 +2451,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2_unpair',
+    'unique_id': '02:00:00:00:a1:00_F7CDC472E9E85D1F608098618EE9772EBF7FD6B2_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2478,7 +2478,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2501,7 +2501,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a1:03_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2528,7 +2528,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2551,7 +2551,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a1:03_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2579,7 +2579,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2602,7 +2602,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a1:03_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -2629,7 +2629,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2652,7 +2652,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1_restart',
+    'unique_id': '02:00:00:00:a1:01_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2680,7 +2680,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2703,7 +2703,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1_unpair',
+    'unique_id': '02:00:00:00:a1:01_1B67CA029492BCC4B53E56ABDCE0F8D4E1C6D2E1_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2730,7 +2730,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2753,7 +2753,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a1:01_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2780,7 +2780,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2803,7 +2803,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a1:01_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2831,7 +2831,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2854,7 +2854,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a1:01_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -2881,7 +2881,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2904,7 +2904,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2_restart',
+    'unique_id': '02:00:00:00:a1:01_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -2932,7 +2932,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:01_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -2955,7 +2955,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2_unpair',
+    'unique_id': '02:00:00:00:a1:01_14BA76C78E2237B20844BA3DF4F8C59BB5D413C2_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -2982,7 +2982,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_28ED5E6D3E0907553D4C046509DDD9596C2D490D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:04_28ED5E6D3E0907553D4C046509DDD9596C2D490D')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3005,7 +3005,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_28ED5E6D3E0907553D4C046509DDD9596C2D490D_restart',
+    'unique_id': '02:00:00:00:a1:04_28ED5E6D3E0907553D4C046509DDD9596C2D490D_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3033,7 +3033,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_28ED5E6D3E0907553D4C046509DDD9596C2D490D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:04_28ED5E6D3E0907553D4C046509DDD9596C2D490D')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3056,7 +3056,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_28ED5E6D3E0907553D4C046509DDD9596C2D490D_unpair',
+    'unique_id': '02:00:00:00:a1:04_28ED5E6D3E0907553D4C046509DDD9596C2D490D_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3083,7 +3083,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:04')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3106,7 +3106,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a1:04_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3133,7 +3133,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:04')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3156,7 +3156,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a1:04_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3184,7 +3184,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:04')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3207,7 +3207,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a1:04_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -3234,7 +3234,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3257,7 +3257,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C_restart',
+    'unique_id': '02:00:00:00:a1:05_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3285,7 +3285,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3308,7 +3308,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C_unpair',
+    'unique_id': '02:00:00:00:a1:05_3FC94A5F5274B9716F23E45DDCE62FE1417A9D8C_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3335,7 +3335,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3358,7 +3358,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67_restart',
+    'unique_id': '02:00:00:00:a1:05_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3386,7 +3386,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3409,7 +3409,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67_unpair',
+    'unique_id': '02:00:00:00:a1:05_1FE84FFCED99E0C3C20F774CBFF9E49747ABDB67_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3436,7 +3436,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3459,7 +3459,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357_restart',
+    'unique_id': '02:00:00:00:a1:05_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3487,7 +3487,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3510,7 +3510,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357_unpair',
+    'unique_id': '02:00:00:00:a1:05_A28DC069FBE0AD62B208BA8B31DD4EB1A3BA0357_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3537,7 +3537,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9F88190B03AE00805EBD363B3190B914036960E3')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_9F88190B03AE00805EBD363B3190B914036960E3')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3560,7 +3560,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_9F88190B03AE00805EBD363B3190B914036960E3_restart',
+    'unique_id': '02:00:00:00:a1:05_9F88190B03AE00805EBD363B3190B914036960E3_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3588,7 +3588,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9F88190B03AE00805EBD363B3190B914036960E3')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_9F88190B03AE00805EBD363B3190B914036960E3')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3611,7 +3611,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_9F88190B03AE00805EBD363B3190B914036960E3_unpair',
+    'unique_id': '02:00:00:00:a1:05_9F88190B03AE00805EBD363B3190B914036960E3_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3638,7 +3638,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_82E66EBBC673FF228EFC96DE9BEA8603F340C245')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_82E66EBBC673FF228EFC96DE9BEA8603F340C245')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3661,7 +3661,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_82E66EBBC673FF228EFC96DE9BEA8603F340C245_restart',
+    'unique_id': '02:00:00:00:a1:05_82E66EBBC673FF228EFC96DE9BEA8603F340C245_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3689,7 +3689,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_82E66EBBC673FF228EFC96DE9BEA8603F340C245')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_82E66EBBC673FF228EFC96DE9BEA8603F340C245')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3712,7 +3712,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_82E66EBBC673FF228EFC96DE9BEA8603F340C245_unpair',
+    'unique_id': '02:00:00:00:a1:05_82E66EBBC673FF228EFC96DE9BEA8603F340C245_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3739,7 +3739,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DCB36964E1645683D09053807A8324613609DA15')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DCB36964E1645683D09053807A8324613609DA15')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3762,7 +3762,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_DCB36964E1645683D09053807A8324613609DA15_restart',
+    'unique_id': '02:00:00:00:a1:05_DCB36964E1645683D09053807A8324613609DA15_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3790,7 +3790,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DCB36964E1645683D09053807A8324613609DA15')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DCB36964E1645683D09053807A8324613609DA15')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3813,7 +3813,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_DCB36964E1645683D09053807A8324613609DA15_unpair',
+    'unique_id': '02:00:00:00:a1:05_DCB36964E1645683D09053807A8324613609DA15_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3840,7 +3840,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3863,7 +3863,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F_restart',
+    'unique_id': '02:00:00:00:a1:05_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3891,7 +3891,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3914,7 +3914,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F_unpair',
+    'unique_id': '02:00:00:00:a1:05_2AAD551801F4EC536554ED10DD1E0C7FEA1A2C1F_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -3941,7 +3941,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_B2912820F4D4E5479B6091A7A87C60943F656B71')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_B2912820F4D4E5479B6091A7A87C60943F656B71')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -3964,7 +3964,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_B2912820F4D4E5479B6091A7A87C60943F656B71_restart',
+    'unique_id': '02:00:00:00:a1:05_B2912820F4D4E5479B6091A7A87C60943F656B71_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -3992,7 +3992,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_B2912820F4D4E5479B6091A7A87C60943F656B71')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_B2912820F4D4E5479B6091A7A87C60943F656B71')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4015,7 +4015,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_B2912820F4D4E5479B6091A7A87C60943F656B71_unpair',
+    'unique_id': '02:00:00:00:a1:05_B2912820F4D4E5479B6091A7A87C60943F656B71_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4042,7 +4042,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_48216317E83AE84CD2ABC85F6FEE99823E020AFA')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_48216317E83AE84CD2ABC85F6FEE99823E020AFA')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4065,7 +4065,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_48216317E83AE84CD2ABC85F6FEE99823E020AFA_restart',
+    'unique_id': '02:00:00:00:a1:05_48216317E83AE84CD2ABC85F6FEE99823E020AFA_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4093,7 +4093,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_48216317E83AE84CD2ABC85F6FEE99823E020AFA')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_48216317E83AE84CD2ABC85F6FEE99823E020AFA')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4116,7 +4116,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_48216317E83AE84CD2ABC85F6FEE99823E020AFA_unpair',
+    'unique_id': '02:00:00:00:a1:05_48216317E83AE84CD2ABC85F6FEE99823E020AFA_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4143,7 +4143,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4166,7 +4166,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22_restart',
+    'unique_id': '02:00:00:00:a1:05_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4194,7 +4194,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4217,7 +4217,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22_unpair',
+    'unique_id': '02:00:00:00:a1:05_B4AB0B5A3A1C28C1047CAABEA93334EA22C0CE22_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4244,7 +4244,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_11C452A322AF511787B3C81D52A5E0A30C675B3E')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_11C452A322AF511787B3C81D52A5E0A30C675B3E')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4267,7 +4267,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_11C452A322AF511787B3C81D52A5E0A30C675B3E_restart',
+    'unique_id': '02:00:00:00:a1:05_11C452A322AF511787B3C81D52A5E0A30C675B3E_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4295,7 +4295,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_11C452A322AF511787B3C81D52A5E0A30C675B3E')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_11C452A322AF511787B3C81D52A5E0A30C675B3E')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4318,7 +4318,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_11C452A322AF511787B3C81D52A5E0A30C675B3E_unpair',
+    'unique_id': '02:00:00:00:a1:05_11C452A322AF511787B3C81D52A5E0A30C675B3E_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4345,7 +4345,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_85118AC81321870F7D70F663D21B0DA548810761')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_85118AC81321870F7D70F663D21B0DA548810761')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4368,7 +4368,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_85118AC81321870F7D70F663D21B0DA548810761_restart',
+    'unique_id': '02:00:00:00:a1:05_85118AC81321870F7D70F663D21B0DA548810761_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4396,7 +4396,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_85118AC81321870F7D70F663D21B0DA548810761')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_85118AC81321870F7D70F663D21B0DA548810761')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4419,7 +4419,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_85118AC81321870F7D70F663D21B0DA548810761_unpair',
+    'unique_id': '02:00:00:00:a1:05_85118AC81321870F7D70F663D21B0DA548810761_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4446,7 +4446,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4469,7 +4469,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D_restart',
+    'unique_id': '02:00:00:00:a1:05_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4497,7 +4497,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4520,7 +4520,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D_unpair',
+    'unique_id': '02:00:00:00:a1:05_D2C7A7244D9F68575EAE61D61920BD8D46C80E1D_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4547,7 +4547,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4570,7 +4570,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5_restart',
+    'unique_id': '02:00:00:00:a1:05_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4598,7 +4598,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4621,7 +4621,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5_unpair',
+    'unique_id': '02:00:00:00:a1:05_A3BEB62157FDCE8CC95E07C06B88C82A13BAB6B5_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4648,7 +4648,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_C3064C1042AE895A812B57489F767CDC319416CB')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_C3064C1042AE895A812B57489F767CDC319416CB')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4671,7 +4671,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_C3064C1042AE895A812B57489F767CDC319416CB_restart',
+    'unique_id': '02:00:00:00:a1:05_C3064C1042AE895A812B57489F767CDC319416CB_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4699,7 +4699,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_C3064C1042AE895A812B57489F767CDC319416CB')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_C3064C1042AE895A812B57489F767CDC319416CB')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4722,7 +4722,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_C3064C1042AE895A812B57489F767CDC319416CB_unpair',
+    'unique_id': '02:00:00:00:a1:05_C3064C1042AE895A812B57489F767CDC319416CB_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4749,7 +4749,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_2388608D5568AE1BE74174431A2A89E1C9880330')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_2388608D5568AE1BE74174431A2A89E1C9880330')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4772,7 +4772,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_2388608D5568AE1BE74174431A2A89E1C9880330_restart',
+    'unique_id': '02:00:00:00:a1:05_2388608D5568AE1BE74174431A2A89E1C9880330_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4800,7 +4800,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_2388608D5568AE1BE74174431A2A89E1C9880330')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_2388608D5568AE1BE74174431A2A89E1C9880330')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4823,7 +4823,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_2388608D5568AE1BE74174431A2A89E1C9880330_unpair',
+    'unique_id': '02:00:00:00:a1:05_2388608D5568AE1BE74174431A2A89E1C9880330_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4850,7 +4850,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4873,7 +4873,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a1:05_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -4900,7 +4900,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4923,7 +4923,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a1:05_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -4951,7 +4951,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -4974,7 +4974,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a1:05_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -5001,7 +5001,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5024,7 +5024,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4_restart',
+    'unique_id': '02:00:00:00:a1:05_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5052,7 +5052,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5075,7 +5075,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4_unpair',
+    'unique_id': '02:00:00:00:a1:05_D8DAFCD46E7FB6A057E4C58363D068CDCC56F5D4_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5102,7 +5102,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5125,7 +5125,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4_restart',
+    'unique_id': '02:00:00:00:a1:05_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5153,7 +5153,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5176,7 +5176,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4_unpair',
+    'unique_id': '02:00:00:00:a1:05_DCAE074B45D6AC53F15220BAF5D69B90D218ACF4_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5203,7 +5203,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_BD8D7F08895DB7C782D8461983522F15820B10FC')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_BD8D7F08895DB7C782D8461983522F15820B10FC')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5226,7 +5226,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_BD8D7F08895DB7C782D8461983522F15820B10FC_restart',
+    'unique_id': '02:00:00:00:a1:05_BD8D7F08895DB7C782D8461983522F15820B10FC_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5254,7 +5254,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_BD8D7F08895DB7C782D8461983522F15820B10FC')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_BD8D7F08895DB7C782D8461983522F15820B10FC')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5277,7 +5277,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_BD8D7F08895DB7C782D8461983522F15820B10FC_unpair',
+    'unique_id': '02:00:00:00:a1:05_BD8D7F08895DB7C782D8461983522F15820B10FC_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5304,7 +5304,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_07E94C7515954EBD33C758B4F6BF6C709B7E86B1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_07E94C7515954EBD33C758B4F6BF6C709B7E86B1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5327,7 +5327,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_07E94C7515954EBD33C758B4F6BF6C709B7E86B1_restart',
+    'unique_id': '02:00:00:00:a1:05_07E94C7515954EBD33C758B4F6BF6C709B7E86B1_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5355,7 +5355,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_07E94C7515954EBD33C758B4F6BF6C709B7E86B1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_07E94C7515954EBD33C758B4F6BF6C709B7E86B1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5378,7 +5378,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_07E94C7515954EBD33C758B4F6BF6C709B7E86B1_unpair',
+    'unique_id': '02:00:00:00:a1:05_07E94C7515954EBD33C758B4F6BF6C709B7E86B1_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5405,7 +5405,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_4690445381BFA0352E6C7CE492A75B8C4DB10F68')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_4690445381BFA0352E6C7CE492A75B8C4DB10F68')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5428,7 +5428,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_4690445381BFA0352E6C7CE492A75B8C4DB10F68_restart',
+    'unique_id': '02:00:00:00:a1:05_4690445381BFA0352E6C7CE492A75B8C4DB10F68_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5456,7 +5456,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_4690445381BFA0352E6C7CE492A75B8C4DB10F68')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_4690445381BFA0352E6C7CE492A75B8C4DB10F68')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5479,7 +5479,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_4690445381BFA0352E6C7CE492A75B8C4DB10F68_unpair',
+    'unique_id': '02:00:00:00:a1:05_4690445381BFA0352E6C7CE492A75B8C4DB10F68_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5506,7 +5506,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DC1F76334F6802444F047176CB611796E2DC45CD')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DC1F76334F6802444F047176CB611796E2DC45CD')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5529,7 +5529,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_DC1F76334F6802444F047176CB611796E2DC45CD_restart',
+    'unique_id': '02:00:00:00:a1:05_DC1F76334F6802444F047176CB611796E2DC45CD_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5557,7 +5557,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_DC1F76334F6802444F047176CB611796E2DC45CD')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_DC1F76334F6802444F047176CB611796E2DC45CD')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5580,7 +5580,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_DC1F76334F6802444F047176CB611796E2DC45CD_unpair',
+    'unique_id': '02:00:00:00:a1:05_DC1F76334F6802444F047176CB611796E2DC45CD_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5607,7 +5607,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5630,7 +5630,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D_restart',
+    'unique_id': '02:00:00:00:a1:05_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5658,7 +5658,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:05_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5681,7 +5681,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D_unpair',
+    'unique_id': '02:00:00:00:a1:05_9C4A1C6DA135332E1B6529CE81F383AE1CF8269D_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5708,7 +5708,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F467B6134F41D906A057B16D6C1BF22367862485')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:02_F467B6134F41D906A057B16D6C1BF22367862485')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5731,7 +5731,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_F467B6134F41D906A057B16D6C1BF22367862485_restart',
+    'unique_id': '02:00:00:00:a1:02_F467B6134F41D906A057B16D6C1BF22367862485_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5759,7 +5759,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F467B6134F41D906A057B16D6C1BF22367862485')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:02_F467B6134F41D906A057B16D6C1BF22367862485')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5782,7 +5782,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_F467B6134F41D906A057B16D6C1BF22367862485_unpair',
+    'unique_id': '02:00:00:00:a1:02_F467B6134F41D906A057B16D6C1BF22367862485_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5809,7 +5809,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5832,7 +5832,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a1:02_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -5859,7 +5859,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5882,7 +5882,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a1:02_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -5910,7 +5910,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a1:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5933,7 +5933,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a1:02_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -5960,7 +5960,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_8F12781DA588367D4C253567844325E5373DD938')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00_8F12781DA588367D4C253567844325E5373DD938')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -5983,7 +5983,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_8F12781DA588367D4C253567844325E5373DD938_restart',
+    'unique_id': '02:00:00:00:a4:00_8F12781DA588367D4C253567844325E5373DD938_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6011,7 +6011,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_8F12781DA588367D4C253567844325E5373DD938')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00_8F12781DA588367D4C253567844325E5373DD938')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6034,7 +6034,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_8F12781DA588367D4C253567844325E5373DD938_unpair',
+    'unique_id': '02:00:00:00:a4:00_8F12781DA588367D4C253567844325E5373DD938_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6061,7 +6061,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6084,7 +6084,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a4:00_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6111,7 +6111,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6134,7 +6134,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a4:00_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6162,7 +6162,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6185,7 +6185,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a4:00_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -6212,7 +6212,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_094941DA98C9914CD4A3BE69558D5DF33F2FD303')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00_094941DA98C9914CD4A3BE69558D5DF33F2FD303')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6235,7 +6235,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_094941DA98C9914CD4A3BE69558D5DF33F2FD303_restart',
+    'unique_id': '02:00:00:00:a4:00_094941DA98C9914CD4A3BE69558D5DF33F2FD303_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6263,7 +6263,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_094941DA98C9914CD4A3BE69558D5DF33F2FD303')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a4:00_094941DA98C9914CD4A3BE69558D5DF33F2FD303')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6286,7 +6286,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_094941DA98C9914CD4A3BE69558D5DF33F2FD303_unpair',
+    'unique_id': '02:00:00:00:a4:00_094941DA98C9914CD4A3BE69558D5DF33F2FD303_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6313,7 +6313,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_802EA55F6592B323B0EB979D4AF24FCC71C1B443')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00_802EA55F6592B323B0EB979D4AF24FCC71C1B443')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6336,7 +6336,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_802EA55F6592B323B0EB979D4AF24FCC71C1B443_restart',
+    'unique_id': '02:00:00:00:a2:00_802EA55F6592B323B0EB979D4AF24FCC71C1B443_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6364,7 +6364,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_802EA55F6592B323B0EB979D4AF24FCC71C1B443')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00_802EA55F6592B323B0EB979D4AF24FCC71C1B443')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6387,7 +6387,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_802EA55F6592B323B0EB979D4AF24FCC71C1B443_unpair',
+    'unique_id': '02:00:00:00:a2:00_802EA55F6592B323B0EB979D4AF24FCC71C1B443_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6414,7 +6414,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6437,7 +6437,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:a2:00_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -6464,7 +6464,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6487,7 +6487,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a2:00_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6514,7 +6514,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6537,7 +6537,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a2:00_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6565,7 +6565,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6588,7 +6588,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:a2:02_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -6615,7 +6615,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6638,7 +6638,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a2:02_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6665,7 +6665,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6688,7 +6688,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a2:02_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6716,7 +6716,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6739,7 +6739,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:a2:03_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -6766,7 +6766,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6789,7 +6789,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a2:03_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6816,7 +6816,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6839,7 +6839,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a2:03_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6867,7 +6867,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_E86752815339F88FF3920AF7A7BD5A5E563DC5A1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_E86752815339F88FF3920AF7A7BD5A5E563DC5A1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6890,7 +6890,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_E86752815339F88FF3920AF7A7BD5A5E563DC5A1_restart',
+    'unique_id': '02:00:00:00:a2:01_E86752815339F88FF3920AF7A7BD5A5E563DC5A1_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -6918,7 +6918,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_E86752815339F88FF3920AF7A7BD5A5E563DC5A1')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_E86752815339F88FF3920AF7A7BD5A5E563DC5A1')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6941,7 +6941,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_E86752815339F88FF3920AF7A7BD5A5E563DC5A1_unpair',
+    'unique_id': '02:00:00:00:a2:01_E86752815339F88FF3920AF7A7BD5A5E563DC5A1_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -6968,7 +6968,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_322A778783754900749A44B4BF1CC44B42753F4F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_322A778783754900749A44B4BF1CC44B42753F4F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -6991,7 +6991,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_322A778783754900749A44B4BF1CC44B42753F4F_restart',
+    'unique_id': '02:00:00:00:a2:01_322A778783754900749A44B4BF1CC44B42753F4F_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7019,7 +7019,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_322A778783754900749A44B4BF1CC44B42753F4F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_322A778783754900749A44B4BF1CC44B42753F4F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7042,7 +7042,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_322A778783754900749A44B4BF1CC44B42753F4F_unpair',
+    'unique_id': '02:00:00:00:a2:01_322A778783754900749A44B4BF1CC44B42753F4F_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7069,7 +7069,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7092,7 +7092,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F_restart',
+    'unique_id': '02:00:00:00:a2:01_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7120,7 +7120,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7143,7 +7143,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F_unpair',
+    'unique_id': '02:00:00:00:a2:01_ECAC1CAFC0E0E6F68BFF9029CC702C96697ABE9F_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7170,7 +7170,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_78E3B5050892E9B859AB76936510F1380C35FA13')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_78E3B5050892E9B859AB76936510F1380C35FA13')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7193,7 +7193,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_78E3B5050892E9B859AB76936510F1380C35FA13_restart',
+    'unique_id': '02:00:00:00:a2:01_78E3B5050892E9B859AB76936510F1380C35FA13_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7221,7 +7221,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_78E3B5050892E9B859AB76936510F1380C35FA13')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_78E3B5050892E9B859AB76936510F1380C35FA13')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7244,7 +7244,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_78E3B5050892E9B859AB76936510F1380C35FA13_unpair',
+    'unique_id': '02:00:00:00:a2:01_78E3B5050892E9B859AB76936510F1380C35FA13_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7271,7 +7271,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7294,7 +7294,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:a2:01_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -7321,7 +7321,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7344,7 +7344,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a2:01_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7371,7 +7371,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7394,7 +7394,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a2:01_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7422,7 +7422,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_73AD78CBA47F76A6402AD16B85C1F98284F342C3')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_73AD78CBA47F76A6402AD16B85C1F98284F342C3')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7445,7 +7445,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_73AD78CBA47F76A6402AD16B85C1F98284F342C3_restart',
+    'unique_id': '02:00:00:00:a2:01_73AD78CBA47F76A6402AD16B85C1F98284F342C3_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7473,7 +7473,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_73AD78CBA47F76A6402AD16B85C1F98284F342C3')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a2:01_73AD78CBA47F76A6402AD16B85C1F98284F342C3')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7496,7 +7496,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_73AD78CBA47F76A6402AD16B85C1F98284F342C3_unpair',
+    'unique_id': '02:00:00:00:a2:01_73AD78CBA47F76A6402AD16B85C1F98284F342C3_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7523,7 +7523,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7546,7 +7546,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a5:00_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7573,7 +7573,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7596,7 +7596,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a5:00_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7624,7 +7624,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_6FA7F723D580C0B3BECDE8A1084E577C2A571C88')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:00_6FA7F723D580C0B3BECDE8A1084E577C2A571C88')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7647,7 +7647,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_6FA7F723D580C0B3BECDE8A1084E577C2A571C88_restart',
+    'unique_id': '02:00:00:00:a5:00_6FA7F723D580C0B3BECDE8A1084E577C2A571C88_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7675,7 +7675,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_6FA7F723D580C0B3BECDE8A1084E577C2A571C88')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:00_6FA7F723D580C0B3BECDE8A1084E577C2A571C88')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7698,7 +7698,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_6FA7F723D580C0B3BECDE8A1084E577C2A571C88_unpair',
+    'unique_id': '02:00:00:00:a5:00_6FA7F723D580C0B3BECDE8A1084E577C2A571C88_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7725,7 +7725,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7748,7 +7748,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a5:02_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7775,7 +7775,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7798,7 +7798,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a5:02_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7826,7 +7826,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7849,7 +7849,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'format_sd_card',
-    'unique_id': '01KTAPOKASATESTENTRY000001_format_sd_card',
+    'unique_id': '02:00:00:00:a5:01_format_sd_card',
     'unit_of_measurement': None,
   })
 # ---
@@ -7876,7 +7876,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7899,7 +7899,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a5:01_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -7926,7 +7926,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a5:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -7949,7 +7949,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a5:01_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -7977,7 +7977,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_89AB3720A22E6035199777DA819185107D58DDE0')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_89AB3720A22E6035199777DA819185107D58DDE0')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8000,7 +8000,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_89AB3720A22E6035199777DA819185107D58DDE0_restart',
+    'unique_id': '02:00:00:00:a3:00_89AB3720A22E6035199777DA819185107D58DDE0_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8028,7 +8028,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_89AB3720A22E6035199777DA819185107D58DDE0')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_89AB3720A22E6035199777DA819185107D58DDE0')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8051,7 +8051,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_89AB3720A22E6035199777DA819185107D58DDE0_unpair',
+    'unique_id': '02:00:00:00:a3:00_89AB3720A22E6035199777DA819185107D58DDE0_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8078,7 +8078,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8101,7 +8101,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443_restart',
+    'unique_id': '02:00:00:00:a3:00_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8129,7 +8129,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8152,7 +8152,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443_unpair',
+    'unique_id': '02:00:00:00:a3:00_FD9F2291C3F79D6A95D0F1140A3C1CA6EA95E443_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8179,7 +8179,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8202,7 +8202,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41_restart',
+    'unique_id': '02:00:00:00:a3:00_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8230,7 +8230,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8253,7 +8253,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41_unpair',
+    'unique_id': '02:00:00:00:a3:00_65DB8DAB74AF58E879C995A79AA31CB95B8E4A41_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8280,7 +8280,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8303,7 +8303,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a3:00_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8330,7 +8330,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8353,7 +8353,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a3:00_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8381,7 +8381,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:00')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8404,7 +8404,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a3:00_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -8431,7 +8431,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8454,7 +8454,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a3:01_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8481,7 +8481,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8504,7 +8504,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a3:01_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8532,7 +8532,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8555,7 +8555,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a3:01_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -8582,7 +8582,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A5A0CD8A38810F3A582E0776EF392F87B3D1234A')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01_A5A0CD8A38810F3A582E0776EF392F87B3D1234A')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8605,7 +8605,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A5A0CD8A38810F3A582E0776EF392F87B3D1234A_restart',
+    'unique_id': '02:00:00:00:a3:01_A5A0CD8A38810F3A582E0776EF392F87B3D1234A_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8633,7 +8633,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A5A0CD8A38810F3A582E0776EF392F87B3D1234A')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:01_A5A0CD8A38810F3A582E0776EF392F87B3D1234A')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8656,7 +8656,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_A5A0CD8A38810F3A582E0776EF392F87B3D1234A_unpair',
+    'unique_id': '02:00:00:00:a3:01_A5A0CD8A38810F3A582E0776EF392F87B3D1234A_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8683,7 +8683,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8706,7 +8706,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A_restart',
+    'unique_id': '02:00:00:00:a3:03_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8734,7 +8734,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8757,7 +8757,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A_unpair',
+    'unique_id': '02:00:00:00:a3:03_AAD246A8A238F2D4B6C1BB3297E0C076BC2A929A_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8784,7 +8784,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8807,7 +8807,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a3:03_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -8834,7 +8834,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8857,7 +8857,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a3:03_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8885,7 +8885,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8908,7 +8908,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a3:03_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -8935,7 +8935,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F4E3D5F4996AC16C35484DA68710348D1C180106')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03_F4E3D5F4996AC16C35484DA68710348D1C180106')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -8958,7 +8958,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_F4E3D5F4996AC16C35484DA68710348D1C180106_restart',
+    'unique_id': '02:00:00:00:a3:03_F4E3D5F4996AC16C35484DA68710348D1C180106_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -8986,7 +8986,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_F4E3D5F4996AC16C35484DA68710348D1C180106')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:03_F4E3D5F4996AC16C35484DA68710348D1C180106')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -9009,7 +9009,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_F4E3D5F4996AC16C35484DA68710348D1C180106_unpair',
+    'unique_id': '02:00:00:00:a3:03_F4E3D5F4996AC16C35484DA68710348D1C180106_unpair',
     'unit_of_measurement': None,
   })
 # ---
@@ -9036,7 +9036,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -9059,7 +9059,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'pair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_pair',
+    'unique_id': '02:00:00:00:a3:02_pair',
     'unit_of_measurement': None,
   })
 # ---
@@ -9086,7 +9086,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -9109,7 +9109,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_restart',
+    'unique_id': '02:00:00:00:a3:02_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -9137,7 +9137,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -9160,7 +9160,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'sync_clock',
-    'unique_id': '01KTAPOKASATESTENTRY000001_sync_clock',
+    'unique_id': '02:00:00:00:a3:02_sync_clock',
     'unit_of_measurement': None,
   })
 # ---
@@ -9187,7 +9187,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -9210,7 +9210,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': None,
-    'unique_id': '01KTAPOKASATESTENTRY000001_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89_restart',
+    'unique_id': '02:00:00:00:a3:02_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89_restart',
     'unit_of_measurement': None,
   })
 # ---
@@ -9238,7 +9238,7 @@
     'config_entry_id': <ANY>,
     'config_subentry_id': None,
     'device_class': None,
-    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '01KTAPOKASATESTENTRY000001_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89')]>,
+    'device_id': <DeviceEntry identifiers=[('tapo_kasa', '02:00:00:00:a3:02_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89')]>,
     'disabled_by': None,
     'domain': 'button',
     'entity_category': <EntityCategory.CONFIG: 'config'>,
@@ -9261,7 +9261,7 @@
     'suggested_object_id': None,
     'supported_features': 0,
     'translation_key': 'unpair',
-    'unique_id': '01KTAPOKASATESTENTRY000001_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89_unpair',
+    'unique_id': '02:00:00:00:a3:02_A7FE17D68CF8D011E1CC678FB7AAF0BF6EE09A89_unpair',
     'unit_of_measurement': None,
   })
 # ---

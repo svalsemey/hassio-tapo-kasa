@@ -133,7 +133,7 @@ def valve_action(entry: JsonObject) -> HVACAction | None:
     return None if states is None else HVACAction.IDLE
 
 
-def target_step(snapshot: TapoKasaSnapshot) -> float:
+def _target_step(snapshot: TapoKasaSnapshot) -> float:
     """Return the step by which the target of a valve moves, in its unit."""
     return (
         _HALF_STEP
@@ -217,7 +217,7 @@ class TapoKasaClimate(TapoKasaEntity, ClimateEntity):
                 self._attr_min_temp,
                 self._attr_max_temp,
             ) = limits
-        self._attr_target_temperature_step = target_step(snapshot)
+        self._attr_target_temperature_step = _target_step(snapshot)
         self._attr_native_current_temperature = measurement(
             entry.get(catalog.CURRENT_TEMPERATURE)
         )
@@ -238,7 +238,7 @@ class TapoKasaClimate(TapoKasaEntity, ClimateEntity):
         await self._async_control(
             target=setpoint(
                 kwargs[ClimateServiceArgument.TEMPERATURE],
-                target_step(self.coordinator.data),
+                _target_step(self.coordinator.data),
                 self.min_temp,
                 self.max_temp,
             ),

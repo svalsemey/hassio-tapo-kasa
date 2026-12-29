@@ -350,6 +350,16 @@ class TapoKasaKlapTransport(TapoKasaTransport):
                 self.reset()
                 raise
 
+    @property
+    @override
+    def opened(self) -> object | None:
+        """Return the session kept, None without one or once its lifetime is over."""
+        return (
+            None
+            if (session := self._klap) is None or monotonic() >= session.expiry
+            else session
+        )
+
     @override
     def reset(self) -> None:
         """Forget the session, so that the next request opens a new one."""
@@ -424,7 +434,7 @@ class TapoKasaKlapTransport(TapoKasaTransport):
             raise _handshake_failure(status)
         _LOGGER.debug(
             "KLAP session opened with %s under login version %s",
-            self._connection.host,
+            self.connection.host,
             version,
         )
         self._klap = session

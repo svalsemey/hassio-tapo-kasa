@@ -16,7 +16,7 @@ C101 hardware 5.0 on firmware 1.4.3, a C510W on firmware 1.3.4), and plugs,
 switches, hubs and robot vacuums of the SMART family on recent firmware (for
 example P110 EU 1.4.0, P100 UK 1.4.0, EP25 1.4.1, KP125M 1.4.1, HS200 1.4.0,
 S505D 1.4.0, RV20 1.3.0, H110 1.5.4, KH100 1.8.0). The integration
-(`custom_components/tapo_kasa`, version 0.0.4) implements TPAP for the camera
+(`custom_components/tapo_kasa`, version 0.0.5) implements TPAP for the camera
 dialect and for the devices of the SMART dialect it drives (smart hubs and
 chimes), with the password forms and the channel cipher listed below; the
 other forms and ciphers are refused as unsupported.
@@ -753,10 +753,15 @@ integration notices it by the login, never by a timer:
   web page, AES key exchange answered `1003`, an offer the SMART transport
   can no longer take, a camera that answers its stored older login with
   `-40211`) or `TapoKasaCompatibilityError` (KLAP 403, a camera that refuses
-  `pake_register` with `-40211` or `-40209`). The coordinator schedules one
-  reload of the
-  entry (`async_handle_failure`, info record "Reloading %s because it no
-  longer accepts its login scheme"). Implemented.
+  `pake_register` with `-40211` or `-40209`). Once the entry is loaded, the
+  coordinator schedules one reload of the entry (`async_handle_failure`,
+  info record "Reloading %s because it no longer accepts its login
+  scheme"). While the entry is set up, nothing is scheduled
+  (`async_schedule_reload`): a refusal at the first refresh of the device
+  reached directly, or of a device paired with a hub, which logs in on the
+  connection of the hub (`async_setup_entry` in `__init__.py`), fails the
+  setup, which Home Assistant tries again with its backoff, 5 seconds at
+  first. Implemented.
 - At setup, `_async_connect` in `__init__.py` meets the same failure and
   identifies the device again (info record "Identifying %s again because it
   refuses its stored login scheme"). A device not yet stored with TPAP that

@@ -16,7 +16,7 @@ thermostatic valves, cameras, doorbells, chimes, camera hubs, robot vacuums,
 locks and IR hubs. The same facts are given machine-readable in
 [catalogue.json](catalogue.json), one object per model.
 
-Statuses describe version 0.0.4 of the integration. A model is *Supported*
+Statuses describe version 0.0.5 of the integration. A model is *Supported*
 when the integration sets it up and creates entities for it, *Not supported*
 otherwise. A statement starting with "Unconfirmed:" still needs a device to be
 confirmed, and says what would confirm it.
@@ -1523,8 +1523,13 @@ code used in [catalogue.json](catalogue.json):
   them once the login succeeded, at the login generation the device proved;
   `renewed_connection` in `custom_components/tapo_kasa/client/probe.py`
   refuses another dialect or a weaker scheme (AES, then KLAP, then TPAP) and
-  never lowers the login generation already known. During a refresh the coordinator reloads the
-  entry (`async_handle_failure`), which does the same. A device that turns
+  never lowers the login generation already known. During a refresh of a
+  loaded entry the coordinator reloads the entry (`async_handle_failure`),
+  which does the same. A refusal met by a refresh while the entry is set up
+  reloads nothing, since the setup has just connected: at the first refresh of
+  the device reached directly, or of a device paired with a hub, which logs in
+  on the connection of the hub, it fails the setup, which Home Assistant tries
+  again with its backoff. A device that turns
   local logins away raises the `third_party_compatibility` repair issue at
   once. The `login_scheme` repair issue counts instead: each setup attempt
   whose identification again ends without a scheme the client can use

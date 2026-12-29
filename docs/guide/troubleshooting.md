@@ -180,10 +180,9 @@ away* or repair *… refuses the login of Home Assistant*:
 - In the Tapo app, with the device online, turn **Third-Party
   Compatibility** on under **Me → Third-Party Services**, or off and on
   again if it is already on; restart the device if it still refuses.
-- A configured entry tries again by itself, no sooner than 30 seconds later,
-  then less and less often; the repair disappears at the next successful
-  login. No reauthentication is asked for, since the credentials are not in
-  question.
+- A configured entry tries again by itself, less and less often; the repair
+  disappears at the next successful login. No reauthentication is asked for,
+  since the credentials are not in question.
 - An error code -40211 in a debug log is not a fault by itself: firmware that
   moved to a newer login answers the earlier one that way. The integration
   then asks the device how it logs in, and switches by itself.

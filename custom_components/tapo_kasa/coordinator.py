@@ -52,13 +52,17 @@ device reached directly deletes, since the refresh of a child may send nothing
 at all, and a device that no longer accepts its login scheme has its entry
 reloaded, once, which identifies it again, and so has a device reached directly
 that a hub relays for once it stops answering, whose setup then waits while the
-hub shows it. A mains powered device reached directly that stays unreachable
-for hours, met by its refreshes or by the setup attempts of its entry, and an
-unhealthy memory card, raise their repair issue too, each deleted on recovery,
-except while a hub relays for the device, which then answers through the hub.
-The repair issues of a device paired with a hub leave with its coordinator,
-however it goes, and a refresh of the device still waiting for its answer as it
-goes takes nothing from that answer.
+hub shows it. A refused login scheme met while the entry is set up reloads
+nothing: at a first refresh, of the device reached directly or of a device
+paired with a hub, it fails the setup, which Home Assistant tries again with
+its backoff, and one met anywhere else before the entry is loaded, if it lasts,
+is met again by a refresh once it is. A mains powered device reached directly
+that stays unreachable for hours, met by its refreshes or by the setup attempts
+of its entry, and an unhealthy memory card, raise their repair issue too, each
+deleted on recovery, except while a hub relays for the device, which then
+answers through the hub. The repair issues of a device paired with a hub leave
+with its coordinator, however it goes, and a refresh of the device still
+waiting for its answer as it goes takes nothing from that answer.
 
 The coordinator of the entry that owns a registry device keeps it in step with
 the identity the device reports: a firmware update or a new name shows on the
@@ -1025,7 +1029,8 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
 
         Suspended logins raise their repair issue. A device that no longer
         accepts its login scheme, or refuses the logins of local
-        applications, has its entry reloaded, which identifies it again. A
+        applications, has its entry reloaded, which identifies it again,
+        unless the entry is being set up, as async_schedule_reload tells. A
         device reached directly that stops answering while a hub relays for
         it has its entry reloaded once per failures in a row, so that its
         setup waits while the hub shows it in full: once the entry is loaded,
@@ -1060,11 +1065,22 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         The coordinator of the root schedules it once, whichever device of
         the entry asks for it and however often: the entry gets new
         coordinators with it.
+
+        Nothing is scheduled while the entry is set up: a device that takes
+        the login of each setup and refuses the next one would have its
+        entry reloaded again and again without a pause. A failure at a first
+        refresh, of the device reached directly or of a device paired with a
+        hub, fails the setup, which Home Assistant tries again with its
+        backoff; one met otherwise before the entry is loaded is met again,
+        if it lasts, by a refresh once it is, which schedules the reload.
         """
         if self.hub is not None:
             self.hub.async_schedule_reload(reason)
             return
-        if self._reloading:
+        if (
+            self._reloading
+            or self.config_entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+        ):
             return
         self._reloading = True
         _LOGGER.info("Reloading %s because %s", self.config_entry.title, reason)

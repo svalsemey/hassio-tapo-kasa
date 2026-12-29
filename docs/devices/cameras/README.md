@@ -128,7 +128,7 @@ its capabilities are only known at run time, from the components it lists
 (see [capability detection](#capability-detection)). The integration never
 relies on the model name: two models with the same name but different
 hardware or firmware can differ, and the same feature is detected the same
-way on every model. The status is the one of the integration, version 0.0.4.
+way on every model. The status is the one of the integration, version 0.0.5.
 
 ### Cameras
 
@@ -1317,7 +1317,7 @@ them:
 
 ## How the integration models a camera
 
-This section describes version 0.0.4 of the integration. The code organisation
+This section describes version 0.0.5 of the integration. The code organisation
 and the map of every entity to its read and write are in
 [architecture.md](../../integration/architecture.md).
 
@@ -1432,7 +1432,10 @@ Each device has its own `TapoKasaCoordinator`
   `LOCKOUT_DELAY`, 1800 seconds, from `custom_components/tapo_kasa/client/const.py`,
   when it told none) and
   raises the repair issue `device_locked`; a changed login scheme, or a
-  device that turns local applications away, reloads the entry. A first
+  device that turns local applications away, reloads the entry once it is
+  loaded. Met at the first refresh of the camera, or of a camera paired with a
+  hub, which logs in on the connection of the hub, it reloads nothing and fails
+  the setup, which Home Assistant tries again with its backoff. A first
   failure that may clear by itself (no answer, an unusable answer or a
   refused request, a refused login excepted) within two intervals of the
   last success keeps the last readings. Another device that answers at the

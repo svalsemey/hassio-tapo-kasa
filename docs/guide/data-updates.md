@@ -187,7 +187,10 @@ and [reactions of the device layer](../protocols/requests.md#device-layer-reacti
   reads their capabilities again as soon as it lists them with a new
   firmware.
 - A device that changes its login scheme after a firmware update is
-  identified again and its entry reloaded.
+  identified again and its entry reloaded. When that happens just after the
+  entry connected to the device, while the entry is still starting, nothing
+  is reloaded: Home Assistant tries the start again, waiting longer each
+  time.
 - The firmware entity asks the device to check for new firmware once a day,
   and on demand. With the *Synchronize the clock* option, the clock of the
   device is set every hour.

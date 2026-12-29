@@ -59,9 +59,9 @@ starts the media service the coordinators of the entry share: the media session
 of each device, created on first use and left at unload, then refused. The
 runtime data of the entry holds these coordinators with what runs beside them:
 for a mains powered camera or doorbell whose entry has the camera account, the
-ONVIF access and the manager of its events, and for a hub, the poller of the
-trigger logs of its children and the search of the network for the cameras it
-lists.
+relay of its video streams, the ONVIF access and the manager of its events, and
+for a hub, the poller of the trigger logs of its children and the search of the
+network for the cameras it lists.
 
 A device that the TP-Link Smart Home integration of Home Assistant controls
 as well is reported by a warning in the log: both integrations would share
@@ -214,6 +214,7 @@ from .products import (
     shown_name,
 )
 from .record import TapoKasaRecord, async_load_record
+from .relay import async_start_relay
 from .rings import async_start_rings
 from .roots import async_register_root, async_standing_coordinator, hub_name
 from .services import async_setup_services
@@ -541,6 +542,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
         async_clear_issue(hass, issue, entry.entry_id)
     _async_warn_shared_device(hass, entry, device.info.device_id)
 
+    # The cameras are asked for the source of their stream as they are added.
+    relay = await async_start_relay(hass, entry, device.info)
     onvif = onvif_factory(hass, entry.data, device.info)
     root = (
         TapoKasaHubCoordinator(hass, entry, device, key=key)
@@ -561,6 +564,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
         coordinators=root.coordinators,
         onvif=onvif,
         events=None if onvif is None else TapoKasaEventManager(hass, root, onvif),
+        relay=relay,
         triggers=None if search is None else TapoKasaHubEvents(hass, entry, device),
         search=search,
     )
@@ -618,11 +622,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
 async def async_unload_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
     """Unload a config entry.
 
-    The connection of the device, its media sessions and the registration
-    with the ring listener are closed by the unload callbacks registered when
-    they were opened, and the background tasks of the entry, the events,
-    the trigger logs, the search of the cameras of a hub, the clock and the
-    reads planned after writes, are cancelled with it.
+    The connection of the device, its media sessions, the relay of its video
+    streams and the registration with the ring listener are closed by the
+    unload callbacks registered when they were opened, and the background
+    tasks of the entry, the sessions of the relay, the events, the trigger
+    logs, the search of the cameras of a hub, the clock and the reads planned
+    after writes, are cancelled with it.
     """
     await hass.config_entries.async_unload_platforms_or_raise(entry, _PLATFORMS)
 

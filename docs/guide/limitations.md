@@ -16,8 +16,35 @@ confirmed yet are listed in
   detections and the clock; the integration does not create it. It is
   created in the Tapo app, under the settings of the device,
   **Advanced settings → Camera account**.
-- Cameras accept only a few simultaneous video streams: other viewers, a
-  recorder or the Tapo app use them too.
+- Cameras accept only a few simultaneous video streams, the Tapo app and the
+  recorders included. A C260 paired with an H500 serves two viewers of its
+  high definition stream at once; whether the hub that records the camera
+  takes a place is unconfirmed.
+- Home Assistant takes one stream per camera entity while it plays, however
+  many screens, recordings and other integrations read it. The *SD stream* and
+  *Second lens* cameras each take one of their own. A *Second lens* camera also
+  takes one while a dashboard shows its picture, and a camera set to preload
+  its stream keeps one all the time. A stream is given back within a minute
+  after the last page that shows it is closed.
+- The live video has sound over WebRTC only. Over HLS, which Home Assistant
+  uses when the browser does not play the format of the video or does not
+  reach Home Assistant over WebRTC, it is silent and runs about two seconds
+  behind what the camera films, or more on a page that shows more than two
+  live videos without HTTP/2.
+- The files of the `camera.record` action have no sound: the devices send
+  G.711 audio, which the stream integration of Home Assistant leaves out. A
+  recording started in the first seconds of a view begins with a still picture,
+  the one that let the video open at once: for about three seconds, or about
+  nine with a `lookback` of six seconds or more.
+- The high definition stream of some cameras is H.265, which not every browser
+  plays over WebRTC. The *SD stream* camera is H.264, which every browser
+  plays, on the models seen so far.
+- The live video is served on the machine of Home Assistant alone. A WebRTC
+  server that runs on another machine, or in a container with a network of its
+  own, cannot read it: the live video is then played over HLS.
+- The view that shows the stills of a streaming camera one after the other
+  (MJPEG) ends after 15 minutes, since some browsers keep the views of closed
+  pages open. Opening the page again starts another one.
 - The stills and the recordings of a device share one media connection and
   take turns: a recording being downloaded can delay a still for a few
   seconds. The speaker has a connection of its own, which a device busy with
@@ -278,17 +305,20 @@ The integration does not offer the following features and options:
   `rtsp://<camera user>:<camera password>@<host>:554/stream1` (`stream2`
   for the standard definition). Percent-encode the user name and password,
   and keep the whole address in `secrets.yaml`, since it holds the camera
-  account.
+  account. It reads the camera on its own, and so takes one of its video
+  streams.
 - A background synchronisation of the recordings to disk, and a media
   download event.
 - Live view over the proprietary media service of the device: live view
   needs the camera account (**Advanced settings → Camera account** in the
   Tapo app), on cameras on mains power too. Without it, the camera shows
   stills.
-- A native WebRTC player, and two-way audio.
-- An MJPEG live view mode and extra FFmpeg arguments: the streams are
-  played by the stream integration of Home Assistant.
-- Options for custom stream addresses.
+- Two-way audio: the *Speaker* plays media, not the microphone of the browser.
+- An MJPEG live view mode and extra FFmpeg arguments: the live video is
+  played over WebRTC or HLS, without being encoded again.
+- Options for custom stream addresses or for another transport of the streams
+  (UDP, multicast or HTTP): the integration reads them over TCP, which every
+  network carries without a loss.
 - A *Show on map* option: the location of a device is not exposed.
 - ONVIF webhooks: Home Assistant asks the device for its detections over
   ONVIF, which works whatever the address of Home Assistant.

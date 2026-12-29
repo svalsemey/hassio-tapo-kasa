@@ -77,7 +77,11 @@ RTSP takes the camera account the user creates per device in the Tapo app
 (Device settings, Advanced settings, Camera account). It is neither the
 TP-Link cloud account nor the administrator the control channel logs in as.
 A device without a camera account refuses every RTSP session. The user name
-is case-sensitive. The same account serves ONVIF.
+is case-sensitive. The same account serves ONVIF. The relay proves it with an
+HTTP digest alone, so the password itself never travels. The check of the config
+flow is made by the stream component of Home Assistant, whose FFmpeg also answers
+a basic challenge, with the password in clear; the cameras seen so far ask for a
+digest.
 
 The integration keeps the account in the config entry data as
 `CONF_STREAM_USERNAME` and `CONF_STREAM_PASSWORD`
@@ -87,11 +91,13 @@ The integration keeps the account in the config entry data as
 
 ### URL encoding of the account
 
-`rtsp_url` (`custom_components/tapo_kasa/client/stream.py`) percent-encodes
-the user name and the password in full (`quote(..., safe='')`): every byte
-outside letters, digits and `_.-~` becomes `%XX`, a space becomes `%20`, and
-`:`, `@` and `/` cannot break the address. An IPv6 host is written between
-brackets.
+The relay never writes the account in an address. The config flow does, for
+the check of a camera account: Home Assistant opens the standard definition
+stream at the address it is given. `rtsp_url`
+(`custom_components/tapo_kasa/client/stream.py`) percent-encodes the user name
+and the password in full (`quote(..., safe='')`): every byte outside letters,
+digits and `_.-~` becomes `%XX`, a space becomes `%20`, and `:`, `@` and `/`
+cannot break the address. An IPv6 host is written between brackets.
 
 Unconfirmed: some firmware decodes form encoding only, where a space is
 `+`. Whether every firmware decodes `%20` the same way would be
@@ -102,11 +108,11 @@ space, on several firmware versions.
 
 | Element | Observed values |
 |---|---|
-| Video codec | H.264 on most models; H.265 (HEVC) on the 4K models such as the C560WS |
+| Video codec | H.264 on most models; H.265 (HEVC) for the main stream of the 4K models such as the C260 and the C560WS, with H.264 for the sub stream (seen on a C260) |
 | Main stream resolution | The sensor resolution: 1920x1080 on the 1080p models, 2560x1440 on the 2K models (seen on a C320WS V2 1.6.5), 3840x2160 on the 4K models |
 | Sub stream resolution | Reduced resolution. Unconfirmed: the exact size per model (640x360 and 1280x720 are the likely values); an RTSP probe of `stream2` on each model would confirm it |
-| Audio | G.711 A-law, 8 kHz mono, in 20 ms bursts whose timing is irregular |
-| Timestamps | RTP timestamps jump; a player that trusts them stalls or drifts |
+| Audio | G.711 A-law, 8 kHz mono, in 20 ms bursts that arrive irregularly |
+| Times | Right in the RTP packets, wrong in the RTCP reports; see [Timing of the packets](#timing-of-the-packets) |
 
 The stream settings are read on the control channel: `getVideoQualities`
 with `{"video":{"name":["main"]}}` gives the settings of the main stream
@@ -126,6 +132,37 @@ resolution afterwards. Unconfirmed: seen on a C320WS V2 on 1.6.5 only;
 the same write on other models would confirm it. The integration does not
 change the stream quality.
 
+### Timing of the packets
+
+Seen on two C260, whose `stream1` is H.265 in 4K and `stream2` H.264:
+
+- **The RTP times of the pictures are right.** They advance by the time
+  between two pictures: 42 ms at 24 pictures a second, 58 ms at 17, the pace
+  one of them falls to in low light. A key picture comes every 2 to 3
+  seconds.
+- **The packets arrive irregularly**, up to 530 ms late. The key pictures,
+  of 140 to 350 kB in 4K, are the latest. Dating the pictures by their
+  arrival therefore moves them.
+- **The sender reports are wrong.** Twice a second, the device sends an RTCP
+  report for the pictures and one for the sound, whose clock jumps by 0.3 to
+  0.7 seconds from one report to the next. A player that applies them, such
+  as FFmpeg, sees the times of the stream jump forwards and backwards.
+- **A note may follow the picture it belongs to.** In H.265, a packet that
+  holds an SEI unit alone (type 39), with the marker bit set, comes after some
+  pictures and carries their time. A player takes it for the beginning of the
+  next picture, which so gets the time of the previous one: one picture in
+  three is concerned. H.264 has the same with SEI units of type 6, rarely.
+- **Two pictures may share one time** at the beginning of a session: the
+  second one carries the time of the key picture that opens it.
+- **The announced rate is not the real one.** The parameter sets announce 25
+  pictures a second whatever the device sends, so a player takes each picture
+  for 40 ms long when they are 58 ms apart.
+
+What the integration does about each of them is under
+[Times put right](#times-put-right). Unconfirmed: the same facts on other
+models. A capture of the first minute of `stream1` and `stream2` of another
+camera, packets and RTCP reports included, would confirm them.
+
 ### Sessions, limits and transport
 
 - A device serves a few RTSP sessions at a time. Viewers beyond that are
@@ -133,14 +170,27 @@ change the stream quality.
   an almost empty image (a 26-byte body was seen).
 - `SETUP` is answered `406 Not Acceptable` when the same client already
   holds a session on the device.
+- A device that serves no more viewers may also accept the next one up to
+  `SETUP`, then close the connection without an answer when it sends `PLAY`.
+  FFmpeg then reports *Operation not permitted*, which has nothing to do with
+  the camera account. Seen on a C260 paired with an H500, which serves two
+  viewers of `stream1` at once.
+- Such a device must not be called again without a pause: ten calls a second
+  kept being refused, while the video of the session being served froze.
+  Unconfirmed: that the calls are what froze it.
+- A session ends when the client stays silent for longer than the device
+  announces with it, 15 seconds on a C260 (`Session: ...;timeout=15`). Any
+  request, such as `OPTIONS`, keeps it open.
 - The camera account must be the one of the device; a camera whose `stream2`
   kept answering `400 Bad Request` worked again once the account was created
   anew in the Tapo app.
-- Some cameras drop frames over RTP/TCP; others lose packets over UDP. The
-  transport is a matter of the network between the device and the player.
+- RTP travels inside the RTSP connection (TCP) or beside it (UDP). Some
+  cameras drop frames over TCP; others lose packets over UDP, which may also
+  arrive out of order. The integration only uses TCP.
 
-Unconfirmed: the exact number of sessions per model. Opening sessions one by
-one with a plain RTSP client until the refusal would confirm it.
+Unconfirmed: the exact number of sessions per model, and whether a hub that
+records a camera takes one of them. Opening sessions one by one with a plain
+RTSP client until the refusal, with and without the hub, would confirm it.
 
 ### Devices without RTSP
 
@@ -151,39 +201,242 @@ live video only exists through the media session (`preview`, see below).
 
 ### How the integration uses RTSP
 
+A device has few sessions to give, while Home Assistant opens a camera
+several times at once: a page asks for WebRTC and for HLS together, and the
+recordings, the stills and other integrations read the stream as well. The
+integration therefore puts a relay between the two (`TapoKasaRelay`,
+`custom_components/tapo_kasa/client/rtsp_relay.py`). The relay holds one
+session with the device per stream, whatever the number of its readers, puts
+the times of the pictures right, and serves the stream again on the machine of
+Home Assistant.
+
+```text
+device ── one RTSP session per stream ──► relay ──┬─ live ─────► WebRTC provider, other integrations
+          (TCP 554, camera account)               └─ segments ─► stream component: HLS, recordings, stills
+```
+
+The relay copies the video and the sound as they are: nothing is decoded nor
+encoded again.
+
+#### Local addresses
+
+```text
+rtsp://127.0.0.1:<port>/live/<stream>?auth=<key>
+rtsp://127.0.0.1:<port>/segments/<stream>?auth=<key>
+```
+
+- `<port>` is a free port the system gives when the entry is set up. The relay
+  listens on 127.0.0.1 only, so nothing outside the machine reaches it.
+  Opening it does not call the device.
+- `<stream>` is the path of the stream on the device, such as `stream1`.
+- `<key>` is made of 24 random bytes (`secrets.token_urlsafe`), new at each
+  setup of the entry. Its name is `auth` because Home Assistant hides the
+  value of a query of that name in its log. A wrong key and an unknown stream
+  are both answered `404 Not Found`.
+- The camera account stays in the client package: no address given to a
+  player holds it.
+
+The address tells the relay what its reader needs. The software name a reader
+announces would not: two readers of different needs are often built on the
+same library.
+
+| | `live` | `segments` |
+|---|---|---|
+| Given by | `stream_source` | `async_create_stream` |
+| Read by | The WebRTC provider of Home Assistant, and any integration that asks for the source of the stream | The stream component: HLS, `camera.record`, stills of the stream |
+| Tracks | Pictures and sound | Pictures only: the stream component plays AAC and MP3 alone, and leaves G.711 out |
+| On opening | The latest group, that is the latest key picture and what follows it, with its times brought 100 times closer together, 50 kB every 10 ms | The [lead-in](#lead-in), when one is due, then the latest group at its own times |
+| Key pictures | At the time the device gave | At most 10 ms after the picture before |
+| While the device sends nothing | An empty RTCP report every 2 seconds, so that the reader waits | Nothing: the stream component gives up by itself after 5 to 10 seconds, and the camera becomes unavailable. It reads again after 10 seconds, then 20, 30 and so on, 10 more after each try, until the stream has played for 5 minutes |
+
+A `live` reader so shows the present at once: it runs through the pictures
+since the latest key picture in a few hundredths of a second, instead of
+staying behind by as much. The sound begins with the first picture, since a
+player counts the time of each track from its first packet, and is not held
+back by the pictures still to be sent.
+
+A reader receives RTP inside its RTSP connection. One that asks for UDP is
+answered `461 Unsupported Transport`, and goes on with TCP as the usual
+players do.
+
+#### Session with the device
+
+| Step | Rule |
+|---|---|
+| Opening | When a reader asks for the description of a stream. 8 seconds at most for the whole opening |
+| Login | HTTP digest under the camera account, with SHA-256 when the device offers it and MD5 otherwise |
+| Keeping it open | `OPTIONS` at half the time the device announces, less one second: every 6.5 seconds for 15 seconds. The answer is waited for 5 seconds |
+| End | 10 seconds after the last reader left, so that a page opened again finds the stream playing. `TEARDOWN` is sent at every end the device did not make, which frees its place at once |
+| Another try | 1, 2, 4, then every 5 seconds, only while somebody reads |
+| Refused camera account | The readers are hung up on, and the device is not called again for 60 seconds, since each wrong login counts |
+
+The description of the stream is remembered from one session to the next, and
+the numbers and the times of the packets go on: a reader sees a pause, not
+another stream. When a session is opened again, a reader is hung up on only if
+the device then describes its stream otherwise.
+
+A reader that asks for a description the relay does not have yet waits 4
+seconds at most, then gets `503 Service Unavailable`, or `401 Unauthorized`
+for a refused camera account. Once it has the description, it is never sent an
+error: it waits for the device or is hung up on.
+
+#### Times put right
+
+Each packet is renumbered and dated before it is served
+(`custom_components/tapo_kasa/client/rtp.py`), against the defects listed under
+[Timing of the packets](#timing-of-the-packets):
+
+| Correction | Why |
+|---|---|
+| The RTCP reports of the device are dropped | Their clock jumps. The stream component drops every picture whose time does not grow, about a third of them when these reports are applied |
+| A packet that holds only notes (SEI units, delimiters or filler, which a decoder does without) is dropped between two pictures, and kept inside one, as between the parameter sets and the picture they belong to | It would give its time to the next picture, which would be dropped in turn. A packet of parameter sets does not finish a picture, whatever its marker bit |
+| The sequence numbers are written anew | Without a hole where a packet was dropped, which a reader would take for a loss |
+| The time of each picture is at least 10 ms after the one before, and the delay is given back at the next picture | Two pictures of the same time cannot be put in order |
+| The times of the device are trusted, except a jump backwards or of more than 5 seconds, and those of a new session: the stream then goes on from its latest time, by the time that passed meanwhile, 3.3 hours at most (a quarter of what the 32 bits of a time can tell, beyond which a reader could take the step for one backwards) | A device that sets its clock would otherwise stop its video, and each session starts from a time of its own |
+| On `segments`, each key picture is dated 10 ms after the picture before it, 10 seconds early at most, and the next picture is back at its own time | Home Assistant ends a segment at the time of the next key picture, but the last picture of the segment lasts what the announced rate says. When the device films more slowly than it announces, the segment ends before the time told, by 18 ms at 17 pictures a second. The player waits for these missing milliseconds and loads the same part again and again, on a black screen |
+
+The time of arrival of the packets is never used, and
+`use_wallclock_as_timestamps` stays off: dates taken at the arrival grow, but
+their irregularity makes the same gap at the end of the segments.
+
+#### Lead-in
+
+The stream component answers the player only once it holds a whole segment and
+the first part of the next one. A segment lasts 5.9 seconds at least and ends
+at a key picture: a stream just opened would show nothing for 7 to 10 seconds.
+
+A reader of `segments` is therefore first given copies of the latest key
+picture, dated in the seconds before it (`lead_in` in `client/rtp.py`). They
+make the segment the stream component waits for. The player, which starts two
+seconds before the end of what it is given, shows this picture for a moment,
+then the live video. On a C260, the picture is there 0.3 to 0.9 seconds after
+the click, and the video runs about two seconds behind the camera.
+
+With the default shortest segment of 5.9 seconds, the copies are dated, in
+seconds from the second one:
+
+```text
+-0.04   0   0.95   1.9   2.85   3.8   4.75   5.7   5.8   5.82   5.84   5.86   5.88   5.9   6.85   7.8
+```
+
+and the key picture itself at 8.75. In general, for a shortest segment of
+`wait` seconds:
+
+| Dates | Reason |
+|---|---|
+| One copy 0.04 second before the others | Home Assistant dates the first picture it reads again, just before the second one, by the duration announced for a picture. The first copy takes this in, so that the others keep their dates |
+| One every 0.95 second up to `wait` - 0.1 | A part of a segment lasts one second at most, and has to hold a picture |
+| One every 0.02 second from there to `wait` | Home Assistant ends the segment at the first key picture that comes `wait` after its first one, whose date is only known within a tenth of a second. The copy before that end must be closer to it than the duration of a picture: otherwise the segment ends on a hole, and the player loads it again without end |
+| Two more, 0.95 second apart, then the key picture 0.95 second after them | They keep the end of the segment out of the last two seconds, where the player starts |
+
+- The copies are sent in one write with the group that follows: about 16 times
+  the key picture, or 2 to 6 MB in 4K, on a connection that does not leave the
+  machine.
+- Their sequence numbers run backwards from the first packet of the key
+  picture, so that nothing is missing between them and the live video.
+- A reader that opens before a whole key picture is there waits for it, and
+  then gets the lead-in and the group. A key picture is whole when the first
+  packet of the next picture arrives.
+- There is no lead-in for a recording that starts on a stream nobody watches:
+  the file would begin with nine seconds of a still picture. A recording that
+  starts while somebody watches joins the stream under way: Home Assistant waits
+  for the end of the segment being made, which the file begins with, after the
+  ones before it that a `lookback` asks for. In the first seconds of a view, that
+  segment begins with the end of the lead-in, and the one before holds the rest:
+  the file begins with about three seconds of a still picture, or about nine with
+  a `lookback` of six seconds or more.
+- There is none either while the stream component still holds segments, as
+  after a cut: the player has something to show already.
+- Nor is there one when the shortest segment is under 3 seconds, as with
+  `ll_hls: false` in the configuration of the stream component (1.9 seconds):
+  the end of the segment would fall in the seconds the player starts from.
+- A key picture so heavy that its copies would exceed 16 MB gets none: the
+  player then waits for the device.
+
+#### Errors of the live video
+
+| What happens | Error of the client | Readers | What the user is told |
+|---|---|---|---|
+| The device closes the connection, or refuses with any status, at `SETUP` or `PLAY`, once it has taken the login for the description | `TapoKasaStreamBusyError` | Wait | `stream_busy` |
+| The camera account is refused (`401` or `403`) when the description is asked for | `TapoKasaAuthError` | Hung up on | `camera_account_refused` |
+| The session is open, but no picture comes for 5 seconds; the sound does not count | `TapoKasaNoPictureError` | Wait | `stream_no_picture` |
+| The connection is refused, cut or too slow | `TapoKasaConnectionError` and its subclasses | Wait | `cannot_connect` |
+| The description is refused for another reason, or holds no picture in H.264 or H.265 | `TapoKasaResponseError` | Wait | `invalid_response` |
+| Another device answers at the address of the entry | none: the camera withdraws its stream | Hung up on | `unexpected_device` |
+| The local port cannot be opened | `OSError` | none | `live_video_unavailable`: the setup of the entry fails, and Home Assistant tries it again |
+
+The user is told in two ways: a request for a still that fails gives the text
+of the trouble the stream is in, and a warning is written in the log. One
+failure that the next try repairs is not worth a warning: a trouble is told at
+the second failure in a row, or at once for a refused camera account. Each
+kind of trouble is a warning the first time in a setup of the entry and a
+debug line after that, and the return of the video is told at info level when
+a warning was. While privacy mode is on, a stream without a picture is only
+told at debug level; a failure that follows once it is off is a warning.
+Privacy mode is the one of the latest refresh, up to 30 seconds old: a lens
+masked from the Tapo app may be warned of. Unconfirmed: whether a camera goes
+on sending pictures while its lens is masked; the log of a camera watched as
+privacy mode is switched on would tell.
+
+#### Limits of the relay
+
+| Limit | Value | Beyond it |
+|---|---|---|
+| Memory taken by the group kept for the next reader, 200 bytes for each packet beside its content | 16 MB | The group is forgotten, and new readers wait for the next key picture |
+| Data waiting for a slow reader, the pictures a `live` one is still to be sent at its opening included, with 200 bytes for each of their packets | 32 MB | The reader is hung up on, and comes back on a key picture |
+| Time from the connection of a reader to its `PLAY` | 20 s | The connection is closed |
+| Connections at once that have not shown the key | 32 | The oldest one is closed |
+| Bytes a connection sends before it shows the key | 8 kB | The connection is closed |
+| Head of an RTSP message | 16 kB | The connection is closed |
+| Body of an RTSP message | 64 kB | The connection is closed |
+| Tracks of a stream | 8 | The description of the device is refused |
+
+Only the latest group of each stream being read is kept. Of the description of
+the device, a reader is only given the codecs and their parameters.
+
+#### Cameras
+
 `custom_components/tapo_kasa/camera.py`, `TapoKasaCamera`
 (`PARALLEL_UPDATES` = 1):
 
 - An entry that holds a camera account uses `_ACCOUNT_CAMERAS`: the four
-  streaming cameras of the table above, created for a mains device reached
-  directly (`_streams`, `_streams_second_lens`), plus `_STILL_CAMERA` (key
-  `camera`, stills only) for a lensed device that serves no stream. An entry
-  without a camera account uses `_CAMERAS`: the still-only camera for every
-  lensed device.
-- `stream_source` returns `rtsp_url(host, account, path)`; it is built on
-  demand and never logged nor kept.
+  streaming cameras of the table of [paths](#address-and-paths), created for a
+  mains device reached directly (`_streams`, `_streams_second_lens`), plus
+  `_STILL_CAMERA` (key `camera`, stills only) for a lensed device that serves
+  no stream. An entry without a camera account uses `_CAMERAS`: the still-only
+  camera for every lensed device.
+- `stream_source` returns the `live` address, and `async_create_stream` gives
+  the `segments` one to the stream component. Neither calls the device.
+- The frontend offers WebRTC, with the sound and hardly any delay, when the
+  browser plays the codec and reaches the WebRTC provider of Home Assistant.
+  It plays HLS otherwise, without the sound.
+- The WebRTC provider reads a local address: one that runs on another machine
+  than Home Assistant cannot reach it, and the live video is then played over
+  HLS.
+- An integration that asks Home Assistant for the source of the stream gets
+  the `live` address, and so takes no session of its own.
 - While another device answers at the address of the entry, a camera has no
   live video: `stream_source` returns `None`, the feature `STREAM` is
   withdrawn, and a stream under way is stopped and forgotten
   (`_async_drop_stream`), with the pictures it holds. The live video comes
   back once the device itself answers.
 - A stream ends with its entity as well, when the entry is reloaded, unloaded
-  or deleted, so that no session stays open on the device. In both cases it
-  ends even when the preferences of the camera have Home Assistant preload
-  it, which then plays it again at its next start, unless somebody watches it
-  before. A recording under way is cut short and written.
-- `stream_options` set the RTSP transport from the entry option
-  `CONF_RTSP_TRANSPORT` (`tcp`, `udp`, `udp_multicast` or `http`,
-  `TapoKasaRtspTransport`, default `DEFAULT_RTSP_TRANSPORT` = `tcp`) and
-  `CONF_USE_WALLCLOCK_AS_TIMESTAMPS` = `True` against the jumping
-  timestamps. They only apply to the stream integration.
+  or deleted. The relay then ends the session with the device, hangs up on
+  every reader (`hang_up`) and refuses the stream until a camera gives its
+  address again, so that a player that calls again never reaches the device.
+  The stream ends even when the preferences of the camera have Home Assistant
+  preload it, which then plays it again at its next start, unless somebody
+  watches it before. A recording under way is cut short and written with what
+  it holds, unless it holds nothing yet, as in its first seconds.
+- `stream_options` hold the RTSP transport of the stream component alone,
+  `tcp`.
 - Supported features: `CameraEntityFeature.STREAM` for the streaming
   cameras, and `ON_OFF` when the privacy mode setting is reported (on means
   the lens is not masked).
-- The stream integration of Home Assistant plays the source. A WebRTC
-  provider, such as go2rtc, plays it as well when one is set up: it is given
-  the address alone and chooses the transport itself, whatever the option
-  says. No transcoding is done by the integration.
+- The files of `camera.record` have no sound, for the reason HLS has none.
+- The removal of a camera waits for the end of its stream for five seconds
+  at most (`_STREAM_END_WAIT`). A stream ends at its next packet, which a
+  silent device holds back: the relay then hangs up on it.
 
 Status: live video over RTSP is **Implemented** for mains cameras and
 doorbells reached directly. Live video for battery devices and hub children
@@ -286,7 +539,8 @@ Authorization: Digest username="admin",realm="TP-LINK IP-Camera",uri="/stream",a
   (`token_hex(24)`).
 - `opaque` is appended only when the challenge had one.
 - A challenge value that is not printable ASCII is refused
-  (`_challenge`), as it would be written back into the header.
+  (`digest_challenge` in `client/challenge.py`), as it would be written back
+  into the header.
 
 **Acceptance.** The device answers:
 
@@ -521,7 +775,7 @@ dual-lens camera. The integration always asks `[0]` and lets the second-lens
 cameras take their stills from their RTSP stream.
 
 Unconfirmed: a C200 on 1.3.17 does not answer the snapshot request within
-4 s, while a frame of its RTSP stream comes in about 0.3 s; repeated
+4 s, while a picture of its RTSP stream comes in about 0.3 s; repeated
 snapshot requests to such a device would confirm it.
 
 ### Recording thumbnail
@@ -1198,10 +1452,15 @@ one that was waiting for its turn, so that no session outlives it.
   waiting does not cut the exchange short, and a request made while a still
   is being taken waits for that one.
 - A streaming camera waits at most 4 s for it (`_STILL_WAIT`), then falls
-  back on a frame of its RTSP stream (`async_get_stream_image`). The
+  back on a picture of its RTSP stream (`Stream.async_get_image`). The
   second-lens cameras always take their stills from their stream. The next
-  key frame is waited for (`wait_for_next_keyframe`): a stream that does not
-  play yet has none, and one that stopped keeps the last one it played.
+  key picture is waited for (`wait_for_next_keyframe`): a stream that does not
+  play yet has none, and one that stopped keeps the last one it played. The
+  stream comes from the relay, so a still takes no session of its own while
+  somebody watches.
+- A request is given 9 s in all (`_PICTURE_WAIT`), the wait for the device
+  included: Home Assistant gives up a still after 10 s with an error of its
+  own, which would hide the reason.
 - A still-only camera that already has a still waits 4 s as well and shows
   the previous still meanwhile.
 - A battery device is asked for a still at most every 600 s
@@ -1219,6 +1478,23 @@ one that was waiting for its turn, so that no session outlives it.
   still, neither from the device nor from the stream: the one kept is
   dropped, one taken meanwhile is thrown away, and another one is due as soon
   as the device itself answers again.
+- A request without a still fails with a translated error, so that
+  `camera.snapshot` never succeeds without writing its file:
+  `unexpected_device` while another device answers at the address,
+  `camera_removed` once the camera left Home Assistant or when a still of the
+  device was awaited as it left, the trouble the stream is in when it has one
+  (see [Errors of the live video](#errors-of-the-live-video)), and
+  `camera_no_picture` otherwise.
+- The MJPEG view (`handle_async_still_stream`) shows the stills one after the
+  other. A missing one does not end it: the next is asked for after the
+  interval of the view, one second at least. It ends after 60 s without any
+  still (`_VIEW_PATIENCE`), or at once when the camera leaves Home Assistant. A
+  still-only camera adds the time its device is left alone after a failure
+  (1 minute, 600 s for a battery device), so that the device is asked again
+  before the view ends.
+  The view of a streaming camera also ends after 15 minutes (`_VIEW_LIMIT`):
+  some browsers keep the views of closed pages open, and each of them would
+  hold a session of the device for good. Both ends are logged at debug level.
 
 Status: **Implemented**. The snapshot is 640x360 whatever the stream; a
 full-resolution still of a streaming camera only comes from its stream
@@ -1395,8 +1671,9 @@ Status: **Implemented**.
 
 | Feature | Devices | Status | Where |
 |---|---|---|---|
-| Live video over RTSP, HD and SD, both lenses | Mains cameras and doorbells reached directly, with a camera account | Implemented | `camera.py` `_ACCOUNT_CAMERAS` |
-| RTSP transport option and wall-clock timestamps | Same | Implemented | `camera.py` `stream_options` |
+| Live video over RTSP, HD and SD, both lenses, with one session per stream | Mains cameras and doorbells reached directly, with a camera account | Implemented | `camera.py` `_ACCOUNT_CAMERAS`, `client/rtsp_relay.py` |
+| Sound of the live video | Same | Partially implemented: over WebRTC only; HLS and the files of `camera.record` leave it out | `client/rtsp_relay.py` |
+| RTP over UDP | Same | Not implemented: the relay reads the device over TCP | `client/rtsp_session.py` |
 | Live video of battery devices and hub children (media `preview`) | Battery cameras and doorbells, hub children | Not implemented (`async_live` exists, unused) | `client/media.py` |
 | Snapshots from the media service | Every lensed device | Implemented | `camera.py` `_async_take_still` |
 | Full-resolution stills | Streaming cameras | Partially implemented: from the stream only when the 640x360 device still fails or times out, and for 1 hour after 3 device stills in a row not delivered in time | `camera.py` |
@@ -1414,7 +1691,7 @@ Status: **Implemented**.
 | Two-way audio from the browser | — | Not implemented | — |
 | Media encrypted with the firmware secret (`username="none"`) | Unconfirmed | Implemented | `client/media.py` `_key_exchange` |
 | Login without challenge (device without cloud account) | C101 1.5.7 | Not implemented | `client/media.py` `_async_login` |
-| MJPEG or transcoded streams | — | Not implemented (the stream integration plays the source) | — |
+| Transcoded streams | — | Not implemented: the video and the sound are served as the device sends them | — |
 
 ## Known-answer vectors
 
@@ -1521,7 +1798,12 @@ See [The speaker stream](#the-speaker-stream) for the exact bytes of
 - Whether every firmware decodes a `%20`-encoded space in the RTSP
   credentials (some firmware may need `+`).
 - The sub stream resolution per model, and the number of simultaneous RTSP
-  sessions per model.
+  sessions per model (two for `stream1` of a C260).
+- Whether a camera hub that records a camera holds one of its RTSP sessions,
+  and whether repeated calls to a device that serves no more viewers are what
+  freezes the video of the session it serves.
+- The timing of the packets on models other than the C260.
+- Whether a camera sends pictures while privacy mode masks its lens.
 - How a device provisioned without a cloud account (C101 1.5.7) expects the
   media login, since it answers without a challenge.
 - Which devices announce `username="none"` in the key exchange.

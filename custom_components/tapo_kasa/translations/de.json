@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Der Mediendienst des Geräts ist geschlossen, weil die Integration entladen wurde"
     },
+    "camera_removed": {
+      "message": "Die Kamera wurde entfernt oder neu geladen, bevor das Bild aufgenommen wurde"
+    },
+    "camera_no_picture": {
+      "message": "Die Kamera hat kein Bild geliefert, versuche es später erneut"
+    },
+    "stream_busy": {
+      "message": "Die Kamera hat bereits zu viele Zuschauer: Schließe die App oder den Rekorder, der sie anzeigt, und versuche es dann erneut"
+    },
+    "stream_no_picture": {
+      "message": "Die Kamera hat ihr Video geöffnet, sendet aber kein Bild: Versuche es in einer Minute erneut und starte die Kamera neu, wenn das Problem bestehen bleibt"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant konnte den lokalen Port des Live-Videos nicht öffnen: {error}. Es wird automatisch erneut versucht."
+    },
     "media_player_enqueue": {
       "message": "Der Lautsprecher spielt jeweils nur ein Medium ab und kann keine Medien in die Warteschlange stellen"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Geräteoptionen",
         "data": {
-          "rtsp_transport": "Stream-Transport",
           "time_sync": "Uhr synchronisieren"
         },
         "data_description": {
-          "rtsp_transport": "Wie die Videostreams vom Gerät übertragen werden. TCP funktioniert in jedem Netzwerk: Ändere es nur, wenn die Streams nicht abgespielt werden.",
-          "time_sync": "Hält die Uhr des Geräts mit Home Assistant synchron, für ein Gerät, das vom Internet getrennt ist und keinen Zeitserver erreichen kann. Eine Kamera oder Türklingel erhält die Zeit über ONVIF und benötigt deshalb das Kamerakonto; ein Tapo-Hub H100 oder H110 und ein Kasa-Hub KH100 erhalten sie direkt."
+          "time_sync": "Stellt die Uhr des Geräts jede Stunde. Nützlich für ein Gerät, das vom Internet getrennt ist."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Die Optionen einer Kamera oder Türklingel, der Stream-Transport und die Synchronisierung der Uhr, benötigen das Kamerakonto. Füge das Konto hinzu, indem du das Gerät neu konfigurierst. Eine batteriebetriebene Kamera oder Türklingel unterstützt kein Kamerakonto und hat daher keine Optionen"
+      "camera_account_required": "Ohne sein Kamerakonto hat dieses Gerät keine Optionen.\n\nUm seine Uhr von Home Assistant stellen zu lassen, füge das Kamerakonto mit **Neu konfigurieren** hinzu.\n\nEine batteriebetriebene Kamera oder Türklingel unterstützt kein Kamerakonto und hat daher keine Optionen."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP-Multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Durchgehend",

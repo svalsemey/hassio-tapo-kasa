@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Entegrasyon kaldırıldığı için cihazın medya hizmeti kapatıldı"
     },
+    "camera_removed": {
+      "message": "Görüntü alınmadan önce kamera kaldırıldı veya yeniden yüklendi"
+    },
+    "camera_no_picture": {
+      "message": "Kamera görüntü vermedi, daha sonra tekrar deneyin"
+    },
+    "stream_busy": {
+      "message": "Kameranın zaten çok fazla izleyicisi var: onu gösteren uygulamayı veya kayıt cihazını kapatın, ardından tekrar deneyin"
+    },
+    "stream_no_picture": {
+      "message": "Kamera videosunu açtı ancak görüntü göndermiyor: bir dakika sonra tekrar deneyin ve sorun sürerse kamerayı yeniden başlatın"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant, canlı videonun yerel bağlantı noktasını açamadı: {error}. Kendiliğinden tekrar dener."
+    },
     "media_player_enqueue": {
       "message": "Hoparlör aynı anda tek bir medya çalar ve medyayı sıraya alamaz"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Cihaz seçenekleri",
         "data": {
-          "rtsp_transport": "Akış aktarımı",
           "time_sync": "Saati eşitle"
         },
         "data_description": {
-          "rtsp_transport": "Video akışlarının cihazdan nasıl taşındığı. TCP her ağda çalışır: yalnızca akışlar oynatılmadığında değiştirin.",
-          "time_sync": "İnternetten uzak tutulan ve bir zaman sunucusuna ulaşamayan bir cihazın saatini Home Assistant ile eşit tutar. Kamera veya kapı zili saati ONVIF üzerinden alır; bu nedenle kamera hesabını gerektirir. Tapo H100 veya H110 hub'ı ile Kasa KH100 hub'ı saati doğrudan alır."
+          "time_sync": "Cihazın saatini saatte bir ayarlar. İnternetten uzak tutulan bir cihaz için kullanışlıdır."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Bir kameranın veya kapı zilinin seçenekleri, akış aktarımı ve saat eşitleme, kamera hesabını gerektirir. Hesabı cihazı yeniden yapılandırarak ekleyin. Pille çalışan bir kamera veya kapı zili kamera hesabını desteklemez, bu nedenle seçeneği yoktur"
+      "camera_account_required": "Kamera hesabı olmadan bu cihazın seçeneği yoktur.\n\nSaatini Home Assistant'tan ayarlamak için **Yeniden Yapılandır** ile kamera hesabını ekleyin.\n\nPille çalışan bir kamera veya kapı zili kamera hesabını desteklemez, bu nedenle seçeneği yoktur."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP çok noktaya yayın",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Sürekli",

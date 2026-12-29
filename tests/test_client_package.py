@@ -21,6 +21,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaPassthroughTransport,
     TapoKasaTpapTransport,
     create_transport,
+    errors,
 )
 import pytest
 
@@ -206,6 +207,19 @@ def test_exports() -> None:
     assert all(hasattr(client, name) for name in client.__all__)
 
 
+def test_errors_are_exported() -> None:
+    """Test that the package exports every error it raises.
+
+    The integration translates an error by its class: one it could not name
+    would be told as something else.
+    """
+    assert {
+        name
+        for name, error in vars(errors).items()
+        if isinstance(error, type) and issubclass(error, errors.TapoKasaError)
+    } <= {*client.__all__}
+
+
 @pytest.mark.parametrize(
     ("module", "names"),
     [
@@ -233,6 +247,10 @@ def test_exports() -> None:
         ),
         ("recordings", ["TapoKasaRecording", "TapoKasaRecordings"]),
         ("ring", ["RING_PORT", "TapoKasaRingCallback", "TapoKasaRingListener"]),
+        (
+            "rtsp_relay",
+            ["TapoKasaRelay", "TapoKasaRelayOutlet", "TapoKasaRelayState"],
+        ),
         ("stream", ["RTSP_PORT", "TapoKasaStream", "rtsp_url"]),
     ],
 )

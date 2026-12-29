@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "The media service of the device is closed because the integration was unloaded"
     },
+    "camera_removed": {
+      "message": "The camera was removed or reloaded before its picture was taken"
+    },
+    "camera_no_picture": {
+      "message": "The camera gave no picture, try again later"
+    },
+    "stream_busy": {
+      "message": "The camera serves too many viewers already: close the app or the recorder that shows it, then try again"
+    },
+    "stream_no_picture": {
+      "message": "The camera opened its video but sends no picture: try again in a minute, and restart the camera if this goes on"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant could not open the local port of the live video: {error}. It tries again by itself."
+    },
     "media_player_enqueue": {
       "message": "The speaker plays one media at a time and cannot queue media"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Device options",
         "data": {
-          "rtsp_transport": "Stream transport",
           "time_sync": "Synchronize the clock"
         },
         "data_description": {
-          "rtsp_transport": "How the video streams are carried from the device. TCP works on every network: change it only when the streams do not play.",
-          "time_sync": "Keep the clock of the device aligned with Home Assistant, for a device that is kept off the internet and cannot reach a time server. A camera or doorbell takes the time through ONVIF, which is why it needs the camera account; a Tapo H100 or H110 hub and a Kasa KH100 hub take it directly."
+          "time_sync": "Sets the clock of the device every hour. Useful for a device kept off the internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "The options of a camera or doorbell, the stream transport and the clock synchronization, need its camera account. Add the account by reconfiguring the device. A battery powered camera or doorbell takes no camera account, and so has no options"
+      "camera_account_required": "This device has no options without its camera account.\n\nTo set its clock from Home Assistant, add the camera account with **Reconfigure**.\n\nA battery camera or doorbell takes no camera account, and so has no options."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Continuous",

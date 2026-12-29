@@ -60,12 +60,55 @@ no capture of a real device and no released implementation in use for that
 model proves, and that was not tried on a real device, is shown as
 *Untested* in [Supported devices](devices.md#statuses).
 
+## Live video on real cameras
+
+The way the live video is read, dated and served again was tried on two C260,
+whose high definition stream is H.265 in 4K and whose *SD stream* is H.264,
+with a trial version of the relay:
+
+| What | Result |
+|---|---|
+| High definition over HLS, in the page of Home Assistant in WebKit, the engine of Safari | Five openings out of five, the two cameras in turn: a picture 0.3 to 0.9 seconds after the click, about two seconds behind the camera, with one session per camera |
+| *SD stream* over HLS, in the same page | A picture after 0.8 to 1.6 seconds |
+| *SD stream* over WebRTC, with a test client | First picture after 0.3 to 0.4 seconds, or 0.04 seconds while the stream already plays, with the sound |
+| High definition over WebRTC, with a test client that does not play H.265 | The sound comes; the pictures were not looked at |
+| Times of the pictures, both cameras and both streams | Regular, none repeated nor going back |
+
+The same trials are still to be made with the relay as the integration
+contains it. What was not tried is among the items below.
+
 ## Behaviours not confirmed on real devices
 
 The following behaviours have not been confirmed on real hardware yet. Each
 item tells what would confirm it and links to the section that holds its
 details.
 
+- Unconfirmed: how many video streams a camera serves at once, and whether a
+  camera hub that records it takes one of them. Opening streams one by one
+  until the refusal, with and without the hub, would confirm it. Details:
+  [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
+- Unconfirmed: how the live video behaves in Chrome and Firefox, over WebRTC
+  in the page of Home Assistant, in a session of several hours, and with a
+  camera of another model than the C260: a high definition stream in H.264, a
+  second lens, a doorbell. The sound, the delay and the log of such a session
+  would tell.
+  Details: [how the integration uses RTSP](../protocols/media.md#how-the-integration-uses-rtsp).
+- Unconfirmed: whether a camera goes on sending pictures while privacy mode
+  masks its lens. The live video shown while *Privacy mode* is switched on and
+  off, with debug logging on, would tell.
+  Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video).
+- Unconfirmed: what a camera answers to one viewer too many, on another model
+  than the C260: the message shown could name the wrong reason. The log of a
+  camera watched by several players at once would tell.
+  Details: [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
+- Unconfirmed: what a camera answers to a wrong camera account, on every model:
+  the message shown could name the wrong reason. The log of an entry whose camera
+  account was changed in the Tapo app, while its live video is shown, would tell.
+  Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video).
+- Unconfirmed: the load of the live video on a small machine, such as a
+  Raspberry Pi, with a 4K stream on two screens. The processor and memory use
+  shown by Home Assistant meanwhile would tell.
+  Details: [limits of the relay](../protocols/media.md#limits-of-the-relay).
 - Unconfirmed: whether the C100, the C246D and the D225 accept their clock
   being set over ONVIF with the camera account, and whether a device refuses
   a wrong camera account as such. The C200, the C210, the C225 and the
@@ -237,6 +280,10 @@ one of the following, then download the diagnostics of the entry and the
 log, and attach both to your report (see
 [Reporting a problem](troubleshooting.md#reporting-a-problem)):
 
+- play the live video of a camera in the browsers you have, at home and away,
+  and tell the model, the browser, whether there is sound and how far behind it
+  runs;
+- show the live video of a camera and switch its *Privacy mode* on, then off;
 - enable the *Comfort* event and the comfort sensors of a temperature and
   humidity sensor, and wait for an alert, in particular below the comfort
   range;

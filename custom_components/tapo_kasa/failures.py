@@ -3,9 +3,10 @@
 The client raises errors of its own, which tell what went wrong with a device
 without any text for the user. The helpers of this module turn one into the
 arguments of a translated exception, for whatever met it: the setup of an
-entry, a refresh, a write or an action, a step of the config flow or the media
-source. They also tell what a failure calls for: other credentials, a wait
-until the device takes logins again, or nothing but another try.
+entry, a refresh, a write or an action, a step of the config flow, the media
+source or a still of a video stream. They also tell what a failure calls for:
+other credentials, a wait until the device takes logins again, or nothing but
+another try.
 
 No translated error carries anything a device sent or the user typed, beyond
 the code and the name of a refused request. The module imports nothing from
@@ -26,8 +27,10 @@ from .client import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaNoPictureError,
     TapoKasaOtherDeviceError,
     TapoKasaResponseError,
+    TapoKasaStreamBusyError,
     TapoKasaUnsupportedError,
 )
 from .client.const import LOCKOUT_DELAY, MINUTE
@@ -127,10 +130,11 @@ def error_translation(err: TapoKasaError) -> TapoKasaTranslation:
     """Return the arguments that translate a failure of the client.
 
     A refusal whose code tells its reason is translated by that reason, and
-    a method the device does not have, values it refuses and a request its
-    hub could not complete by their class. The placeholders are limited to
-    the error code and the method name of a refused request and to the
-    minutes of a suspension: nothing a device sent or the user typed.
+    a method the device does not have, values it refuses, a request its hub
+    could not complete and a video stream that brings no picture by their
+    class. The placeholders are limited to the error code and the method name
+    of a refused request and to the minutes of a suspension: nothing a device
+    sent or the user typed.
     """
     placeholders: dict[str, str] = {}
     match err:
@@ -159,6 +163,10 @@ def error_translation(err: TapoKasaError) -> TapoKasaTranslation:
             placeholders = {"code": str(code)}
         case TapoKasaOtherDeviceError():
             key = "unexpected_device"
+        case TapoKasaStreamBusyError():
+            key = "stream_busy"
+        case TapoKasaNoPictureError():
+            key = "stream_no_picture"
         case TapoKasaConnectionError():
             key = "cannot_connect"
         case TapoKasaResponseError():

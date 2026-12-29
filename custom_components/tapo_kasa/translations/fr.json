@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Le service multimédia de l'appareil est fermé car l'intégration a été déchargée"
     },
+    "camera_removed": {
+      "message": "La caméra a été supprimée ou rechargée avant la prise de l'image"
+    },
+    "camera_no_picture": {
+      "message": "La caméra n'a fourni aucune image, réessayez plus tard"
+    },
+    "stream_busy": {
+      "message": "La caméra a déjà trop de spectateurs : fermez l'application ou l'enregistreur qui l'affiche, puis réessayez"
+    },
+    "stream_no_picture": {
+      "message": "La caméra a ouvert sa vidéo mais n'envoie aucune image : réessayez dans une minute, et redémarrez la caméra si le problème persiste"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant n'a pas pu ouvrir le port local de la vidéo en direct : {error}. Il réessaie de lui-même."
+    },
     "media_player_enqueue": {
       "message": "Le haut-parleur lit un seul média à la fois et ne peut pas mettre de médias en file d'attente"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Options de l'appareil",
         "data": {
-          "rtsp_transport": "Transport du flux",
           "time_sync": "Synchroniser l'horloge"
         },
         "data_description": {
-          "rtsp_transport": "Mode de transport des flux vidéo depuis l'appareil. TCP fonctionne sur tous les réseaux : ne le modifiez que si les flux ne se lisent pas.",
-          "time_sync": "Maintenir l'horloge de l'appareil alignée sur celle de Home Assistant, pour un appareil tenu à l'écart d'Internet qui ne peut pas joindre de serveur de temps. Une caméra ou une sonnette reçoit l'heure via ONVIF, c'est pourquoi elle nécessite le compte de la caméra ; un hub Tapo H100 ou H110 et un hub Kasa KH100 la reçoivent directement."
+          "time_sync": "Règle l'horloge de l'appareil toutes les heures. Utile pour un appareil tenu à l'écart d'Internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Les options d'une caméra ou d'une sonnette, le transport du flux et la synchronisation de l'horloge, nécessitent le compte de la caméra. Ajoutez ce compte en reconfigurant l'appareil. Une caméra ou une sonnette sur batterie n'utilise pas de compte de caméra et n'a donc aucune option"
+      "camera_account_required": "Sans son compte de la caméra, cet appareil n'a aucune option.\n\nPour régler son horloge depuis Home Assistant, ajoutez le compte de la caméra avec **Reconfigurer**.\n\nUne caméra ou une sonnette sur batterie n'utilise pas de compte de caméra et n'a donc aucune option."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multidiffusion",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Continu",

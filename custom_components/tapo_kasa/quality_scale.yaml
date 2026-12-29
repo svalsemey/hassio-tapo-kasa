@@ -38,7 +38,7 @@ rules:
   integration-owner: done
   log-when-unavailable:
     status: done
-    comment: The coordinators log once when a device stops answering and once when it answers again, and a device paired with a hub is logged once at info level when the hub lists it out of reach and once when it is back.
+    comment: The coordinators log once when a device stops answering and once when it answers again, and a device paired with a hub is logged once at info level when the hub lists it out of reach and once when it is back. A live video that does not come is logged once per kind of trouble at the second failure in a row, or at once for a refused camera account, and once when it is received again; a missing picture is left out while privacy mode masks the lens.
   parallel-updates: done
   reauthentication-flow: done
   test-coverage: done
@@ -49,7 +49,7 @@ rules:
     comment: "One device per product, whichever entry reaches it: owned by the entry of the device once it has connected and while it is enabled, except a camera or doorbell that a hub relays, which the hub holds while that entry is in setup retry or setup error; else by the hub that lists it. Moved between them with what the user set on it; linked to the hub while the hub lists it."
   diagnostics:
     status: done
-    comment: "Whether each device is held by another entry, linked to a hub, and keyed by its address or by its hub, never the key; for a hub, the search of the cameras it lists: how many it waits for, how many cameras and other devices it offered, when it last ran, whether it swept the network of the hub and which listed cameras it offered; registry identifiers, connections and addresses redacted."
+    comment: "Whether each device is held by another entry, linked to a hub, and keyed by its address or by its hub, never the key; for a hub, the search of the cameras it lists: how many it waits for, how many cameras and other devices it offered, when it last ran, whether it swept the network of the hub and which listed cameras it offered; for a camera or doorbell with a camera account, the state of each stream played (readers, sessions, codecs, kind of the last trouble), never its local address nor its key; registry identifiers, connections and addresses redacted."
   discovery-update-info:
     status: done
     comment: DHCP discovery and the search of the cameras a hub lists bring the address of an entry up to date and reload it.
@@ -84,5 +84,5 @@ rules:
   async-dependency: done
   inject-websession:
     status: done
-    comment: The HTTP requests use the shared session; the media port and the ring announcements are raw TCP and UDP sockets, which take no web session.
+    comment: The HTTP requests use the shared session; the media port, the video streams of the devices, their relay on the local machine and the ring announcements are raw TCP and UDP sockets, which take no web session.
   strict-typing: done

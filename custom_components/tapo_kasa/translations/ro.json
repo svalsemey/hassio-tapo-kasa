@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Serviciul media al dispozitivului este închis deoarece integrarea a fost descărcată"
     },
+    "camera_removed": {
+      "message": "Camera a fost eliminată sau reîncărcată înainte de captarea imaginii"
+    },
+    "camera_no_picture": {
+      "message": "Camera nu a furnizat nicio imagine, încearcă din nou mai târziu"
+    },
+    "stream_busy": {
+      "message": "Camera are deja prea mulți spectatori: închide aplicația sau înregistratorul care o afișează, apoi încearcă din nou"
+    },
+    "stream_no_picture": {
+      "message": "Camera și-a deschis fluxul video, dar nu trimite nicio imagine: încearcă din nou peste un minut și repornește camera dacă problema persistă"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant nu a putut deschide portul local al videoului în direct: {error}. Va încerca din nou automat."
+    },
     "media_player_enqueue": {
       "message": "Difuzorul redă un singur conținut media odată și nu poate pune conținut în coadă"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Opțiunile dispozitivului",
         "data": {
-          "rtsp_transport": "Transportul fluxului",
           "time_sync": "Sincronizează ceasul"
         },
         "data_description": {
-          "rtsp_transport": "Modul în care fluxurile video sunt transportate de la dispozitiv. TCP funcționează în orice rețea: modifică-l doar dacă fluxurile nu sunt redate.",
-          "time_sync": "Menține ceasul dispozitivului aliniat cu Home Assistant, pentru un dispozitiv ținut fără acces la internet, care nu poate ajunge la un server de timp. O cameră sau o sonerie primește ora prin ONVIF, motiv pentru care necesită contul camerei; un hub Tapo H100 sau H110 și un hub Kasa KH100 o primesc direct."
+          "time_sync": "Potrivește ceasul dispozitivului în fiecare oră. Util pentru un dispozitiv ținut fără acces la internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Opțiunile unei camere sau ale unei sonerii, transportul fluxului și sincronizarea ceasului, necesită contul camerei. Adaugă contul reconfigurând dispozitivul. O cameră sau o sonerie alimentată de la baterie nu acceptă contul camerei și, prin urmare, nu are opțiuni"
+      "camera_account_required": "Acest dispozitiv nu are opțiuni fără contul camerei.\n\nPentru a-i potrivi ceasul din Home Assistant, adaugă contul camerei cu **Reconfigurare**.\n\nO cameră sau o sonerie alimentată de la baterie nu acceptă contul camerei și, prin urmare, nu are opțiuni."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Continuă",

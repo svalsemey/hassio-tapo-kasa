@@ -19,8 +19,8 @@ integration can be fixed or rebuilt from it alone.
 | [guide/data-updates.md](guide/data-updates.md) | How often devices are read, devices paired with a hub, events, detections and rings, failures and retries, what a change or a new firmware brings, refreshing on your own schedule |
 | [guide/limitations.md](guide/limitations.md) | Known limitations of cameras, doorbells, hubs and their devices, and the features the integration does not offer |
 | [guide/troubleshooting.md](guide/troubleshooting.md) | Messages, repair issues and symptoms, what they mean and what to do, a camera that is not offered, the warnings in the log, debug logs and reporting a problem |
-| [guide/test-status.md](guide/test-status.md) | How the integration is tested, the device behaviours not confirmed on real devices yet, and how to help confirm them |
-| [guide/security-and-privacy.md](guide/security-and-privacy.md) | What stays on the local network, the credentials stored, encryption, logs, the doorbell ring listener, recordings and diagnostics |
+| [guide/test-status.md](guide/test-status.md) | How the integration is tested, the live video on real cameras, the device behaviours not confirmed on real devices yet, and how to help confirm them |
+| [guide/security-and-privacy.md](guide/security-and-privacy.md) | What stays on the local network, the credentials stored, encryption, the local address of the live video, logs, the doorbell ring listener, recordings and diagnostics |
 
 ## Technical reference
 
@@ -101,7 +101,7 @@ Home Assistant entities and actions.
 | [protocols/camera-channel.md](protocols/camera-channel.md) | Camera HTTPS control channel and its logins |
 | [protocols/tpap.md](protocols/tpap.md) | TPAP transport (SPAKE2+) |
 | [protocols/requests.md](protocols/requests.md) | Request dialects, batches, child relay, error codes |
-| [protocols/media.md](protocols/media.md) | RTSP, media session on TCP 8800: live view, playback, download, talk |
+| [protocols/media.md](protocols/media.md) | RTSP, the timing of its packets and the relay that serves the live video, media session on TCP 8800: live view, playback, download, talk |
 | [protocols/events.md](protocols/events.md) | ONVIF events, doorbell ring notifications, polled detection states, trigger logs of hub children |
 
 ### Reference
@@ -115,7 +115,7 @@ Home Assistant entities and actions.
 
 | Document | Content |
 |---|---|
-| [integration/architecture.md](integration/architecture.md) | Code organisation (client package, priority gate, coordinators per device and per paired device, trigger log poller, repairs, config flow, diagnostics), device registry (keys, owner of a device, placement, link to the hub), camera search, data flow, test harness, extension guide, entity map |
+| [integration/architecture.md](integration/architecture.md) | Code organisation (client package, priority gate, relay of the live video, coordinators per device and per paired device, trigger log poller, repairs, config flow, diagnostics), device registry (keys, owner of a device, placement, link to the hub), camera search, data flow, test harness, extension guide, entity map |
 
 ## Keeping it accurate
 

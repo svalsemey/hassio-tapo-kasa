@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Medijska storitev naprave je zaprta, ker je bila integracija ustavljena"
     },
+    "camera_removed": {
+      "message": "Kamera je bila odstranjena ali znova naložena, preden je bila slika posneta"
+    },
+    "camera_no_picture": {
+      "message": "Kamera ni dala nobene slike, poskusite znova pozneje"
+    },
+    "stream_busy": {
+      "message": "Kamera ima že preveč gledalcev: zaprite aplikacijo ali snemalnik, ki jo prikazuje, nato poskusite znova"
+    },
+    "stream_no_picture": {
+      "message": "Kamera je odprla svoj video, vendar ne pošilja slike: poskusite znova čez minuto, če se težava nadaljuje, pa kamero znova zaženite"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant ni mogel odpreti lokalnih vrat za video v živo: {error}. Sam bo poskusil znova."
+    },
     "media_player_enqueue": {
       "message": "Zvočnik predvaja le en medij naenkrat in ne more uvrščati medijev v čakalno vrsto"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Možnosti naprave",
         "data": {
-          "rtsp_transport": "Prenos toka",
           "time_sync": "Sinhroniziraj uro"
         },
         "data_description": {
-          "rtsp_transport": "Način prenosa video tokov iz naprave. TCP deluje v vsakem omrežju: spremenite ga le, če se tokovi ne predvajajo.",
-          "time_sync": "Ohranja uro naprave usklajeno s Home Assistantom pri napravi brez dostopa do interneta, ki ne more doseči časovnega strežnika. Kamera ali zvonec prejme čas prek ONVIF, zato potrebuje račun kamere; zvezdišče Tapo H100 ali H110 in zvezdišče Kasa KH100 ga prejmeta neposredno."
+          "time_sync": "Uro naprave nastavi enkrat na uro. Uporabno za napravo brez dostopa do interneta."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Možnosti kamere ali zvonca, prenos toka in sinhronizacija ure, potrebujejo račun kamere. Račun dodajte s ponovno konfiguracijo naprave. Kamera ali zvonec na baterije ne podpira računa kamere, zato nima možnosti"
+      "camera_account_required": "Ta naprava brez računa kamere nima možnosti.\n\nČe želite njeno uro nastavljati iz Home Assistanta, dodajte račun kamere z možnostjo **Rekonfiguriraj**.\n\nKamera ali zvonec na baterije ne podpira računa kamere, zato nima možnosti."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Neprekinjeno",

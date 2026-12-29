@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "El servicio multimedia del dispositivo está cerrado porque se descargó la integración"
     },
+    "camera_removed": {
+      "message": "La cámara se eliminó o se recargó antes de que se tomara la imagen"
+    },
+    "camera_no_picture": {
+      "message": "La cámara no ha proporcionado ninguna imagen, inténtalo de nuevo más tarde"
+    },
+    "stream_busy": {
+      "message": "La cámara ya tiene demasiados espectadores: cierra la aplicación o el grabador que la muestra e inténtalo de nuevo"
+    },
+    "stream_no_picture": {
+      "message": "La cámara ha abierto su vídeo, pero no envía ninguna imagen: inténtalo de nuevo en un minuto y reinicia la cámara si el problema continúa"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant no ha podido abrir el puerto local del vídeo en directo: {error}. Lo volverá a intentar por sí solo."
+    },
     "media_player_enqueue": {
       "message": "El altavoz reproduce un solo contenido a la vez y no puede ponerlos en cola"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Opciones del dispositivo",
         "data": {
-          "rtsp_transport": "Transporte de la transmisión",
           "time_sync": "Sincronizar el reloj"
         },
         "data_description": {
-          "rtsp_transport": "Cómo se transportan las transmisiones de vídeo desde el dispositivo. TCP funciona en cualquier red: cámbialo solo si las transmisiones no se reproducen.",
-          "time_sync": "Mantiene el reloj del dispositivo sincronizado con Home Assistant, para un dispositivo que se mantiene sin acceso a internet y no puede llegar a un servidor de hora. Una cámara o un timbre recibe la hora mediante ONVIF, por eso necesita la cuenta de la cámara; un hub Tapo H100 o H110 y un hub Kasa KH100 la reciben directamente."
+          "time_sync": "Ajusta el reloj del dispositivo cada hora. Útil para un dispositivo que se mantiene sin acceso a internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Las opciones de una cámara o un timbre, el transporte de la transmisión y la sincronización del reloj, necesitan la cuenta de la cámara. Añade la cuenta volviendo a configurar el dispositivo. Una cámara o un timbre con batería no admite la cuenta de la cámara y, por tanto, no tiene opciones"
+      "camera_account_required": "Este dispositivo no tiene opciones sin su cuenta de la cámara.\n\nPara ajustar su reloj desde Home Assistant, añade la cuenta de la cámara con **Reconfigurar**.\n\nUna cámara o un timbre con batería no admite la cuenta de la cámara y, por tanto, no tiene opciones."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multidifusión",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Continua",

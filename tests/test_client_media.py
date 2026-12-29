@@ -12,7 +12,6 @@ from contextlib import aclosing
 import hashlib
 import json
 import re
-import time
 from typing import Any, Final
 
 from custom_components.tapo_kasa.client import media
@@ -239,6 +238,27 @@ def test_digest_without_opaque() -> None:
 
     assert re.fullmatch(r'Digest .*,qop=auth,response="[0-9a-f]{32}"', authorization)
     assert "opaque" not in authorization
+
+
+@pytest.mark.parametrize(
+    "offered",
+    [
+        {"qop": "auth-int"},
+        {"algorithm": "SHA-256"},
+        {"algorithm": "SHA-512-256", "qop": "auth", "encrypt_type": "3"},
+    ],
+    ids=["other_protection", "other_algorithm", "unknown_algorithm"],
+)
+def test_digest_whatever_the_challenge_offers(offered: dict[str, str]) -> None:
+    """Test that the media service gets the one form it takes, whatever it offers."""
+    assert (
+        media._authorization(
+            DIGEST_CHALLENGE | offered,
+            "7124C008CA67E047512F8120C47BB854",
+            DIGEST_CNONCE,
+        )
+        == AUTHORIZATIONS["md5"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -577,17 +597,6 @@ async def test_login_bad_acceptance(wire: MediaWire, head: bytes) -> None:
     await wire.settle()
 
     assert wire.last.closed
-
-
-def test_header_pairs_in_linear_time() -> None:
-    """Test that a long run of key characters is scanned once.
-
-    A pattern tried again from each character of the run would take minutes
-    here, far beyond the time limit of a session.
-    """
-    start = time.monotonic()
-    assert media._PAIR.findall("a" * 200_000 + "=b") == [("a" * 200_000, "", "b")]
-    assert time.monotonic() - start < 1
 
 
 async def test_login_connection_closed(wire: MediaWire) -> None:

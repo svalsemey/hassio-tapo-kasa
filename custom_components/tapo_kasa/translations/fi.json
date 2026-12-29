@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Laitteen mediapalvelu on suljettu, koska integraatio poistettiin käytöstä"
     },
+    "camera_removed": {
+      "message": "Kamera poistettiin tai ladattiin uudelleen ennen kuvan ottamista"
+    },
+    "camera_no_picture": {
+      "message": "Kamera ei antanut kuvaa, yritä myöhemmin uudelleen"
+    },
+    "stream_busy": {
+      "message": "Kameralla on jo liian monta katsojaa: sulje sovellus tai tallennin, joka näyttää sitä, ja yritä sitten uudelleen"
+    },
+    "stream_no_picture": {
+      "message": "Kamera avasi videonsa mutta ei lähetä kuvaa: yritä uudelleen minuutin kuluttua ja käynnistä kamera uudelleen, jos ongelma jatkuu"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant ei voinut avata livevideon paikallista porttia: {error}. Se yrittää itsestään uudelleen."
+    },
     "media_player_enqueue": {
       "message": "Kaiutin toistaa vain yhtä mediaa kerrallaan eikä voi asettaa mediaa jonoon"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Laitteen asetukset",
         "data": {
-          "rtsp_transport": "Striimin siirtotapa",
           "time_sync": "Synkronoi kello"
         },
         "data_description": {
-          "rtsp_transport": "Tapa, jolla videostriimit siirretään laitteelta. TCP toimii kaikissa verkoissa: vaihda sitä vain, jos striimit eivät toistu.",
-          "time_sync": "Pidä laitteen kello samassa ajassa Home Assistantin kanssa, kun laite on eristetty internetistä eikä tavoita aikapalvelinta. Kamera tai ovikello saa ajan ONVIFin kautta, minkä vuoksi se vaatii kameratilin; Tapo H100- tai H110-keskitin ja Kasa KH100 -keskitin saavat sen suoraan."
+          "time_sync": "Asettaa laitteen kellon tunnin välein. Hyödyllinen laitteelle, joka on eristetty internetistä."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Kameran tai ovikellon asetukset, striimin siirtotapa ja kellon synkronointi, vaativat kameratilin. Lisää tili määrittämällä laite uudelleen. Akkukäyttöinen kamera tai ovikello ei tue kameratiliä, joten sillä ei ole asetuksia"
+      "camera_account_required": "Tällä laitteella ei ole asetuksia ilman kameratiliä.\n\nJos haluat asettaa sen kellon Home Assistantista, lisää kameratili valinnalla **Uudelleenmääritä**.\n\nAkkukäyttöinen kamera tai ovikello ei tue kameratiliä, joten sillä ei ole asetuksia."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP-monilähetys",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Jatkuva",

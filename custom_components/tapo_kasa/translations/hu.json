@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Az eszköz médiaszolgáltatása le van zárva, mert az integrációt leállították"
     },
+    "camera_removed": {
+      "message": "A kamerát eltávolították vagy újratöltötték, mielőtt a kép elkészült volna"
+    },
+    "camera_no_picture": {
+      "message": "A kamera nem adott képet, próbálja újra később"
+    },
+    "stream_busy": {
+      "message": "A kamerának már túl sok nézője van: zárja be az alkalmazást vagy a rögzítőt, amely a képét mutatja, majd próbálja újra"
+    },
+    "stream_no_picture": {
+      "message": "A kamera megnyitotta a videóját, de nem küld képet: próbálja újra egy perc múlva, és indítsa újra a kamerát, ha a probléma továbbra is fennáll"
+    },
+    "live_video_unavailable": {
+      "message": "A Home Assistant nem tudta megnyitni az élő videó helyi portját: {error}. Magától újra próbálkozik."
+    },
     "media_player_enqueue": {
       "message": "A hangszóró egyszerre csak egy médiát játszik le, és nem tud médiát sorba állítani"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Eszközopciók",
         "data": {
-          "rtsp_transport": "Stream átvitele",
           "time_sync": "Óra szinkronizálása"
         },
         "data_description": {
-          "rtsp_transport": "A videostreamek eszközről történő átvitelének módja. A TCP minden hálózaton működik: csak akkor módosítsa, ha a streamek nem játszhatók le.",
-          "time_sync": "Az eszköz óráját a Home Assistanthoz igazítja olyan eszköz esetén, amely el van zárva az internettől, és nem éri el az időszervert. A kamera vagy az ajtócsengő ONVIF-en keresztül kapja meg az időt, ezért kamerafiók szükséges hozzá; a Tapo H100 vagy H110 hub és a Kasa KH100 hub közvetlenül kapja meg."
+          "time_sync": "Óránként beállítja az eszköz óráját. Hasznos az internettől elzárt eszközökhöz."
         }
       }
     },
     "abort": {
-      "camera_account_required": "A kamera vagy ajtócsengő beállításaihoz, a stream átviteléhez és az óra szinkronizálásához kamerafiók szükséges. Adja hozzá a fiókot az eszköz újrakonfigurálásával. Az akkumulátoros kamera vagy ajtócsengő nem támogat kamerafiókot, ezért nincsenek beállításai"
+      "camera_account_required": "Ennek az eszköznek kamerafiók nélkül nincsenek beállításai.\n\nHa a Home Assistantból szeretné beállítani az óráját, adja hozzá a kamerafiókot az **Újrakonfigurálás** művelettel.\n\nAz akkumulátoros kamera vagy ajtócsengő nem támogat kamerafiókot, ezért nincsenek beállításai."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Folyamatos",

@@ -19,6 +19,9 @@ with the steps to reproduce it and its impact.
   and its backups accordingly.
 - The integration never logs credentials, session keys nor stream URLs holding
   them.
+- The live video of a camera is handed to the players of Home Assistant at an
+  address that only the machine it runs on can reach. This address holds a
+  random key, new each time the camera is set up, and never the camera account.
 - Diagnostics redact the credentials and the identifiers of the devices. Review
   the file before attaching it to a public issue.
 - The devices present a self-signed certificate that cannot be verified, and

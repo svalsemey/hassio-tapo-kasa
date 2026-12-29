@@ -67,6 +67,7 @@ from typing import Final, Self
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
+from .challenge import digest_answer, digest_challenge, header_pairs
 from .const import (
     CODE_MISSING,
     DEFAULT_TIMEOUT,
@@ -124,9 +125,6 @@ _MAX_DIGITS: Final = 10
 # Value of encrypt_type in a challenge that asks for the SHA-256 form.
 _SHA256_CHALLENGE: Final = "3"
 
-# Counter of the digest, which the client sends once per nonce.
-_NONCE_COUNT: Final = "00000001"
-
 # Range of the request sequence numbers: high enough to never be mistaken for
 # the data sequence of a stream, within the 15 bits the devices handle.
 _FIRST_SEQ: Final = 1000
@@ -159,15 +157,6 @@ _TALK_DRAIN: Final = 1.0
 
 # Notification that acknowledges the data parts received.
 _ACK: Final = b'{"type":"notification","params":{"event_type":"stream_sequence"}}'
-
-# Longest value of an authentication or key exchange header, far above what
-# a device writes there.
-_MAX_PAIRS: Final = 2048
-
-# Pairs of an authentication header, quoted or not, separated by commas or
-# spaces. A key starts where no other key character precedes it, so that a
-# long run of such characters is scanned once instead of from each of them.
-_PAIR: Final = re.compile(r'(?<![\w-])([\w-]+)=(?:"([^"]*)"|([^\s,"]*))')
 
 # Boundary parameter of a content type.
 _BOUNDARY_PARAMETER: Final = re.compile(r'boundary="?([^";\s]+)')
@@ -257,54 +246,19 @@ def _authorization(challenge: Mapping[str, str], hashed: str, cnonce: str) -> st
     """Return the digest Authorization header answering a challenge.
 
     The password is replaced by its hashed form, and the covered URI is the
-    path alone even when the request line carries a query.
+    path alone even when the request line carries a query. The service takes
+    an MD5 digest that covers the number of the client, whatever its
+    challenge says of either, and pairs separated by a comma alone.
     """
-    realm, nonce = challenge["realm"], challenge["nonce"]
-    response = md5_hex(
-        ":".join(
-            (
-                md5_hex(f"{_USERNAME}:{realm}:{hashed}"),
-                nonce,
-                _NONCE_COUNT,
-                cnonce,
-                "auth",
-                md5_hex(f"POST:{_PATH}"),
-            )
-        )
+    return digest_answer(
+        {**challenge, "algorithm": "MD5", "qop": "auth"},
+        _USERNAME,
+        hashed,
+        "POST",
+        _PATH,
+        cnonce,
+        separator=",",
     )
-    return (
-        f'Digest username="{_USERNAME}",realm="{realm}",uri="{_PATH}",'
-        f'algorithm=MD5,nonce="{nonce}",nc={_NONCE_COUNT},cnonce="{cnonce}",'
-        f'qop=auth,response="{response}"'
-        + (f',opaque="{challenge["opaque"]}"' if "opaque" in challenge else "")
-    )
-
-
-def _pairs(text: str) -> dict[str, str]:
-    """Return the key and value pairs of an authentication header.
-
-    A header longer than any device writes raises TapoKasaResponseError.
-    """
-    if len(text) > _MAX_PAIRS:
-        raise TapoKasaResponseError
-    return {
-        match[1]: match[2] if match[3] is None else match[3]
-        for match in _PAIR.finditer(text)
-    }
-
-
-def _challenge(text: str) -> dict[str, str] | None:
-    """Return the pairs of a digest challenge, or None when it cannot be answered.
-
-    The values are written back in the answer, so a value that is not
-    printable ASCII text is refused.
-    """
-    pairs = _pairs(text)
-    if {"realm", "nonce"} <= pairs.keys() and all(
-        value.isascii() and value.isprintable() for value in pairs.values()
-    ):
-        return pairs
-    return None
 
 
 def _fields(block: bytes) -> dict[str, str]:
@@ -898,7 +852,8 @@ class TapoKasaMediaSession:
         status, fields = _status(await reader.readuntil(_HEAD_END))
         if (
             status != 401
-            or (challenge := _challenge(fields.get("www-authenticate", ""))) is None
+            or (challenge := digest_challenge(fields.get("www-authenticate", "")))
+            is None
         ):
             raise TapoKasaResponseError
         if forms is None:
@@ -1066,7 +1021,7 @@ def _key_exchange(fields: Mapping[str, str], hashed: str) -> tuple[bytes, bytes]
     the key exchange names, except for the account none, by which a device
     announces media encrypted with the secret every firmware shares.
     """
-    pairs = _pairs(fields.get("key-exchange", ""))
+    pairs = header_pairs(fields.get("key-exchange", ""))
     if not (nonce := pairs.get("nonce")) or "username" not in pairs:
         raise TapoKasaResponseError
     return _media_cipher(

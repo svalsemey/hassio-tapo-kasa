@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Mediální služba zařízení je ukončena, protože integrace byla uvolněna"
     },
+    "camera_removed": {
+      "message": "Kamera byla odebrána nebo znovu načtena dříve, než byl snímek pořízen"
+    },
+    "camera_no_picture": {
+      "message": "Kamera neposkytla žádný snímek, zkuste to znovu později"
+    },
+    "stream_busy": {
+      "message": "Kamera už má příliš mnoho diváků: zavřete aplikaci nebo rekordér, který ji zobrazuje, a zkuste to znovu"
+    },
+    "stream_no_picture": {
+      "message": "Kamera otevřela své video, ale neposílá žádný obraz: zkuste to znovu za minutu, a pokud problém přetrvává, restartujte kameru"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant nemohl otevřít místní port živého videa: {error}. Sám to zkusí znovu."
+    },
     "media_player_enqueue": {
       "message": "Reproduktor přehrává vždy jen jedno médium a nemůže média řadit do fronty"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Volby zařízení",
         "data": {
-          "rtsp_transport": "Přenos proudu",
           "time_sync": "Synchronizovat hodiny"
         },
         "data_description": {
-          "rtsp_transport": "Způsob přenosu video proudů ze zařízení. TCP funguje v každé síti: změňte jej pouze tehdy, když se proudy nepřehrávají.",
-          "time_sync": "Udržuje hodiny zařízení v souladu s Home Assistantem u zařízení odpojeného od internetu, které se nemůže spojit s časovým serverem. Kamera nebo zvonek přebírá čas přes ONVIF, a proto potřebuje účet kamery; hub Tapo H100 nebo H110 a hub Kasa KH100 jej přebírají přímo."
+          "time_sync": "Každou hodinu nastaví hodiny zařízení. Užitečné pro zařízení odpojené od internetu."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Možnosti kamery nebo zvonku, přenos proudu a synchronizace hodin, vyžadují účet kamery. Přidejte účet přenastavením zařízení. Kamera nebo zvonek napájené z baterie účet kamery nepodporují, a proto nemají žádné možnosti"
+      "camera_account_required": "Bez účtu kamery nemá toto zařízení žádné možnosti.\n\nChcete-li jeho hodiny nastavovat z Home Assistanta, přidejte účet kamery pomocí **Přenastavit**.\n\nKamera nebo zvonek napájené z baterie účet kamery nepodporují, a proto nemají žádné možnosti."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Nepřetržitě",

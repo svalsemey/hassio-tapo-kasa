@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "O serviço multimédia do dispositivo está fechado porque a integração foi descarregada"
     },
+    "camera_removed": {
+      "message": "A câmara foi removida ou recarregada antes de a imagem ser captada"
+    },
+    "camera_no_picture": {
+      "message": "A câmara não forneceu nenhuma imagem, tente novamente mais tarde"
+    },
+    "stream_busy": {
+      "message": "A câmara já tem demasiados espectadores: feche a aplicação ou o gravador que a mostra e tente novamente"
+    },
+    "stream_no_picture": {
+      "message": "A câmara abriu o seu vídeo, mas não envia nenhuma imagem: tente novamente dentro de um minuto e reinicie a câmara se o problema persistir"
+    },
+    "live_video_unavailable": {
+      "message": "O Home Assistant não conseguiu abrir a porta local do vídeo em direto: {error}. Volta a tentar automaticamente."
+    },
     "media_player_enqueue": {
       "message": "A coluna reproduz um conteúdo de cada vez e não consegue colocar conteúdos em fila"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Opções do dispositivo",
         "data": {
-          "rtsp_transport": "Transporte da transmissão",
           "time_sync": "Sincronizar o relógio"
         },
         "data_description": {
-          "rtsp_transport": "Como as transmissões de vídeo são transportadas a partir do dispositivo. O TCP funciona em qualquer rede: altere-o apenas se as transmissões não forem reproduzidas.",
-          "time_sync": "Mantém o relógio do dispositivo alinhado com o Home Assistant, para um dispositivo mantido sem acesso à internet que não consegue aceder a um servidor de hora. Uma câmara ou campainha recebe a hora através de ONVIF, razão pela qual precisa da conta da câmara; um hub Tapo H100 ou H110 e um hub Kasa KH100 recebem-na diretamente."
+          "time_sync": "Acerta o relógio do dispositivo de hora a hora. Útil para um dispositivo mantido sem acesso à internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "As opções de uma câmara ou campainha, o transporte da transmissão e a sincronização do relógio, precisam da conta da câmara. Adicione a conta reconfigurando o dispositivo. Uma câmara ou campainha alimentada por bateria não aceita a conta da câmara e, por isso, não tem opções"
+      "camera_account_required": "Este dispositivo não tem opções sem a sua conta da câmara.\n\nPara acertar o relógio a partir do Home Assistant, adicione a conta da câmara com **Reconfigurar**.\n\nUma câmara ou campainha alimentada por bateria não aceita a conta da câmara e, por isso, não tem opções."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multidifusão",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Contínua",

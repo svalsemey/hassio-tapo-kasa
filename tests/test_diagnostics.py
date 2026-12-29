@@ -36,12 +36,15 @@ from http import HTTPStatus
 from json import dumps
 import re
 from typing import Any, Final
-from unittest.mock import PropertyMock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 from custom_components.tapo_kasa.client import (
     JsonObject,
     TapoKasaDialect,
     TapoKasaError,
+    TapoKasaRelayState,
+    TapoKasaStream,
+    TapoKasaStreamBusyError,
     catalog,
 )
 from custom_components.tapo_kasa.const import (
@@ -981,6 +984,51 @@ async def test_nothing_sensitive_survives(
     }
     assert diagnostics["entry"]["title"] == REDACTED
     assert diagnostics["entry"]["unique_id"] == REDACTED
+
+
+@pytest.mark.parametrize("stream_account", [False, True])
+async def test_live_video(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    relay: Mock,
+    stream_account: bool,
+) -> None:
+    """Test that the entry of a camera that streams tells how its streams fare.
+
+    The local address of the relay is left out, with its key and its port.
+    """
+    relay.states.return_value = {
+        TapoKasaStream.HD: TapoKasaRelayState(
+            readers=2, sessions=3, codecs=("H265", "PCMA"), trouble=None
+        ),
+        TapoKasaStream.SD: TapoKasaRelayState(
+            readers=0, sessions=1, codecs=(), trouble=TapoKasaStreamBusyError()
+        ),
+    }
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, init_integration
+    )
+
+    assert diagnostics.get("live_video") == (
+        {
+            "stream1": {
+                "readers": 2,
+                "sessions": 3,
+                "codecs": ["H265", "PCMA"],
+                "trouble": None,
+            },
+            "stream2": {
+                "readers": 0,
+                "sessions": 1,
+                "codecs": [],
+                "trouble": "TapoKasaStreamBusyError",
+            },
+        }
+        if stream_account
+        else None
+    )
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])

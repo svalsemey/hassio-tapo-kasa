@@ -7,14 +7,17 @@ from datetime import timedelta
 from functools import partial
 from http import HTTPStatus
 import logging
+from pathlib import Path
 from typing import Any, Final
 from unittest.mock import Mock, patch
+import wave
 
 from custom_components.tapo_kasa.client import JsonObject
 from custom_components.tapo_kasa.client.const import CODE_COMMON_FAILED
 from custom_components.tapo_kasa.const import (
     BATTERY_UPDATE_INTERVAL,
     CONF_RTSP_TRANSPORT,
+    TapoKasaRtspTransport,
 )
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -30,6 +33,8 @@ from homeassistant.components.camera import (
     async_get_stream_source,
     async_request_stream,
 )
+from homeassistant.components.camera.helper import get_camera_from_entity_id
+from homeassistant.components.stream import async_check_stream_client_error
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_SUPPORTED_FEATURES,
@@ -232,6 +237,35 @@ async def test_stream(
     assert state is not None
     assert state.attributes[ATTR_SUPPORTED_FEATURES] == (
         CameraEntityFeature.STREAM | CameraEntityFeature.ON_OFF
+    )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {CONF_RTSP_TRANSPORT: "udp"},
+        {CONF_RTSP_TRANSPORT: TapoKasaRtspTransport.UDP},
+    ],
+    ids=["default", "stored", "just_saved"],
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_stream_options_open_a_stream(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """Test that PyAV itself opens a stream with the options of a camera.
+
+    PyAV refuses any value that is not exactly a string, which a comparison
+    cannot show: a member of a string enumeration equals its value.
+    """
+    with wave.open(str(source := tmp_path / "source.wav"), "wb") as sound:
+        sound.setparams((1, 2, 8000, 0, "NONE", ""))
+        sound.writeframes(bytes(1600))
+
+    await async_check_stream_client_error(
+        hass,
+        str(source),
+        get_camera_from_entity_id(hass, CAMERA).stream_options,
     )
 
 

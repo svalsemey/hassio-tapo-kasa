@@ -6,7 +6,7 @@ of them, the requests and answer members known, their behaviours, the
 entities a Home Assistant implementation would expose, and what the
 integration does with them today.
 
-**Status: Not supported.** Version 0.0.3 of the integration has no lock
+**Status: Not supported.** Version 0.0.4 of the integration has no lock
 support and refuses or cannot reach every lock (see
 [What the integration does today](#what-the-integration-does-today)).
 
@@ -344,7 +344,7 @@ reasonable start.
 
 ## Entities a Home Assistant implementation would expose
 
-None of these entities exists in version 0.0.3: the integration has no
+None of these entities exists in version 0.0.4: the integration has no
 `lock` platform. The translation keys are proposals.
 
 | Platform | Proposed translation key | Source | Notes |

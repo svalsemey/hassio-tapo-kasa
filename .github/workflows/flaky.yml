@@ -45,7 +45,9 @@ jobs:
           --randomly-seed="${{ github.run_id }}${{ matrix.seed }}" --timeout=60
 
   # Fifty repetitions of every module take hours, and pytest keeps the log of
-  # each test it ran in memory: each group of modules has a runner of its own.
+  # each test it ran in memory: each group of modules has a runner of its own,
+  # and the device ownership, whose fifty repetitions outgrow the memory of a
+  # runner, has two that make half of them each.
   repeat:
     name: Repeated tests (${{ matrix.group }})
     runs-on: ubuntu-latest
@@ -55,15 +57,21 @@ jobs:
       matrix:
         include:
           - group: events, coordinator, protocol and concurrency
+            count: 50
             modules: >-
               tests/test_event.py tests/test_hub_events.py
               tests/test_coordinator.py tests/test_client_protocol.py
               tests/test_client_triggers.py tests/test_concurrency.py
           - group: discovery and registries
+            count: 50
             modules: >-
               tests/test_discovery.py tests/test_hub_discovery.py
               tests/test_registry_contract.py tests/test_identity.py
-          - group: ownership
+          - group: ownership, first half
+            count: 25
+            modules: tests/test_ownership.py
+          - group: ownership, second half
+            count: 25
             modules: tests/test_ownership.py
     steps:
       - name: Checkout
@@ -79,8 +87,9 @@ jobs:
       # A snapshot is named after the id of its test, to which pytest-repeat
       # adds the repetition: the test that compares snapshots only runs in the
       # random orders above.
-      - name: Run the tests fifty times each
+      - name: Run each test ${{ matrix.count }} times
         run: >-
-          pytest -n auto --dist worksteal -p no:cacheprovider --count 50
+          pytest -n auto --dist worksteal -p no:cacheprovider
+          --count ${{ matrix.count }}
           --deselect tests/test_event.py::test_entities
           ${{ matrix.modules }}

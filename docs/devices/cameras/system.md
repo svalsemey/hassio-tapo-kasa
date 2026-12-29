@@ -4,7 +4,7 @@ This document describes the system functions of the Tapo cameras and doorbells t
 
 ## Conventions
 
-- **Requests.** A request is written as its `method` and its `params`. On the control channel every request travels inside a `multipleRequest` batch, even alone; the envelope, the batching rules, the answer layout (one `error_code` per request) and the relay to the cameras paired with a hub (`controlChild`) are described in [requests.md](../../protocols/requests.md). Some reads and actions only exist in the *native* form, where the verb (`get`, `set`, `do`) is the method and the module sits next to it, without `params`: `{"method": "do", "cloud_config": {"fw_download": "null"}}`.
+- **Requests.** A request is written as its `method` and its `params`. On the control channel every request travels inside a `multipleRequest` batch, even alone; the envelope, the batching rules, the answer layout (one `error_code` per request) and the relay to the cameras paired with a hub (`controlChild`) are described in [requests.md](../../protocols/requests.md). Some reads and actions only exist in the *native* form, where the verb (`get`, `set`, `do`) is the method and the module sits next to it, without `params`: `{"method": "do", "cloud_config": {"fw_download": "null"}}`. Firmware that takes only batches, as over the TPAP login, refuses the native form: a verb is no method, so a batch cannot hold it. An action that exists in both forms, as the [installation of a firmware](#installing), is then only reached by its method.
 - **Values.** Switches are the JSON strings `"on"` and `"off"`. Numbers in settings are usually decimal digits in a string (*numstr*, such as `"85"`); status members are often real JSON numbers or booleans. The tables give the type exactly as the device sends it.
 - **Answers.** A read answers the module and the section asked: `getLedStatus` with `{"led": {"name": ["config"]}}` answers `{"led": {"config": {...}}}`. The `name` selector is a list on most reads and a single string on a few; each request below is written in the form the devices are known to accept. Some 1.3.x firmware adds meta members whose name starts with a dot (`.name`, `.type`) next to the real ones; they carry no setting and are ignored.
 - **Writes.** A successful write answers an empty object or only `error_code` 0. Only the members sent are changed, unless stated otherwise. The integration reads the device again after each write (see [architecture.md](../../integration/architecture.md)).
@@ -20,7 +20,7 @@ This document describes the system functions of the Tapo cameras and doorbells t
 | Device name | `getDeviceInfo` (read), `setDeviceAlias` (write) | all | Partially implemented: the name is read into the device registry, renaming is not offered | none |
 | Firmware version and offer | `getDeviceInfo`, `getCloudConfig`, `getFirmwareUpdateStatus` | all | Implemented | update `firmware` |
 | Firmware check with the vendor cloud | `checkFirmwareVersionByCloud` | all | Implemented (once a day) | update `firmware` |
-| Firmware install | native `do` `cloud_config.fw_download` | cameras, doorbells, hubs, children | Implemented | update `firmware` (install) |
+| Firmware install | `startFirmwareUpgrade`, or native `do` `cloud_config.fw_download` on firmware without it | cameras, doorbells, hubs, children | Implemented | update `firmware` (install) |
 | Automatic firmware update | `getFirmwareAutoUpgradeConfig`, `setFirmwareAutoUpgradeConfig` | cameras, doorbells, hubs | Partially implemented: on and off only; the update time is neither shown nor written | switch `auto_update` |
 | Restart | `rebootDevice` | all | Implemented for devices reached directly; Not implemented for children | button `restart` |
 | Scheduled restart | `getReboot`, `setReboot` | most cameras and doorbells, hubs | Partially implemented: switch, time and last restart; the day is neither shown nor written | switch `auto_reboot`, select `reboot_time`, sensor `last_automatic_reboot` |
@@ -113,8 +113,8 @@ Answer `{"cloud_config": {"upgrade_status": {...}}}`:
 
 | Member | Type | Values |
 |---|---|---|
-| `state` | str | `normal` outside an upgrade. Unconfirmed: the values during a download and a flash; a read every few seconds during an install would give them. |
-| `lastUpgradingSuccess` | bool | Whether the last upgrade succeeded. `false` stays reported after a failed upgrade, possibly long after, so only a change from `true` to `false` during an install means that install failed. |
+| `state` | str | `normal` outside an upgrade; `upgrading` from the moment an install is accepted to the restart, download and flash included, as read in the firmware of a C200 hardware 4.0, which knows no other value. A C260 reported no other value than these two during an install. Unconfirmed: that other models do the same; a read every few seconds during an install would tell. |
+| `lastUpgradingSuccess` | bool | Whether the last upgrade succeeded. `false` stays reported after a failed upgrade, possibly long after. In the firmware of a C200 hardware 4.0 it also turns `false` as soon as an install is accepted, and `true` once the flash succeeded, just before the restart: a change to `false` only means that the install failed once `state` is `normal` again. |
 
 A child answers the same read through its hub. A hub also reports, for each paired camera, `updating` (bool) and `firmware_status` (`OK`) in its child list and in the identity of the child.
 
@@ -145,13 +145,21 @@ The value is the four-letter text `null`, not a JSON null. The device asks the v
 
 ### Installing
 
-The install exists only in the native form:
+The install has a method of its own, sent in a batch like the others:
+
+```json
+{"method": "startFirmwareUpgrade", "params": {"cloud_config": {"fw_download": "null"}}}
+```
+
+It also has a native form, with the same content:
 
 ```json
 {"method": "do", "cloud_config": {"fw_download": "null"}}
 ```
 
-The device downloads the firmware it was offered, flashes it and restarts; the control channel stops answering while it flashes and restarts. Unconfirmed: the usual duration of an install (a few minutes is expected); timing an install on a mains camera would give it. A battery camera that is too low refuses with `-90404` (CAMERA_UPDATE_LOW_ENERGY). Some cameras keep answering `state` `normal` for some seconds after they accepted the request. A child is upgraded by relaying the same native request through its hub. Unconfirmed: the battery threshold behind `-90404`, and whether a hub refuses an install while one of its children is upgrading.
+The value is the four-letter text `null` in both. Firmware that takes only batches refuses the native form: a C260 on firmware 1.3.2, with the TPAP login, answered it as invalid parameters when 1.4.3 was offered to it. In the firmware of a C200 hardware 4.0, which still takes a verb outside a batch, both forms start the same action, and only an earlier check that left an offer on the camera has to come first: the request carries neither a version nor an address. The same C260 then installed 1.4.3 when asked by `startFirmwareUpgrade`. The method is part of the vocabulary of the firmware since 2022 at least. Firmware that does not have it answers `-40106` or `-40210`.
+
+The device downloads the firmware it was offered, flashes it and restarts; the control channel stops answering while it flashes and restarts. That C260 answered the request at once, went on answering for about 30 seconds, then refused every connection for a little more than a minute, and came back on the new firmware with the same login: 1 minute 47 seconds in all. Unconfirmed: the duration on other models, a battery camera above all. A battery camera that is too low refuses with `-90404` (CAMERA_UPDATE_LOW_ENERGY). Some cameras keep answering `state` `normal` for some seconds after they accepted the request. For a child, the integration relays the same requests through its hub. Unconfirmed: that a paired camera installs the firmware this way; a hub relays no `do` order of the [manual alarm](alarm.md#manual-start-and-stop). Unconfirmed: the battery threshold behind `-90404`, and whether a hub refuses an install while one of its children is upgrading.
 
 After an install, the login scheme of the control channel may change (a firmware may move a camera to the TPAP login, see [tpap.md](../../protocols/tpap.md) and [camera-channel.md](../../protocols/camera-channel.md)); a client that keeps its first transport then fails every login until it identifies the device again.
 
@@ -191,10 +199,10 @@ Implemented in `custom_components/tapo_kasa/update.py` (`UPDATES`, `TapoKasaUpda
 | Installed version | `sw_version` of the identity. |
 | Latest version | `upgrade_info.version` when it is a non-empty text, cut to 128 characters (`LABEL_LENGTH` in `custom_components/tapo_kasa/client/models.py`, as for every name, model and version a device sends); an offer that is not newer than the installed version (numbers, then build date with six-digit dates prefixed `20`, `_VERSION` and `_version_key`) is shown as the installed version, so it cannot be installed again. |
 | Release notes | `release_log` with each backslash-`n` turned into a line break, stripped; the release summary is cut to 255 characters (254 and an ellipsis). The `release notes` feature is offered only when there are notes. |
-| In progress | `upgrade_status.state` present and not `normal`, or `basic_info.updating` true (children), or an install started from the entity. No percentage is shown for the camera dialect. |
+| In progress | `upgrade_status.state` present and not `normal`, or `basic_info.updating` true (children), or an install started from the entity. No percentage is shown for the camera dialect. Each state other than `normal` and `upgrading` is logged once at debug level ("Unknown firmware update state <state> of <device>"). |
 | Automatic update | The entity reports `auto_update` when `auto_upgrade.common.enabled` is `on`. |
 | Check | `checkFirmwareVersionByCloud` five minutes after the entity is added (`_FIRST_CHECK_DELAY`), then every 24 hours (`_CHECK_INTERVAL`), followed by a refresh. Skipped while installing, while the device is offline, and while the entry is due to reload, as after an installation on the device reached directly (the reloaded entity plans its own checks); a refusal is logged at debug level ("Firmware check of %s refused") and the offer stays as it is. This is the only request of the integration that makes a device contact the vendor cloud. |
-| Install | Native `do` `{"cloud_config": {"fw_download": "null"}}`, then a refresh every 15 seconds (`_INSTALL_POLL`). The entity stays available while the device restarts. It succeeds when `sw_version` changes; it fails, with the translated error `update_install_failed` ("The device did not install the new firmware"), when after 60 seconds (`_INSTALL_GRACE`) the device reports no upgrade and either went down meanwhile or newly reports `lastUpgradingSuccess` false; it gives up after 30 minutes (`_INSTALL_TIMEOUT`, error `update_install_timeout`). `-90404` gives `update_low_battery` ("The battery is too low to update the firmware"). A wait ended by the removal of the entity, as when the entry reloads, succeeds when the device was last read with another firmware, as after a planned refresh that saw the new firmware and reloaded the entry for it, and fails with `update_install_interrupted` otherwise. The check is sent again after a success, unless the entry reloads for the new firmware, whose new entity plans its own checks. |
+| Install | `startFirmwareUpgrade` with `{"cloud_config": {"fw_download": "null"}}`. A device that refuses it as unknown (`METHOD_CODES`) or for its values (`INVALID_PARAMS_CODES`) is sent the native `do` with the same content, and the first refusal is logged at debug level ("<device> refused startFirmwareUpgrade, the generic request is sent: …"); any other failure is raised. When the native form is refused in the same way, the first refusal is the one raised. Then a refresh every 15 seconds (`_INSTALL_POLL`). The entity stays available while the device restarts. It succeeds when `sw_version` changes; it fails, with the translated error `update_install_failed` ("The device did not install the new firmware"), when after 60 seconds (`_INSTALL_GRACE`) the device reports no upgrade and either went down meanwhile or newly reports `lastUpgradingSuccess` false; it gives up after 30 minutes (`_INSTALL_TIMEOUT`, error `update_install_timeout`). `-90404`, to either request, gives `update_low_battery` ("The battery is too low to update the firmware"). A wait ended by the removal of the entity, as when the entry reloads, succeeds when the device was last read with another firmware, as after a planned refresh that saw the new firmware and reloaded the entry for it, and fails with `update_install_interrupted` otherwise. The check is sent again after a success, unless the entry reloads for the new firmware, whose new entity plans its own checks. |
 | Children | Same entity, requests relayed through the hub; no `auto_update` (the read is root only). |
 | Chime | Latest version `fw_ver` when `need_to_upgrade` is true, notes `release_note`, percentage `download_progress` while `status` is not 0 or the progress is between 1 and 99; no check and no install (Not implemented). |
 | New firmware | A refresh of the device reached directly that reports another `sw_version` than the one the setup of its entry read reloads the entry, once, outside the setup and the unload, logged at info level ("Reloading <entry title> because its firmware changed from <old> to <new>", `_async_follow_firmware` in `custom_components/tapo_kasa/coordinator.py`): the component list, which decides the reads and the entities, is read only when the device is connected. Whether Home Assistant, the Tapo app or the device installed the firmware makes no difference. A camera paired with a hub needs no reload: the hub reads its components again once it lists it with another firmware. |
@@ -840,7 +848,7 @@ Entities of the system functions, all created only when the device reports the v
 
 | Key | Platform | Translation key and English name | Read | Write or action | Category | Enabled by default | Devices |
 |---|---|---|---|---|---|---|---|
-| `firmware` | update | none, "Firmware" | `getCloudConfig`, `getFirmwareUpdateStatus`, `getFirmwareAutoUpgradeConfig`, identity | `checkFirmwareVersionByCloud`, native `do` `fw_download` | configuration (diagnostic for the chime) | yes | all |
+| `firmware` | update | none, "Firmware" | `getCloudConfig`, `getFirmwareUpdateStatus`, `getFirmwareAutoUpgradeConfig`, identity | `checkFirmwareVersionByCloud`, `startFirmwareUpgrade` or native `do` `fw_download` | configuration (diagnostic for the chime) | yes | all |
 | `restart` | button | none, "Restart" | identity | `rebootDevice` (`device_reboot` for the chime) | configuration | yes | devices reached directly |
 | `auto_update` | switch | `auto_update`, "Automatic updates" | `auto_upgrade.common.enabled` | `setFirmwareAutoUpgradeConfig` `{"enabled", "random_range": 120}` | configuration | yes | devices reached directly |
 | `auto_reboot` | switch | `auto_reboot`, "Automatic reboot" | `timing_reboot.reboot.enabled` | `setReboot` with `time`, `day`, `random_range` as read | configuration | yes | devices reached directly that answer `getReboot` |
@@ -866,10 +874,10 @@ Option `time_sync` ("Synchronize the clock", options flow, entries with a camera
 
 ## Unconfirmed points
 
-- Values of `upgrade_status.state` during a download and a flash.
+- Values of `upgrade_status.state` during a download and a flash, on models other than the C200 hardware 4.0 and the C260.
 - Meaning of `upgrade_info.type` values other than 0 and 1.
 - Whether the offer is renewed when `checkFirmwareVersionByCloud` answers or later.
-- Usual duration of an install and of a restart; battery threshold behind `-90404`; whether a hub refuses an install while a child upgrades.
+- Usual duration of an install on models other than the C260, and of a restart; battery threshold behind `-90404`; whether a hub refuses an install while a child upgrades.
 - Unit of `random_range` (automatic update and scheduled restart); numbering of `timing_reboot.reboot.day`; whether `setReboot` keeps members it is not given.
 - Whether a child accepts `rebootDevice`, `setDeviceAlias` and `setMsgPushConfig` relayed through its hub, and whether it follows the automatic update setting of its hub.
 - Maximum length of the device name.

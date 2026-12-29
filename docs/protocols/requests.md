@@ -10,7 +10,7 @@ strip, paging of long lists with `start_index`, the answer envelopes, the
 complete error code table with the meaning of each code and the reaction of
 the integration, time limits and concurrency, and the redaction of secrets.
 It then describes how the integration (`custom_components/tapo_kasa`,
-version 0.0.3) builds, batches, splits, relays and retries requests
+version 0.0.4) builds, batches, splits, relays and retries requests
 (`client/protocol.py`, `client/catalog.py`, `client/device.py`).
 
 The transports that carry these requests are described in
@@ -330,9 +330,10 @@ is `{"method": verb, **payload}`, sent without envelope members. A missing
 `error_code` is a success. A `get` whose answer lacks, or leaves empty, any
 module it asked for is reported as `TapoKasaDeviceError` with code
 `CODE_NOT_QUERIED` (`-100001`). The answer is returned without its
-`error_code`. Used for the manual alarm (`siren.py`), firmware installation
-(`update.py`), some alarm settings (`select.py`) and the entity writes
-declared native (`entity.py`). Implemented. Over TPAP the transport carries
+`error_code`. Used for the manual alarm (`siren.py`), the fallback of the
+firmware installation (`update.py`), some alarm settings of older firmware
+(`select.py`) and the entity writes declared native (`entity.py`).
+Implemented. Over TPAP the transport carries
 the native request as the single element of a batch (see
 [TPAP](tpap.md#request-wrapping)).
 

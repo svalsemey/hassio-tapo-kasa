@@ -1197,6 +1197,7 @@
     "setFirmwareAutoUpgradeConfig": {},
     "formatSdCard": {},
     "checkFirmwareVersionByCloud": {},
+    "startFirmwareUpgrade": {},
     "getAllChnInfo": {
       "system": {
         "chn_info": [

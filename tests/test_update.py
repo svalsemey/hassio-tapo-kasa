@@ -22,6 +22,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaPriority,
     TapoKasaSnapshot,
     catalog,
+    unknown,
 )
 from custom_components.tapo_kasa.client.models import LABEL_LENGTH
 from custom_components.tapo_kasa.const import (
@@ -74,12 +75,15 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from .conftest import (
+    DEFAULT_FIXTURE,
     ENTRY_ID,
     HUB_CAMERA_ID,
     HUB_FIXTURE,
     NO_SUCH_METHOD,
     REFUSED,
+    REQUEST_REFUSALS,
     TURNS,
+    UNKNOWN_CODE,
     advance,
     fixtures_to_set_up,
     flow_sources,
@@ -99,6 +103,7 @@ from .fake_device import (
     smart_offer,
 )
 from .platform_layers import assert_state_follows_device
+from .wire_passthrough import PassthroughWire
 
 pytestmark = pytest.mark.usefixtures("entity_registry_enabled_by_default")
 
@@ -126,12 +131,16 @@ OFFER: Final = {
     }
 }
 
-# Requests a device of the camera dialect receives to check for new firmware
-# and to install the firmware offered.
+# Requests a device of the camera dialect receives to check for new firmware,
+# to install the firmware offered, and to install it when it does not take the
+# method of the previous one.
 CHECK: Final = FakeCall(
     "checkFirmwareVersionByCloud", {"cloud_config": {"check_fw_version": "null"}}
 )
-INSTALL: Final = FakeCall("do", {"cloud_config": {"fw_download": "null"}})
+INSTALL: Final = FakeCall(
+    "startFirmwareUpgrade", {"cloud_config": {"fw_download": "null"}}
+)
+GENERIC_INSTALL: Final = FakeCall("do", {"cloud_config": {"fw_download": "null"}})
 
 # Time after which a chime has been asked again for the firmware it is
 # offered, the longest interval of its firmware reads.
@@ -665,7 +674,7 @@ async def test_progress_reported(
     No capture shows a state of the upgrade machinery other than idle: the
     name of the busy state is made up.
     """
-    fake_device.set("getFirmwareUpdateStatus", _upgrade_status(state="downloading"))
+    fake_device.set("getFirmwareUpdateStatus", _upgrade_status(state="upgrading"))
     await advance(hass, freezer)
 
     state = hass.states.get(CAMERA_ENTITY)
@@ -937,7 +946,7 @@ async def test_install_interrupted(
         ),
         pytest.param(
             _upgrade_status(),
-            {"getFirmwareUpdateStatus": _upgrade_status(state="downloading")},
+            {"getFirmwareUpdateStatus": _upgrade_status(state="upgrading")},
             "update_install_timeout",
             id="never_ends",
         ),
@@ -980,27 +989,150 @@ async def test_install_fails(
     assert state.attributes[ATTR_INSTALLED_VERSION] == INSTALLED
 
 
+@pytest.mark.usefixtures("clock")
+@pytest.mark.parametrize("fixture_name", [DEFAULT_FIXTURE, HUB_FIXTURE])
+@pytest.mark.parametrize("code", sorted(REQUEST_REFUSALS))
+async def test_install_generic(
+    freezer: FrozenDateTimeFactory,
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    caplog: pytest.LogCaptureFixture,
+    fixture_name: str,
+    code: int,
+) -> None:
+    """Test the generic request on a camera that does not take the method.
+
+    The camera is reached directly or through its hub, and installs the
+    firmware once the generic request reaches it.
+    """
+    caplog.set_level(logging.DEBUG, logger=update.__name__)
+    camera, entity_id = (
+        (fake_device.children[HUB_CAMERA_ID], HUB_CAMERA_ENTITY)
+        if fixture_name == HUB_FIXTURE
+        else (fake_device, CAMERA_ENTITY)
+    )
+    offer = deepcopy(OFFER)
+    offer["cloud_config"]["upgrade_info"]["version"] = offered = (
+        "1.2.10 Build 20250601 rel.50000"
+    )
+    camera.set("getCloudConfig", offer)
+    await advance(hass, freezer, timedelta(minutes=10))
+    camera.calls.clear()
+    camera.set(INSTALL.method, code)
+
+    def installed(_params: Any) -> JsonObject:
+        """Run the firmware offered."""
+        camera.set("getDeviceInfo", _identity(camera, offered))
+        return {}
+
+    camera.set(GENERIC_INSTALL.method, installed)
+
+    with patch.object(hass.config_entries, "async_schedule_reload"):
+        await _install(hass, entity_id)
+
+    assert camera.writes()[:2] == [INSTALL, GENERIC_INSTALL]
+    assert (
+        f"refused startFirmwareUpgrade, the generic request is sent: "
+        f"startFirmwareUpgrade failed with code {code}"
+    ) in caplog.text
+
+
+async def test_upgrade_state_logged_once(
+    freezer: FrozenDateTimeFactory,
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that each unknown state a camera upgrades through is logged once.
+
+    The setup of the entry may have logged the first states before the log is
+    captured, so what it logged is forgotten first.
+    """
+    caplog.set_level(logging.DEBUG, logger=update.__name__)
+    unknown._log_once.cache_clear()
+    shown: list[bool] = []
+    for state in ("normal", "upgrading", "waiting", "flashing", "waiting", "normal"):
+        fake_device.set("getFirmwareUpdateStatus", _upgrade_status(state=state))
+        await advance(hass, freezer)
+        shown.append(hass.states.get(CAMERA_ENTITY).attributes[ATTR_IN_PROGRESS])
+
+    assert shown == [False, True, True, True, True, False]
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.getMessage().startswith("Unknown firmware update state")
+    ] == [
+        f"Unknown firmware update state {state} of Living room camera"
+        for state in ("waiting", "flashing")
+    ]
+
+
 @pytest.mark.parametrize(
-    ("code", "key"),
-    [(-90404, "update_low_battery"), (REFUSED, "invalid_params")],
+    ("answers", "key", "sent"),
+    [
+        pytest.param(
+            {INSTALL.method: -90404},
+            "update_low_battery",
+            [INSTALL],
+            id="low_battery",
+        ),
+        pytest.param(
+            {INSTALL.method: UNKNOWN_CODE},
+            "method_refused",
+            [INSTALL],
+            id="refused",
+        ),
+        pytest.param(
+            {INSTALL.method: NO_SUCH_METHOD, GENERIC_INSTALL.method: -90404},
+            "update_low_battery",
+            [INSTALL, GENERIC_INSTALL],
+            id="generic_low_battery",
+        ),
+        pytest.param(
+            {INSTALL.method: NO_SUCH_METHOD, GENERIC_INSTALL.method: REFUSED},
+            "unsupported_setting",
+            [INSTALL, GENERIC_INSTALL],
+            id="both_refused_unknown",
+        ),
+        pytest.param(
+            {INSTALL.method: REFUSED, GENERIC_INSTALL.method: NO_SUCH_METHOD},
+            "invalid_params",
+            [INSTALL, GENERIC_INSTALL],
+            id="both_refused_values",
+        ),
+        pytest.param(
+            {INSTALL.method: REFUSED, GENERIC_INSTALL.method: UNKNOWN_CODE},
+            "method_refused",
+            [INSTALL, GENERIC_INSTALL],
+            id="generic_refused_otherwise",
+        ),
+    ],
 )
 async def test_install_refused(
     freezer: FrozenDateTimeFactory,
     hass: HomeAssistant,
     init_integration: MockConfigEntry,
     fake_device: FakeDevice,
-    code: int,
+    answers: dict[str, int],
     key: str,
+    sent: list[FakeCall],
 ) -> None:
-    """Test an installation the camera refuses."""
+    """Test an installation the camera refuses.
+
+    A camera that takes neither request is told by its refusal of the first
+    one, and any other refusal of the generic request by its own reason.
+    """
     await _offer(hass, freezer, fake_device)
-    fake_device.set("do", code)
+    for method, code in answers.items():
+        fake_device.set(method, code)
 
     with pytest.raises(HomeAssistantError) as raised:
         await _install(hass)
 
     assert raised.value.translation_key == key
-    assert fake_device.requests("do") == [INSTALL]
+    assert fake_device.writes() == sent
     state = hass.states.get(CAMERA_ENTITY)
     assert state.state == STATE_ON
     assert state.attributes[ATTR_IN_PROGRESS] is False
@@ -1011,16 +1143,44 @@ async def test_install_credentials_refused(
     hass: HomeAssistant,
     init_integration: MockConfigEntry,
     fake_device: FakeDevice,
+    camera_wire: PassthroughWire,
 ) -> None:
-    """Test that refused credentials during an installation start a reauthentication."""
+    """Test that a login refused during an installation starts a reauthentication.
+
+    The generic request is not sent: the device refused the login, not the
+    first request.
+    """
     await _offer(hass, freezer, fake_device)
-    fake_device.set("do", -1501)
+    camera_wire.username = "other"
+    camera_wire.expire()
+    init_integration.runtime_data.device.protocol.reset()
+
+    with pytest.raises(HomeAssistantError) as raised:
+        await _install(hass)
+    await hass.async_block_till_done()
+
+    assert raised.value.translation_key == "invalid_auth"
+    assert flow_sources(hass) == [SOURCE_REAUTH]
+    assert fake_device.writes() == []
+
+
+async def test_generic_install_credentials_refused(
+    freezer: FrozenDateTimeFactory,
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that a generic request refused for its credentials asks for new ones."""
+    await _offer(hass, freezer, fake_device)
+    fake_device.set(INSTALL.method, NO_SUCH_METHOD)
+    fake_device.set(GENERIC_INSTALL.method, -1501)
 
     with pytest.raises(HomeAssistantError) as raised:
         await _install(hass)
 
     assert raised.value.translation_key == "invalid_auth"
     assert flow_sources(hass) == [SOURCE_REAUTH]
+    assert fake_device.writes() == [INSTALL, GENERIC_INSTALL]
 
 
 async def test_daily_check(

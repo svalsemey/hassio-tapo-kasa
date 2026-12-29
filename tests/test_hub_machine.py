@@ -309,7 +309,7 @@ CAMERA_IDENTITY: Final = "getDeviceInfo"
 CAMERA_OFFER: Final = "getCloudConfig"
 CAMERA_UPGRADE: Final = "getFirmwareUpdateStatus"
 CAMERA_CARD: Final = "getSdCardStatus"
-CAMERA_INSTALL: Final = "do"
+CAMERA_INSTALL: Final = "startFirmwareUpgrade"
 
 # State a camera reports for its latest installation once it failed.
 UPGRADE_FAILED: Final = {

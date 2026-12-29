@@ -16,7 +16,7 @@ C101 hardware 5.0 on firmware 1.4.3, a C510W on firmware 1.3.4), and plugs,
 switches, hubs and robot vacuums of the SMART family on recent firmware (for
 example P110 EU 1.4.0, P100 UK 1.4.0, EP25 1.4.1, KP125M 1.4.1, HS200 1.4.0,
 S505D 1.4.0, RV20 1.3.0, H110 1.5.4, KH100 1.8.0). The integration
-(`custom_components/tapo_kasa`, version 0.0.3) implements TPAP for the camera
+(`custom_components/tapo_kasa`, version 0.0.4) implements TPAP for the camera
 dialect and for the devices of the SMART dialect it drives (smart hubs and
 chimes), with the password forms and the channel cipher listed below; the
 other forms and ciphers are refused as unsupported.

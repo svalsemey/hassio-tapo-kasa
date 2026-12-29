@@ -74,8 +74,21 @@ with a trial version of the relay:
 | High definition over WebRTC, with a test client that does not play H.265 | The sound comes; the pictures were not looked at |
 | Times of the pictures, both cameras and both streams | Regular, none repeated nor going back |
 
-The same trials are still to be made with the relay as the integration
-contains it. What was not tried is among the items below.
+With the relay as version 0.0.3 of the integration contains it, a C260 was
+then watched in Safari, in the page of Home Assistant: the video starts within
+three seconds and stays less than three seconds behind the camera. *Privacy
+mode* switched on during the live video turns the picture black without stopping
+it, and the view comes back once it is off: both streams of the camera do so.
+
+What was not tried is among the items below.
+
+## Firmware installation on a real camera
+
+A C260 was updated from 1.3.2 to 1.4.3 with the *Install* button of Home
+Assistant. The camera took the request at once, went away for a little more than
+a minute, and came back on the new firmware 1 minute 47 seconds after the
+request. Its entry was then reloaded by itself, without asking for the password
+again.
 
 ## Behaviours not confirmed on real devices
 
@@ -93,10 +106,15 @@ details.
   second lens, a doorbell. The sound, the delay and the log of such a session
   would tell.
   Details: [how the integration uses RTSP](../protocols/media.md#how-the-integration-uses-rtsp).
-- Unconfirmed: whether a camera goes on sending pictures while privacy mode
-  masks its lens. The live video shown while *Privacy mode* is switched on and
-  off, with debug logging on, would tell.
+- Unconfirmed: whether a camera of another model than the C260 goes on sending
+  pictures while privacy mode masks its lens. The live video shown while
+  *Privacy mode* is switched on and off, with debug logging on, would tell.
   Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video).
+- Unconfirmed: that a camera of another model than the C260 installs the
+  firmware Home Assistant asks it to, how long it takes, and the states it
+  reports meanwhile. The log of an installation, with debug logging on, would
+  tell.
+  Details: [installing a firmware](../devices/cameras/system.md#installing).
 - Unconfirmed: what a camera answers to one viewer too many, on another model
   than the C260: the message shown could name the wrong reason. The log of a
   camera watched by several players at once would tell.
@@ -283,7 +301,9 @@ log, and attach both to your report (see
 - play the live video of a camera in the browsers you have, at home and away,
   and tell the model, the browser, whether there is sound and how far behind it
   runs;
-- show the live video of a camera and switch its *Privacy mode* on, then off;
+- show the live video of a camera other than a C260 and switch its *Privacy
+  mode* on, then off;
+- install from Home Assistant a firmware offered to a camera other than a C260;
 - enable the *Comfort* event and the comfort sensors of a temperature and
   humidity sensor, and wait for an alert, in particular below the comfort
   range;

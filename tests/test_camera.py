@@ -6,19 +6,32 @@ from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from functools import partial
 from http import HTTPStatus
+from itertools import pairwise
 import logging
 from pathlib import Path
 from typing import Any, Final
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 import wave
 
-from custom_components.tapo_kasa.client import JsonObject
-from custom_components.tapo_kasa.client.const import CODE_COMMON_FAILED
-from custom_components.tapo_kasa.const import (
-    BATTERY_UPDATE_INTERVAL,
-    CONF_RTSP_TRANSPORT,
-    TapoKasaRtspTransport,
+from aiohttp import ClientResponse
+from aiohttp.test_utils import TestClient
+from custom_components.tapo_kasa.camera import (
+    _PICTURE_WAIT,
+    _STILL_WAIT,
+    TapoKasaCamera,
 )
+from custom_components.tapo_kasa.client import (
+    JsonObject,
+    TapoKasaAuthError,
+    TapoKasaError,
+    TapoKasaNoPictureError,
+    TapoKasaRefusedError,
+    TapoKasaRelayOutlet,
+    TapoKasaStream,
+    TapoKasaStreamBusyError,
+)
+from custom_components.tapo_kasa.client.const import CODE_COMMON_FAILED
+from custom_components.tapo_kasa.const import BATTERY_UPDATE_INTERVAL
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
@@ -26,12 +39,17 @@ from pytest_homeassistant.typing import ClientSessionGenerator, WebSocketGenerat
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.camera import (
+    CAMERA_IMAGE_TIMEOUT,
     DOMAIN as CAMERA_DOMAIN,
     CameraEntityFeature,
     CameraState,
+    CameraWebRTCProvider,
+    DynamicStreamSettings,
     async_get_image,
     async_get_stream_source,
+    async_register_webrtc_provider,
     async_request_stream,
+    get_dynamic_camera_stream_settings,
 )
 from homeassistant.components.camera.helper import get_camera_from_entity_id
 from homeassistant.components.stream import async_check_stream_client_error
@@ -39,6 +57,7 @@ from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_SUPPORTED_FEATURES,
     CONF_DEVICE_ID,
+    CONF_FILENAME,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_UNAVAILABLE,
@@ -47,6 +66,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from .conftest import (
     ENTRY_ID,
@@ -61,7 +81,6 @@ from .conftest import (
 )
 from .fake_device import HUB_FIXTURES, LENSED_FIXTURES, FakeCall, FakeDevice
 from .wire_media import JPEG, MediaAction, MediaConnection, MediaWire
-from .wire_passthrough import HOST
 
 pytestmark = pytest.mark.usefixtures("entity_registry_enabled_by_default")
 
@@ -84,6 +103,9 @@ STREAM_STILLS: Final = timedelta(hours=1)
 
 # Start of the debug message of a camera that turns to its stream for stills.
 STREAM_TURN: Final = "did not deliver"
+
+# Function that opens a stream of the stream integration for a camera.
+CREATE_STREAM: Final = "custom_components.tapo_kasa.camera.create_stream"
 
 # Error code of a still the media service refuses to take.
 NO_IMAGE: Final = -71108
@@ -205,7 +227,7 @@ async def test_disabled_by_default(
     } == {"camera.driveway_camera_sd_stream", SECOND_LENS_SD}
 
 
-@pytest.mark.parametrize("options", [{CONF_RTSP_TRANSPORT: "udp"}])
+@pytest.mark.parametrize("options", [{}, {"rtsp_transport": "udp"}])
 @pytest.mark.parametrize(
     ("fixture_name", "entity_id", "path"),
     [
@@ -219,20 +241,23 @@ async def test_disabled_by_default(
 async def test_stream(
     hass: HomeAssistant, stream: Mock, entity_id: str, path: str
 ) -> None:
-    """Test that a camera plays its RTSP stream with the options of the entry."""
-    url = f"rtsp://camera-viewer:synthetic%40camera-password@{HOST}:554/{path}"
-    assert await async_get_stream_source(hass, entity_id) == url
+    """Test that a camera gives its two local addresses to what plays its stream.
 
-    with patch(
-        "homeassistant.components.camera.entity.create_stream", return_value=stream
-    ) as create_stream:
-        await async_request_stream(hass, entity_id, "hls")
+    What asks for its source gets the one with the sound, and the stream
+    integration the one made for it. The transport some entries still store
+    changes nothing.
+    """
+    source = "rtsp://127.0.0.1:8554/{}/{}?auth=synthetic-key"
+    assert await async_get_stream_source(hass, entity_id) == source.format("live", path)
 
-    assert create_stream.call_args.args[1] == url
-    assert create_stream.call_args.kwargs["options"] == {
-        "rtsp_transport": "udp",
-        "use_wallclock_as_timestamps": True,
-    }
+    with patch(CREATE_STREAM, return_value=stream) as create_stream:
+        for _ in range(2):
+            await async_request_stream(hass, entity_id, "hls")
+
+    create_stream.assert_called_once()
+    assert create_stream.call_args.args == (hass, source.format("segments", path))
+    assert create_stream.call_args.kwargs["options"] == {"rtsp_transport": "tcp"}
+    assert create_stream.call_args.kwargs["stream_label"] == entity_id
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.attributes[ATTR_SUPPORTED_FEATURES] == (
@@ -240,15 +265,33 @@ async def test_stream(
     )
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        {},
-        {CONF_RTSP_TRANSPORT: "udp"},
-        {CONF_RTSP_TRANSPORT: TapoKasaRtspTransport.UDP},
-    ],
-    ids=["default", "stored", "just_saved"],
-)
+@pytest.mark.usefixtures("init_integration")
+async def test_stream_asked_for_twice_at_once(
+    hass: HomeAssistant, stream: Mock
+) -> None:
+    """Test that two requests made at the same time play one stream.
+
+    Both wait for the preferences of the camera, which may be read from a file.
+    """
+
+    async def read(*args: Any) -> DynamicStreamSettings:
+        """Read the preferences of a camera at a later turn of the event loop."""
+        await asyncio.sleep(0)
+        return await get_dynamic_camera_stream_settings(*args)
+
+    with (
+        patch(
+            "custom_components.tapo_kasa.camera.get_dynamic_camera_stream_settings",
+            read,
+        ),
+        patch(CREATE_STREAM, return_value=stream) as create_stream,
+    ):
+        await asyncio.gather(
+            *(async_request_stream(hass, CAMERA, "hls") for _ in range(2))
+        )
+    create_stream.assert_called_once()
+
+
 @pytest.mark.usefixtures("init_integration")
 async def test_stream_options_open_a_stream(
     hass: HomeAssistant, tmp_path: Path
@@ -267,6 +310,276 @@ async def test_stream_options_open_a_stream(
         str(source),
         get_camera_from_entity_id(hass, CAMERA).stream_options,
     )
+
+
+async def test_webrtc(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a WebRTC provider plays a camera, set up before it or after.
+
+    Home Assistant looks for one that takes the source of the stream before it
+    adds the camera, and again each time a provider comes or goes.
+    """
+
+    def provider(name: str) -> Mock:
+        """Return a provider that plays the local address of the cameras."""
+        return Mock(
+            spec=CameraWebRTCProvider,
+            domain=name,
+            async_is_supported=Mock(
+                side_effect=lambda source: source.startswith("rtsp://127.0.0.1:")
+            ),
+        )
+
+    async def types() -> list[str]:
+        """Return the ways the frontend may play the camera."""
+        await client.send_json_auto_id(
+            {"type": "camera/capabilities", "entity_id": CAMERA}
+        )
+        answer = await client.receive_json()
+        return sorted(answer["result"]["frontend_stream_types"])
+
+    assert await async_setup_component(hass, CAMERA_DOMAIN, {})
+    forget = async_register_webrtc_provider(hass, provider("before"))
+    await setup_integration(hass, mock_config_entry)
+    client = await hass_ws_client(hass)
+    assert await types() == ["hls", "web_rtc"]
+
+    forget()
+    await hass.async_block_till_done()
+    assert await types() == ["hls"]
+
+    async_register_webrtc_provider(hass, provider("after"))
+    await hass.async_block_till_done()
+    assert await types() == ["hls", "web_rtc"]
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_first_segment(hass: HomeAssistant, relay: Mock, stream: Mock) -> None:
+    """Test when the relay completes the first segment of a stream at once.
+
+    It asks as the stream integration begins to read. A recording would begin
+    with a still picture, and a player that holds segments needs none.
+    """
+    assert await async_get_stream_source(hass, CAMERA)
+    relay.address.assert_called_once_with(
+        TapoKasaStream.HD, TapoKasaRelayOutlet.LIVE, wait=None
+    )
+    await async_request_stream(hass, CAMERA, "hls")
+    wait = relay.address.call_args.kwargs["wait"]
+    hls = Mock(last_segment=None)
+    hls.stream_settings.min_segment_duration = 5.9
+
+    assert wait() == 0
+    stream.outputs.return_value = {"hls": hls}
+    assert wait() == 5.9
+    stream.outputs.return_value = {"hls": hls, "recorder": Mock()}
+    assert wait() == 0
+    stream.outputs.return_value = {"recorder": Mock()}
+    assert wait() == 0
+    stream.outputs.return_value = {"hls": hls}
+    hls.last_segment = Mock()
+    assert wait() == 0
+
+    hls.last_segment = None
+    get_camera_from_entity_id(hass, CAMERA).stream = None
+    assert wait() == 0
+
+
+@pytest.mark.usefixtures("init_integration", "stream")
+async def test_stream_of_renamed_camera(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """Test that a camera still plays its stream under another entity ID."""
+    renamed = "camera.entrance"
+    entity_registry.async_update_entity(CAMERA, new_entity_id=renamed)
+    await hass.async_block_till_done()
+
+    assert await async_get_stream_source(hass, renamed)
+    assert await async_request_stream(hass, renamed, "hls")
+
+
+@pytest.mark.parametrize("played", [False, True])
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_relay_hangs_up_last(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    relay: Mock,
+    stream: Mock,
+    played: bool,
+) -> None:
+    """Test that the relay hangs up on the readers of a camera that leaves.
+
+    The stream of the stream integration has stopped by then, which would log
+    an error otherwise, and a WebRTC provider may be the only reader. The
+    camera that left gives no address any more, which would have the relay
+    take readers again.
+    """
+    camera = get_camera_from_entity_id(hass, CAMERA)
+    if played:
+        await async_request_stream(hass, CAMERA, "hls")
+    steps = Mock()
+    steps.attach_mock(stream.stop, "stop")
+    steps.attach_mock(relay.hang_up, "hang_up")
+
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    assert steps.mock_calls == [
+        *([call.stop()] if played else []),
+        *(call.hang_up(path) for path in (TapoKasaStream.HD, TapoKasaStream.SD)),
+    ]
+
+    relay.address.reset_mock()
+    assert await camera.stream_source() is None
+    assert await camera.async_create_stream() is None
+    relay.address.assert_not_called()
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_stream_asked_for_as_the_former_one_ends(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    relay: Mock,
+    stream: Mock,
+) -> None:
+    """Test that a stream asked for while the former one ends waits for that end.
+
+    The relay hangs up on the stream at that end, and would refuse an address
+    given before it. The refresh that meets the device again asks for one too,
+    as Home Assistant looks for a WebRTC provider.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    await async_request_stream(hass, CAMERA, "hls")
+    stopped = asyncio.Event()
+    stream.stop.side_effect = stopped.wait
+    relay.address.reset_mock()
+
+    with fake_device.displaced():
+        for _ in range(2):
+            await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    asked = asyncio.gather(
+        async_get_stream_source(hass, CAMERA), async_request_stream(hass, CAMERA, "hls")
+    )
+    for _ in range(20):
+        await asyncio.sleep(0)
+    stream.stop.assert_awaited_once()
+    relay.address.assert_not_called()
+    relay.hang_up.assert_not_called()
+
+    relay.hang_up.side_effect = lambda _: relay.address.assert_not_called()
+    stopped.set()
+    assert all(await asked)
+    relay.hang_up.assert_called_once_with(TapoKasaStream.HD)
+
+
+async def test_camera_that_leaves_as_its_stream_ends(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    relay: Mock,
+    stream: Mock,
+) -> None:
+    """Test that a camera whose stream is already ending leaves after that end.
+
+    The relay would otherwise hang up on a stream that has not stopped.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    await async_request_stream(hass, CAMERA, "hls")
+    stopped = asyncio.Event()
+    stream.stop.side_effect = stopped.wait
+
+    with fake_device.displaced():
+        await coordinator.async_refresh()
+    unloading = asyncio.ensure_future(
+        hass.config_entries.async_unload(init_integration.entry_id)
+    )
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert not unloading.done()
+    assert call(TapoKasaStream.HD) not in relay.hang_up.mock_calls
+
+    stopped.set()
+    assert await unloading
+    stream.stop.assert_awaited_once()
+    assert relay.hang_up.mock_calls.count(call(TapoKasaStream.HD)) == 1
+
+
+async def test_stream_that_does_not_end(
+    hass: HomeAssistant, init_integration: MockConfigEntry, stream: Mock
+) -> None:
+    """Test that a stream still connecting to a silent device lets its entry go.
+
+    What waits for the video, such as a recording, is told that it ended, and
+    the stream goes on ending by itself.
+    """
+    await async_request_stream(hass, CAMERA, "hls")
+    stream.outputs.return_value = {"recorder": (recording := Mock())}
+    ended: list[bool] = []
+
+    async def stop() -> None:
+        """End the stream once the device let its worker go."""
+        await answered.wait()
+        ended.append(True)
+
+    answered = asyncio.Event()
+    stream.stop.side_effect = stop
+
+    with patch("custom_components.tapo_kasa.camera._STREAM_END_WAIT", 0):
+        assert await hass.config_entries.async_unload(init_integration.entry_id)
+    recording.cleanup.assert_called_once_with()
+    assert not ended
+
+    answered.set()
+    await hass.async_block_till_done()
+    assert ended
+
+
+async def test_players_told_last(
+    hass: HomeAssistant, init_integration: MockConfigEntry, stream: Mock
+) -> None:
+    """Test that a player learns the end of a stream once its worker has ended.
+
+    The worker may give a last part of the video until then, which a player
+    already told to leave would look for in an output that holds none.
+    """
+    await async_request_stream(hass, CAMERA, "hls")
+    stream.outputs.return_value = {"hls": (output := Mock())}
+    told: list[bool] = []
+    stream.stop.side_effect = lambda: told.append(output.cleanup.called)
+
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    assert told == [False]
+    output.cleanup.assert_called_once_with()
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_failed_stream_of_disabled_camera(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    stream: Mock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that a failed stream ends quietly with a camera being disabled.
+
+    A stream that failed tells its listener that it is available again as it
+    stops, while a disabled entity has no state to write.
+    """
+    await async_request_stream(hass, CAMERA, "hls")
+    stream.available = False
+    stream.stop.side_effect = lambda: stream.set_update_callback.call_args.args[0]()
+
+    entity_registry.async_update_entity(
+        CAMERA, disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    stream.stop.assert_awaited_once()
+    assert hass.states.get(CAMERA) is None
+    assert not [
+        record for record in caplog.records if record.levelno >= logging.WARNING
+    ]
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default", "init_integration")
@@ -341,14 +654,17 @@ async def test_still_from_stream(
     """Test that a streaming camera takes its still from its stream as a fallback.
 
     A device that failed to take a still is not asked again before the
-    retry delay, the stream standing in meanwhile.
+    retry delay, the stream standing in meanwhile. A still keeps the stream
+    going, which would otherwise end while the stills are still asked for.
     """
     media_wire.refuse = OSError("Connection refused")
 
     assert (await async_get_image(hass, CAMERA)).content == STREAM_JPEG
     stream.async_get_image.assert_awaited_once_with(
-        width=None, height=None, wait_for_next_keyframe=False
+        width=None, height=None, wait_for_next_keyframe=True
     )
+    stream.add_provider.assert_called_with("hls")
+    stream.add_provider.return_value.idle_timer.awake.assert_called_once_with()
 
     media_wire.refuse = None
     freezer.tick(STILL_RETRY - timedelta(seconds=1))
@@ -509,9 +825,14 @@ async def test_still_unavailable(
     assert (await async_get_image(hass, CAMERA)).content == JPEG
 
 
+@pytest.mark.parametrize("deleted", [False, True])
 @pytest.mark.parametrize("stream_account", [False])
 async def test_still_after_unload(
-    hass: HomeAssistant, init_integration: MockConfigEntry, media_wire: MediaWire
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    deleted: bool,
 ) -> None:
     """Test that a camera removed while it takes a still stops taking it.
 
@@ -526,10 +847,202 @@ async def test_still_after_unload(
     assert len(media_wire.dials) == 1
     assert media_wire.hanging == 1
 
-    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    if deleted:
+        entity_registry.async_remove(CAMERA)
+    else:
+        assert await hass.config_entries.async_unload(init_integration.entry_id)
     await hass.async_block_till_done()
     assert len(media_wire.dials) == 1
     assert media_wire.hanging == 0
+
+
+@pytest.mark.parametrize("stream_account", [False, True])
+@pytest.mark.usefixtures("init_integration")
+async def test_unexpected_failure_of_a_still(hass: HomeAssistant) -> None:
+    """Test that a failure nothing foresees reaches the request for the still."""
+    with (
+        patch(
+            "custom_components.tapo_kasa.camera._async_take_still",
+            side_effect=ZeroDivisionError,
+        ),
+        pytest.raises(ZeroDivisionError),
+    ):
+        await async_get_image(hass, CAMERA)
+
+
+@pytest.mark.parametrize(("stream_account", "earlier"), [(False, 0), (True, 1)])
+async def test_snapshot_awaited_as_the_camera_leaves(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    stream: Mock,
+    tmp_path: Path,
+    earlier: int,
+) -> None:
+    """Test that a snapshot fails once its camera is gone.
+
+    A cancellation would end the script that asked for it without a word, and
+    no still at all would have it go on without the file. Nor does the camera
+    turn to its stream, which nothing would end any more.
+    """
+    for _ in range(earlier):
+        assert (await async_get_image(hass, CAMERA)).content == JPEG
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    media_wire.scripts["download"] = _silent_script
+    asked = hass.async_create_task(
+        hass.services.async_call(
+            CAMERA_DOMAIN,
+            "snapshot",
+            {ATTR_ENTITY_ID: CAMERA, CONF_FILENAME: str(tmp_path / "still.jpg")},
+            blocking=True,
+        )
+    )
+    while _still_requests(media_wire) == earlier:
+        await asyncio.sleep(0)
+
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    with pytest.raises(HomeAssistantError) as raised:
+        await asked
+    assert raised.value.translation_key == "camera_removed"
+    stream.async_get_image.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("init_integration")
+@pytest.mark.parametrize("stream_account", [False, True])
+async def test_still_awaited_as_home_assistant_stops(
+    hass: HomeAssistant, media_wire: MediaWire, stream: Mock
+) -> None:
+    """Test that a still awaited as Home Assistant stops opens no stream."""
+    media_wire.scripts["download"] = _silent_script
+    # A task of Home Assistant would be cancelled as well.
+    asked = asyncio.create_task(async_get_image(hass, CAMERA))
+    while not _still_requests(media_wire):
+        await asyncio.sleep(0)
+
+    await hass.async_stop(force=True)
+    with pytest.raises(HomeAssistantError) as raised:
+        await asked
+    assert raised.value.translation_key == "camera_removed"
+    stream.async_get_image.assert_not_awaited()
+
+
+@pytest.mark.parametrize("stream_account", [False, True])
+async def test_view_open_as_the_camera_leaves(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that the MJPEG view of a camera ends with it, without an error."""
+    client = await hass_client()
+    response = await client.get(f"/api/camera_proxy_stream/{CAMERA}")
+    await response.content.readuntil(JPEG)
+    media_wire.scripts["download"] = _silent_script
+    while _still_requests(media_wire) == 1:
+        await asyncio.sleep(0.01)
+
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    async with asyncio.timeout(5):
+        await response.content.read()
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]
+
+
+@pytest.mark.usefixtures("init_integration")
+@pytest.mark.parametrize("disabled", [False, True])
+@pytest.mark.parametrize("stream_account", [False, True])
+async def test_view_takes_no_still_of_a_camera_that_left(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    entity_registry: er.EntityRegistry,
+    media_wire: MediaWire,
+    disabled: bool,
+) -> None:
+    """Test that a view between two stills ends with a camera whose entry stays."""
+    client = await hass_client()
+    response = await client.get(f"/api/camera_proxy_stream/{CAMERA}?interval=0.5")
+    await response.content.readuntil(JPEG)
+
+    if disabled:
+        entity_registry.async_update_entity(
+            CAMERA, disabled_by=er.RegistryEntryDisabler.USER
+        )
+    else:
+        entity_registry.async_remove(CAMERA)
+    async with asyncio.timeout(5):
+        await response.content.read()
+    assert _still_requests(media_wire) == 1
+
+
+@pytest.mark.usefixtures("init_integration")
+@pytest.mark.parametrize(
+    ("stream_account", "trouble", "key"),
+    [
+        (False, None, "camera_no_picture"),
+        (True, None, "camera_no_picture"),
+        (True, TapoKasaStreamBusyError(), "stream_busy"),
+        (True, TapoKasaNoPictureError(), "stream_no_picture"),
+        (True, TapoKasaAuthError(), "camera_account_refused"),
+        (True, TapoKasaRefusedError(), "cannot_connect"),
+    ],
+)
+async def test_snapshot_without_still(
+    hass: HomeAssistant,
+    media_wire: MediaWire,
+    relay: Mock,
+    stream: Mock,
+    tmp_path: Path,
+    trouble: TapoKasaError | None,
+    key: str,
+) -> None:
+    """Test that a snapshot of a camera without still fails and tells why.
+
+    The action would otherwise succeed without writing the file.
+    """
+    hass.config.allowlist_external_dirs = {str(tmp_path)}
+    media_wire.refuse = OSError("Connection refused")
+    stream.async_get_image.return_value = None
+    relay.trouble.side_effect = {TapoKasaStream.HD: trouble}.__getitem__
+
+    with pytest.raises(HomeAssistantError) as raised:
+        await hass.services.async_call(
+            CAMERA_DOMAIN,
+            "snapshot",
+            {ATTR_ENTITY_ID: CAMERA, CONF_FILENAME: str(tmp_path / "still.jpg")},
+            blocking=True,
+        )
+    assert raised.value.translation_key == key
+    assert raised.value.__cause__ is trouble
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("device_waited_for", [False, True])
+@pytest.mark.usefixtures("init_integration")
+async def test_still_that_never_comes(
+    hass: HomeAssistant, media_wire: MediaWire, stream: Mock, device_waited_for: bool
+) -> None:
+    """Test that a still fails before Home Assistant gives it up without a reason.
+
+    The wait for the device counts in the time of the request.
+    """
+    assert _STILL_WAIT < _PICTURE_WAIT < CAMERA_IMAGE_TIMEOUT
+    if device_waited_for:
+        media_wire.scripts["download"] = _silent_script
+    else:
+        media_wire.refuse = OSError("Connection refused")
+
+    async def next_picture(**_: Any) -> None:
+        """Wait for a picture that never comes."""
+        await asyncio.Future()
+
+    stream.async_get_image.side_effect = next_picture
+    with (
+        patch("custom_components.tapo_kasa.camera._PICTURE_WAIT", 0.05),
+        pytest.raises(HomeAssistantError) as raised,
+    ):
+        await async_get_image(hass, CAMERA, timeout=_STILL_WAIT / 2)
+    assert raised.value.translation_key == "camera_no_picture"
+    assert stream.async_get_image.await_count == (not device_waited_for)
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -597,8 +1110,9 @@ async def test_another_device_at_the_address(
         assert state.state == STATE_UNAVAILABLE
         assert state.attributes[ATTR_SUPPORTED_FEATURES] == CameraEntityFeature.ON_OFF
         assert await async_get_stream_source(hass, CAMERA) is None
-        with pytest.raises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError) as raised:
             await async_get_image(hass, CAMERA)
+        assert raised.value.translation_key == "unexpected_device"
         response = await client.get(f"/api/camera_proxy/{CAMERA}")
         assert response.status == HTTPStatus.INTERNAL_SERVER_ERROR
         assert not await play()
@@ -657,10 +1171,182 @@ async def test_still_waited_for_as_another_device_answers(
     with fake_device.displaced():
         await coordinator.async_refresh()
         delivered.set()
-        with pytest.raises(HomeAssistantError):
+        with pytest.raises(HomeAssistantError) as raised:
             await asked
+    assert raised.value.translation_key == "unexpected_device"
     stream.stop.assert_awaited_once()
     stream.async_get_image.assert_not_awaited()
+
+
+async def test_picture_waited_for_as_another_device_answers(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+    media_wire: MediaWire,
+    stream: Mock,
+) -> None:
+    """Test that a picture of the stream is dropped once a refresh met another device.
+
+    The stream may have connected to that device again before the refresh.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    media_wire.refuse = OSError("Connection refused")
+
+    async def next_picture(**_: Any) -> bytes:
+        """Give the next picture of the stream once a refresh met the other device."""
+        await coordinator.async_refresh()
+        return STREAM_JPEG
+
+    stream.async_get_image.side_effect = next_picture
+    with fake_device.displaced(), pytest.raises(HomeAssistantError) as raised:
+        await async_get_image(hass, CAMERA)
+    assert raised.value.translation_key == "unexpected_device"
+    stream.async_get_image.assert_awaited_once()
+    stream.stop.assert_awaited_once()
+
+
+async def _view(
+    client: TestClient[Any, Any], interval: float = 0, entity_id: str = CAMERA
+) -> ClientResponse:
+    """Open the MJPEG view of a camera, at a pace of the test."""
+    with patch.object(TapoKasaCamera, "frame_interval", interval):
+        return await client.get(f"/api/camera_proxy_stream/{entity_id}")
+
+
+@pytest.mark.parametrize(
+    ("interval", "retry"), [(0, 0.05), (0.05, 0)], ids=["shortest", "asked"]
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_view_goes_on_after_a_missing_still(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    media_wire: MediaWire,
+    stream: Mock,
+    interval: float,
+    retry: float,
+) -> None:
+    """Test that a view shows the stills that come after some are missing.
+
+    A missing still is asked for again at the pace of the view, and not at once
+    when the pace is faster than what is left to a device in trouble.
+    """
+    media_wire.refuse = OSError("Connection refused")
+    asked: list[float] = []
+
+    async def next_picture(**_: Any) -> bytes | None:
+        """Give a picture at the first request and at the fourth one."""
+        asked.append(hass.loop.time())
+        return {1: STREAM_JPEG, 4: JPEG}.get(len(asked))
+
+    stream.async_get_image.side_effect = next_picture
+    with patch("custom_components.tapo_kasa.camera._VIEW_RETRY", retry):
+        response = await _view(await hass_client(), interval)
+        async with asyncio.timeout(5):
+            assert STREAM_JPEG in await response.content.readuntil(JPEG)
+        response.close()
+    # The clock of the event loop may wake a sleep up to its resolution early.
+    assert all(later - earlier > 0.045 for earlier, later in pairwise(asked[1:4]))
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "stream_account", "entity_id", "pace"),
+    [
+        ("camera_c225", False, CAMERA, "_STILL_RETRY"),
+        (HUB_FIXTURE, True, CHILD_CAMERA, "_BATTERY_STILL_INTERVAL"),
+    ],
+    ids=["mains", "battery"],
+)
+async def test_view_of_stills_waits_for_the_device(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    mock_config_entry: MockConfigEntry,
+    media_wire: MediaWire,
+    entity_id: str,
+    pace: str,
+) -> None:
+    """Test that the view of a camera without a stream outlasts a failure of the device.
+
+    The device is left alone for a while after it, longer than a view goes on
+    without a still for a camera whose stream may give the next one.
+    """
+    media_wire.refuse = OSError("Connection refused")
+    with (
+        patch("custom_components.tapo_kasa.camera._VIEW_PATIENCE", 0.5),
+        patch("custom_components.tapo_kasa.camera._VIEW_RETRY", 0.01),
+        patch("custom_components.tapo_kasa.camera._STILL_RETRY", timedelta(0)),
+        patch(f"custom_components.tapo_kasa.camera.{pace}", timedelta(seconds=0.6)),
+    ):
+        await setup_integration(hass, mock_config_entry)
+        response = await _view(await hass_client(), entity_id=entity_id)
+        async with asyncio.timeout(5):
+            while not media_wire.dials:
+                await asyncio.sleep(0.01)
+            media_wire.refuse = None
+            assert JPEG in await response.content.readuntil(JPEG)
+        response.close()
+    assert len(media_wire.dials) == 2
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_view_without_stills_ends(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    media_wire: MediaWire,
+    stream: Mock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that a view ends when no still comes for a while, without an error."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.tapo_kasa.camera")
+    media_wire.refuse = OSError("Connection refused")
+    shown: list[float] = []
+
+    async def next_picture(**_: Any) -> bytes | None:
+        """Give three pictures, then none any more."""
+        if len(shown) == 3:
+            return None
+        await asyncio.sleep(0.05)
+        shown.append(hass.loop.time())
+        return STREAM_JPEG
+
+    stream.async_get_image.side_effect = next_picture
+    with (
+        patch("custom_components.tapo_kasa.camera._VIEW_PATIENCE", 0.1),
+        patch("custom_components.tapo_kasa.camera._VIEW_RETRY", 0.01),
+    ):
+        response = await _view(await hass_client())
+        async with asyncio.timeout(5):
+            assert STREAM_JPEG in await response.read()
+    assert len(shown) == 3
+    assert hass.loop.time() - shown[-1] > 0.095
+    assert f"The view of {CAMERA} ends: " in caplog.text
+    assert not [
+        record for record in caplog.records if record.levelno >= logging.WARNING
+    ]
+
+
+@pytest.mark.parametrize("stream_account", [False, True])
+@pytest.mark.usefixtures("init_integration", "media_wire")
+async def test_view_left_open(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    caplog: pytest.LogCaptureFixture,
+    stream_account: bool,
+) -> None:
+    """Test that a view left open ends after a while for a camera that streams.
+
+    The view of a camera that takes stills alone holds no place on the device.
+    """
+    caplog.set_level(logging.DEBUG, logger="custom_components.tapo_kasa.camera")
+    with patch("custom_components.tapo_kasa.camera._VIEW_LIMIT", 0.1):
+        response = await _view(await hass_client(), 0.01)
+        reading = asyncio.ensure_future(response.read())
+        await asyncio.wait({reading}, timeout=5 if stream_account else 0.5)
+        assert reading.done() is stream_account
+        reading.cancel()
+        response.close()
+    assert (
+        f"The view of {CAMERA} ends after its longest time" in caplog.text
+    ) is stream_account
 
 
 @pytest.mark.parametrize("taken", [True, False])

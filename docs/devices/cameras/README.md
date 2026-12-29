@@ -631,7 +631,7 @@ batch, so two reads that share a method (for example the two
 | Moderate | `getChildDeviceList`, `getChildDeviceComponentList` | Paged by 10 children: a hub with many children takes one more request per page. |
 | Expensive | `checkFirmwareVersionByCloud` | Makes the device contact the vendor cloud. Once a day is enough. |
 | Expensive | Stills, live view, recordings (media service on TCP 8800) | One media session per device; a still or a recording ties up the session, and a hub accepts new media sessions slowly. |
-| Expensive | RTSP streams | A camera serves only a few sessions at a time (`stream_max_sessions` in `module_spec`), and drops a session about every 10 minutes. |
+| Expensive | RTSP streams | A camera serves only a few sessions at a time (`stream_max_sessions` in `module_spec`), and drops a session about every 10 minutes. The integration opens one per stream, whatever the number of viewers (see [how the integration uses RTSP](../../protocols/media.md#how-the-integration-uses-rtsp)). |
 | Expensive on battery | Any request to a battery camera | Every request wakes the camera, and each wake costs battery. |
 
 ### How often to read

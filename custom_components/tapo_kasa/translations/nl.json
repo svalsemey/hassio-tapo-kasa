@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "De mediadienst van het apparaat is gesloten omdat de integratie is ontladen"
     },
+    "camera_removed": {
+      "message": "De camera is verwijderd of opnieuw geladen voordat het beeld werd vastgelegd"
+    },
+    "camera_no_picture": {
+      "message": "De camera leverde geen beeld, probeer het later opnieuw"
+    },
+    "stream_busy": {
+      "message": "De camera heeft al te veel kijkers: sluit de app of de recorder die de camera toont en probeer het daarna opnieuw"
+    },
+    "stream_no_picture": {
+      "message": "De camera heeft zijn video geopend maar stuurt geen beeld: probeer het over een minuut opnieuw en herstart de camera als dit aanhoudt"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant kon de lokale poort van de livevideo niet openen: {error}. Het probeert het vanzelf opnieuw."
+    },
     "media_player_enqueue": {
       "message": "De speaker speelt één medium tegelijk af en kan geen media in de wachtrij zetten"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Apparaatopties",
         "data": {
-          "rtsp_transport": "Streamtransport",
           "time_sync": "Klok synchroniseren"
         },
         "data_description": {
-          "rtsp_transport": "Hoe de videostreams vanaf het apparaat worden overgebracht. TCP werkt op elk netwerk: wijzig het alleen als de streams niet afspelen.",
-          "time_sync": "Houdt de klok van het apparaat gelijk met Home Assistant, voor een apparaat dat van internet is afgeschermd en geen tijdserver kan bereiken. Een camera of deurbel krijgt de tijd via ONVIF en heeft daarom het camera-account nodig; een Tapo H100- of H110-hub en een Kasa KH100-hub krijgen die rechtstreeks."
+          "time_sync": "Zet de klok van het apparaat elk uur gelijk. Handig voor een apparaat dat van internet is afgeschermd."
         }
       }
     },
     "abort": {
-      "camera_account_required": "De opties van een camera of deurbel, het streamtransport en de kloksynchronisatie, hebben het camera-account nodig. Voeg het account toe door het apparaat opnieuw te configureren. Een camera of deurbel op batterijen ondersteunt geen camera-account en heeft dus geen opties"
+      "camera_account_required": "Dit apparaat heeft geen opties zonder zijn camera-account.\n\nOm de klok vanuit Home Assistant gelijk te zetten, voeg je het camera-account toe met **Herconfigureer**.\n\nEen camera of deurbel op batterijen ondersteunt geen camera-account en heeft dus geen opties."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP-multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Continu",

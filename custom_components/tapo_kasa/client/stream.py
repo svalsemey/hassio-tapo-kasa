@@ -8,11 +8,12 @@ it serves no stream at all.
 
 Each lens is served twice, in high and in standard definition, under a path
 that is the same on every model. This module is the one place that knows
-those paths and how an address is put together, so that whatever plays or
-checks a stream asks here for its address.
+those paths and how the address of a stream of a device is put together.
 
-An address carries the camera account, which makes it a secret as a whole:
-it is built on demand, handed to the player and never logged nor kept.
+A session of the client logs in by itself, and its address names no account.
+Another program that opens a stream takes the camera account from the address,
+which is then a secret as a whole: it is built on demand, handed to that
+program and never logged nor kept.
 """
 
 from enum import StrEnum
@@ -38,14 +39,18 @@ class TapoKasaStream(StrEnum):
     SECOND_SD = "stream7"
 
 
-def rtsp_url(host: str, account: TapoKasaCredentials, stream: TapoKasaStream) -> str:
-    """Return the RTSP address of a stream of a device, camera account included.
+def rtsp_url(
+    host: str, account: TapoKasaCredentials | None, stream: str, port: int = RTSP_PORT
+) -> str:
+    """Return the RTSP address of a stream of a device, by the path of the stream.
 
-    The name and the password of the account are percent-encoded in full, so
-    that no character of theirs is read as a separator of the address, and an
-    IPv6 host is written between brackets.
+    The camera account is included when it is given. Its name and its password
+    are percent-encoded in full, so that no character of theirs is read as a
+    separator of the address, and an IPv6 host is written between brackets.
     """
-    return (
-        f"rtsp://{quote(account.username, safe='')}:{quote(account.password, safe='')}"
-        f"@{f'[{host}]' if ':' in host else host}:{RTSP_PORT}/{stream}"
+    login = (
+        f"{quote(account.username, safe='')}:{quote(account.password, safe='')}@"
+        if account
+        else ""
     )
+    return f"rtsp://{login}{f'[{host}]' if ':' in host else host}:{port}/{stream}"

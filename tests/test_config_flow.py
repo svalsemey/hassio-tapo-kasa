@@ -42,12 +42,14 @@ from custom_components.tapo_kasa.client import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaNoPictureError,
     TapoKasaOtherDeviceError,
     TapoKasaRateError,
     TapoKasaRefusedError,
     TapoKasaResponseError,
     TapoKasaRetryableError,
     TapoKasaSessionLostError,
+    TapoKasaStreamBusyError,
     TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
     async_connect,
@@ -58,13 +60,11 @@ from custom_components.tapo_kasa.client.onvif import TapoKasaOnvifSubscriptionEr
 from custom_components.tapo_kasa.const import (
     CONF_CONNECTION,
     CONF_KIND,
-    CONF_RTSP_TRANSPORT,
     CONF_STREAM_PASSWORD,
     CONF_STREAM_USERNAME,
     CONF_TIME_SYNC,
     DOMAIN,
     MANUFACTURER,
-    TapoKasaRtspTransport,
 )
 from custom_components.tapo_kasa.coordinator import TapoKasaRuntimeData
 import pytest
@@ -200,6 +200,8 @@ GENERIC_FAILURES: Final = (
     TapoKasaError(),
     TapoKasaConnectionError(),
     TapoKasaRefusedError(),
+    TapoKasaStreamBusyError(),
+    TapoKasaNoPictureError(),
     TapoKasaTimeoutError(),
     TapoKasaResponseError(),
     TapoKasaOnvifSubscriptionError(),
@@ -275,7 +277,7 @@ OTHER_IDENTITY: Final = {
 }
 
 # Options of an entry that has the camera account.
-OPTIONS: Final = {CONF_RTSP_TRANSPORT: "udp", CONF_TIME_SYNC: True}
+OPTIONS: Final = {CONF_TIME_SYNC: True}
 
 # Camera account of the video streams, another one, and the address of the
 # stream that checks the first one.
@@ -3348,17 +3350,11 @@ async def test_options(
     """Test that the options of an entry with the camera account are stored.
 
     The stored options are offered back, and the entry is reloaded with the
-    new ones.
+    new ones, without a stored one that the integration does not know.
     """
-    fields = {CONF_RTSP_TRANSPORT: "udp", CONF_TIME_SYNC: False}
-    submitted = {
-        CONF_RTSP_TRANSPORT: TapoKasaRtspTransport.HTTP,
-        CONF_TIME_SYNC: True,
-    }
     entry = _update(hass, mock_config_entry, **STREAM_ACCOUNT)
     hass.config_entries.async_update_entry(
-        entry,
-        options=fields,
+        entry, options={"rtsp_transport": "udp", CONF_TIME_SYNC: False}
     )
     assert entry.supports_options
 
@@ -3368,19 +3364,16 @@ async def test_options(
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
     schema = result["data_schema"].schema
-    assert {str(key) for key in schema} == fields.keys()
-    assert all(
-        get_schema_suggested_value(schema, key) == value
-        for key, value in fields.items()
-    )
+    assert [str(key) for key in schema] == [CONF_TIME_SYNC]
+    assert get_schema_suggested_value(schema, CONF_TIME_SYNC) is False
 
     result = _translated(
-        await hass.config_entries.options.async_configure(result["flow_id"], submitted),
+        await hass.config_entries.options.async_configure(result["flow_id"], OPTIONS),
         "options",
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == submitted
+    assert entry.options == OPTIONS
     await hass.async_block_till_done()
     assert len(mock_setup_entry.mock_calls) == 1
 

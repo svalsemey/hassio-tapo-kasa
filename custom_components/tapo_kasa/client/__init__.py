@@ -27,9 +27,11 @@ the device on a socket of its own: snapshots, recording thumbnails and
 downloads, the live preview and the speaker, with the transport stream
 helpers that extract audio and packetise talk frames. The ONVIF client reads
 and sets the device clock and pulls the detections of the camera through the
-HTTP helper. The video streams have RTSP addresses built in one place. The
-ring listener is the single UDP socket on which doorbells and hubs announce
-a press, shared by every device of the process.
+HTTP helper. The video streams have RTSP addresses built in one place, and the
+relay serves them again to the players of this machine, out of one session with
+the device per stream, with the times of their pictures put right. The ring
+listener is the single UDP socket on which doorbells and hubs announce a press,
+shared by every device of the process.
 
 The names a user of the package needs are exported here: the exceptions to
 catch, the data types to build and read with the kind table of the devices a
@@ -38,10 +40,10 @@ otherwise, the probe with the search of the network and the families it offers,
 the device layer, the request layer, the transports, the tracker of trigger
 logs and the log of unknown values, then the recordings listing, the media
 session and its audio helpers, the ONVIF client with its events and topic
-table, the stream addresses and the ring listener. The catalogue is used
-through its own module. Importing the transport classes here is also what
-registers them: the transport of any supported scheme can be created as soon as
-the package is imported.
+table, the stream addresses, the relay of the streams and the ring listener.
+The catalogue is used through its own module. Importing the transport classes
+here is also what registers them: the transport of any supported scheme can be
+created as soon as the package is imported.
 """
 
 from .aes import TapoKasaAesTransport
@@ -69,12 +71,14 @@ from .errors import (
     TapoKasaInvalidParamsError,
     TapoKasaLockoutError,
     TapoKasaMethodError,
+    TapoKasaNoPictureError,
     TapoKasaOtherDeviceError,
     TapoKasaRateError,
     TapoKasaRefusedError,
     TapoKasaResponseError,
     TapoKasaRetryableError,
     TapoKasaSessionLostError,
+    TapoKasaStreamBusyError,
     TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
     refusal,
@@ -157,6 +161,7 @@ from .probe import (
 from .protocol import TapoKasaProtocol
 from .recordings import TapoKasaRecording, TapoKasaRecordings
 from .ring import RING_DEBOUNCE, RING_PORT, TapoKasaRingCallback, TapoKasaRingListener
+from .rtsp_relay import TapoKasaRelay, TapoKasaRelayOutlet, TapoKasaRelayState
 from .stream import RTSP_PORT, TapoKasaStream, rtsp_url
 from .tpap import TapoKasaTpapTransport
 from .transport import TapoKasaTransport, create_transport
@@ -227,6 +232,7 @@ __all__ = [
     "TapoKasaLockoutError",
     "TapoKasaMediaSession",
     "TapoKasaMethodError",
+    "TapoKasaNoPictureError",
     "TapoKasaOnvifClient",
     "TapoKasaOnvifDetection",
     "TapoKasaOnvifEvent",
@@ -241,6 +247,9 @@ __all__ = [
     "TapoKasaRecording",
     "TapoKasaRecordings",
     "TapoKasaRefusedError",
+    "TapoKasaRelay",
+    "TapoKasaRelayOutlet",
+    "TapoKasaRelayState",
     "TapoKasaRequest",
     "TapoKasaResponseError",
     "TapoKasaRetryableError",
@@ -250,6 +259,7 @@ __all__ = [
     "TapoKasaSessionLostError",
     "TapoKasaSnapshot",
     "TapoKasaStream",
+    "TapoKasaStreamBusyError",
     "TapoKasaTemperatureUnit",
     "TapoKasaTimeoutError",
     "TapoKasaTpapTransport",

@@ -185,7 +185,8 @@ class TapoKasaMediaSource(MediaSource):
     async def async_resolve_media(self, item: MediaSourceItem) -> PlayMedia:
         """Resolve a recording to the URL of the view that serves it as MP4."""
         if (
-            (match := _IDENTIFIER.fullmatch(item.identifier)) is None
+            # The identifier of the media source itself is None, whatever its type says.
+            (match := _IDENTIFIER.fullmatch(item.identifier or "")) is None
             or match["end"] is None
             or (key := recording_key(*match.groups())) is None
         ):

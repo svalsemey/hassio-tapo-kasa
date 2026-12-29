@@ -88,6 +88,28 @@ class TapoKasaTimeoutError(TapoKasaConnectionError, TimeoutError):
     _text = "No answer from the device within the time limit"
 
 
+class TapoKasaStreamBusyError(TapoKasaConnectionError):
+    """Report a video stream the device does not serve to one more viewer.
+
+    A device plays a stream to a few viewers at once. It closes the
+    connection of the next one, or refuses it with a status, once the login
+    is accepted and the stream is described. A place is free again as soon
+    as another viewer leaves.
+    """
+
+    _text = "The device serves no more viewers"
+
+
+class TapoKasaNoPictureError(TapoKasaConnectionError):
+    """Report a video stream that opened but brings no picture.
+
+    The session holds, and sound may even come through, yet the device has
+    sent no picture for several seconds. A new session may bring them back.
+    """
+
+    _text = "The device sends no picture"
+
+
 class TapoKasaResponseError(TapoKasaError):
     """Report an unexpected HTTP status or an answer that cannot be decoded."""
 

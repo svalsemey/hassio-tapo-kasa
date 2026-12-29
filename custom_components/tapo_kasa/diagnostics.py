@@ -32,6 +32,12 @@ hub. The device reached directly tells whether its registry device is linked to
 a hub of the integration. Nothing of a trigger log itself is reported, and nor
 are the keys the registry knows the devices by.
 
+An entry that relays the live video of its device tells, for each stream played
+since its setup, how many readers it has now, how many sessions the relay
+opened with the device for it, the codecs of its tracks and what keeps it from
+its readers. The local address of the relay, its port and the key that opens it
+are left out.
+
 Nothing that identifies the user, the network or the device leaves the
 integration. The identity block is built from the fields that are safe to
 share, and everything else goes through the key based masking of Home
@@ -40,9 +46,9 @@ its error codes, and loses its names, addresses, identifiers, pairing secrets
 and location. A device sometimes files settings under a hardware address;
 such member names are replaced as well, since masking only looks at values.
 
-The failure of a refresh is reported by the name of the type of the client
-error behind it alone: its text is written for the user, and the cause is in
-the log.
+The failure of a refresh and the trouble of a stream are reported by the name
+of the type of the client error behind them alone: its text is written for the
+user, and the cause is in the log.
 """
 
 from collections.abc import Mapping
@@ -56,7 +62,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 
-from .client import LENSED_KINDS, TapoKasaDevice, TapoKasaError, catalog
+from .client import LENSED_KINDS, TapoKasaDevice, TapoKasaError, TapoKasaRelay, catalog
 from .const import CONF_STREAM_PASSWORD, CONF_STREAM_USERNAME, DOMAIN
 from .coordinator import (
     TapoKasaConfigEntry,
@@ -407,6 +413,19 @@ def _device_diagnostics(
     }
 
 
+def _video_diagnostics(relay: TapoKasaRelay) -> dict[str, Any]:
+    """Return the state of each stream the relay played since the setup."""
+    return {
+        stream: {
+            "readers": state.readers,
+            "sessions": state.sessions,
+            "codecs": list(state.codecs),
+            "trouble": _error_name(state.trouble),
+        }
+        for stream, state in relay.states().items()
+    }
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: TapoKasaConfigEntry
 ) -> dict[str, Any]:
@@ -418,4 +437,8 @@ async def async_get_config_entry_diagnostics(
             _device_diagnostics(coordinator, runtime.triggers)
             for coordinator in runtime.coordinators.values()
         ],
-    }
+    } | (
+        {}
+        if runtime.relay is None
+        else {"live_video": _video_diagnostics(runtime.relay)}
+    )

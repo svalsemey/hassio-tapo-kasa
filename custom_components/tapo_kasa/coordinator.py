@@ -76,7 +76,8 @@ they share. The coordinator of the root starts their media service, which each
 device is asked for through its own coordinator. The ONVIF access of a mains
 powered camera or doorbell whose entry has the camera account is what creates a
 client of its ONVIF service, which sets its clock, and the manager of the
-subscription to its events, which the binary sensors listen to. For a hub the
+subscription to its events, which the binary sensors listen to. The relay of
+the video streams of such a device is what the cameras play. For a hub the
 runtime data holds the poller of the trigger logs of its children, which the
 event entities listen to, and the search of the network for the cameras it
 lists without an entry of their own.
@@ -127,6 +128,7 @@ from .client import (
     TapoKasaOnvifClient,
     TapoKasaOtherDeviceError,
     TapoKasaQuery,
+    TapoKasaRelay,
     TapoKasaSnapshot,
     TapoKasaTriggerLog,
     TapoKasaUnsupportedError,
@@ -323,6 +325,9 @@ class TapoKasaRuntimeData:
     onvif: Callable[[], TapoKasaOnvifClient] | None = None
     # Subscription to the ONVIF events of the device, None without ONVIF.
     events: TapoKasaEventManager | None = None
+    # Relay of the video streams of the device, None unless the device serves
+    # some and the entry has the camera account.
+    relay: TapoKasaRelay | None = None
     # Poller of the trigger logs of the devices paired with a hub, None for
     # any other device.
     triggers: TapoKasaTriggerPoller | None = None

@@ -88,7 +88,7 @@ import os
 import re
 from time import sleep
 from typing import Any, Final, Literal, Self, override
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, create_autospec, patch
 
 from aiohttp import ClientConnectionError, ClientSession
 from custom_components.tapo_kasa import (
@@ -114,6 +114,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaDialect,
     TapoKasaEncryption,
     TapoKasaQuery,
+    TapoKasaRelay,
     TapoKasaRingListener,
     TapoKasaTimeoutError,
     TapoKasaTransport,
@@ -813,11 +814,26 @@ def stream_fixture() -> Generator[Mock]:
         stop=AsyncMock(),
         endpoint_url=Mock(return_value="http://home.assistant/playlist.m3u8"),
         async_get_image=AsyncMock(return_value=STREAM_JPEG),
+        outputs=Mock(return_value={}),
     )
-    with patch(
-        "homeassistant.components.camera.entity.create_stream", return_value=stream
-    ):
+    with patch(f"custom_components.{DOMAIN}.camera.create_stream", return_value=stream):
         yield stream
+
+
+@pytest.fixture(name="relay")
+def relay_fixture() -> Generator[Mock]:
+    """Replace the relay of the live video, so that no local port is opened.
+
+    An address it gives tells the stream and the outlet it was asked for.
+    """
+    relay = create_autospec(TapoKasaRelay, instance=True)
+    relay.address.side_effect = lambda stream, outlet, **_: (
+        f"rtsp://127.0.0.1:8554/{outlet}/{stream}?auth=synthetic-key"
+    )
+    relay.trouble.return_value = None
+    relay.states.return_value = {}
+    with patch(f"custom_components.{DOMAIN}.relay.TapoKasaRelay", return_value=relay):
+        yield relay
 
 
 class RankedTimer(asyncio.TimerHandle):
@@ -854,15 +870,16 @@ def ranked_timers() -> Generator[None]:
 def isolated_client(request: pytest.FixtureRequest) -> Generator[None]:
     """Keep the Home Assistant tests off the network and free of real waits.
 
-    The camera stack is neutralised as well: streams, the ffmpeg version and,
-    unless the test serves ONVIF, the event manager. The tests of the client
+    The camera stack is neutralised as well: streams, the relay of the live
+    video, the ffmpeg version and, unless the test serves ONVIF, the event
+    manager. The tests of the client
     alone are left as they are: they set up the pauses and the discovery they
     are about themselves.
     """
     if "hass" not in request.fixturenames:
         yield
         return
-    for name in ("no_retry_pause", "discovery", "ring_port", "stream"):
+    for name in ("no_retry_pause", "discovery", "ring_port", "stream", "relay"):
         request.getfixturevalue(name)
     with ExitStack() as stack:
         stack.enter_context(patch.object(tpap, "_RELOGIN_PAUSE", 0))

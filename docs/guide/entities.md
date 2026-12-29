@@ -127,10 +127,22 @@ Details: [restart](../devices/cameras/system.md#restart),
 Turning a camera off switches privacy mode on, which masks the lens, and
 turning it on switches privacy mode off. Enabling or disabling motion
 detection on a camera writes the motion detection setting of the device.
-The streams are played by the stream integration of Home Assistant, which
-also offers them to a WebRTC provider set up in Home Assistant. A battery
-device is asked for a still no more often than it is read, since each still
-wakes it up.
+A battery device is asked for a still no more often than it is read, since
+each still wakes it up.
+
+Each camera entity takes a single video stream from the device, however many
+screens show it: the live video, the recordings, the pictures taken from the
+stream and the other integrations that show the camera all share it.
+
+The live video is played in one of two ways, which Home Assistant chooses by
+itself:
+
+- directly (WebRTC), with the sound and hardly any delay, when the browser
+  plays the format of the video and reaches Home Assistant this way;
+- in small pieces (HLS) otherwise, without the sound and about two seconds
+  behind what the camera films.
+
+The files of the `camera.record` action have no sound.
 
 Details: [how the integration uses RTSP](../protocols/media.md#how-the-integration-uses-rtsp),
 [camera stills](../protocols/media.md#camera-stills),

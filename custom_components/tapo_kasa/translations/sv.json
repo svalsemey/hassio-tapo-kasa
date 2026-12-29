@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Enhetens medietjänst är stängd eftersom integrationen har avlastats"
     },
+    "camera_removed": {
+      "message": "Kameran togs bort eller lästes in på nytt innan bilden togs"
+    },
+    "camera_no_picture": {
+      "message": "Kameran gav ingen bild, försök igen senare"
+    },
+    "stream_busy": {
+      "message": "Kameran har redan för många tittare: stäng appen eller inspelaren som visar den och försök sedan igen"
+    },
+    "stream_no_picture": {
+      "message": "Kameran öppnade sin video men skickar ingen bild: försök igen om en minut och starta om kameran om problemet kvarstår"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant kunde inte öppna den lokala porten för livevideon: {error}. Ett nytt försök görs automatiskt."
+    },
     "media_player_enqueue": {
       "message": "Högtalaren spelar upp ett medium i taget och kan inte köa media"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Enhetsalternativ",
         "data": {
-          "rtsp_transport": "Strömtransport",
           "time_sync": "Synkronisera klockan"
         },
         "data_description": {
-          "rtsp_transport": "Hur videoströmmarna överförs från enheten. TCP fungerar i alla nätverk: ändra det bara om strömmarna inte spelas upp.",
-          "time_sync": "Håller enhetens klocka i synk med Home Assistant, för en enhet som hålls borta från internet och inte kan nå en tidsserver. En kamera eller dörrklocka får tiden via ONVIF och kräver därför kamerakontot; en Tapo H100- eller H110-hubb och en Kasa KH100-hubb får den direkt."
+          "time_sync": "Ställer enhetens klocka varje timme. Användbart för en enhet som hålls borta från internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Alternativen för en kamera eller dörrklocka, strömtransport och synkronisering av klockan, kräver kamerakontot. Lägg till kontot genom att konfigurera om enheten. En batteridriven kamera eller dörrklocka har inget kamerakonto och därmed inga alternativ"
+      "camera_account_required": "Den här enheten har inga alternativ utan sitt kamerakonto.\n\nOm du vill ställa dess klocka från Home Assistant lägger du till kamerakontot med **Konfigurera om**.\n\nEn batteridriven kamera eller dörrklocka har inget kamerakonto och därmed inga alternativ."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP-multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Kontinuerlig",

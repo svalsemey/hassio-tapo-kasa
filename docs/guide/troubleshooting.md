@@ -238,14 +238,66 @@ Camera account refused or stream not opened:
   they are the ones created in the Tapo app, in the settings of the device,
   under **Advanced settings → Camera account**, not those of your TP-Link
   account.
+- *The device refused the camera account, check it in the Tapo app and
+  reconfigure the entry*: the account was changed or deleted in the Tapo app.
+  Enter the new one with **⋮ → Reconfigure**. The live video asks the camera
+  again after a minute at the soonest, since a camera counts the wrong logins.
 - *The video stream of the device could not be opened*: check that the
   camera account exists and that port 554 of the device is reachable; a
   camera already streaming to several viewers may refuse another one.
+- *The camera serves too many viewers already …*: the camera has no place
+  left, because something else watches it. Close the Tapo app, and look for a
+  recorder or another program that plays the address of the camera itself, for
+  a dashboard that shows the *SD stream* or *Second lens* camera of the same
+  device, and for one of its cameras set to preload its stream. The video
+  comes back by itself once a place is free: within a few seconds over WebRTC.
+  Over HLS, and for a camera set to preload its stream, Home Assistant waits
+  longer after each try: it may take half a minute, and more than a minute when
+  the camera was full for long. If the page shows an error, close the video and
+  open it again.
+- *The camera opened its video but sends no picture …*: the camera accepts
+  the connection, then stays silent. The video is asked for again by itself
+  while somebody watches, and comes back as above. If it does not, restart the
+  camera with its *Restart* button or by its power supply.
+- *Home Assistant could not open the local port of the live video: …*, on an
+  entry that shows *Failed setup, will retry*: the system refused a port to
+  Home Assistant, for the reason given. The setup is tried again by itself; if
+  it goes on, restart the machine.
+- The warning *Live video … of … is not received: …* in the log ends with the
+  reason:
+  - *The device serves no more viewers*: see *The camera serves too many
+    viewers already* above.
+  - *The device sends no picture*: see *The camera opened its video but sends
+    no picture* above.
+  - *DESCRIBE failed with code 401*, or *403*: see *The device refused the
+    camera account* above.
+  - *Connection refused by the device*, *No answer from the device within the
+    time limit* or *Connection to the device failed*: the camera is off,
+    restarting or out of reach, or its port 554 is blocked. Check its power
+    supply and its Wi-Fi signal.
+  - *Unexpected answer from the device*: the camera does not describe its video,
+    or describes one the integration cannot read. Restart it, and
+    [report it](#reporting-a-problem) if the warning comes back.
+- The live video freezes or stops: something else probably watches the camera,
+  see *The camera serves too many viewers already* above. A camera also drops
+  a stream by itself now and then: the video is asked for again after one
+  second, then at longer intervals, up to five seconds. If it keeps freezing,
+  check the Wi-Fi signal of the camera.
+- The live video has no sound: Home Assistant plays it over HLS, which leaves
+  the sound out, because the browser does not play its format or does not
+  reach Home Assistant over WebRTC. This is common away from home, and with
+  the H.265 video of 4K cameras: enable the *SD stream* camera and show that
+  one. A WebRTC server that runs on another machine than Home Assistant cannot
+  read the live video either.
+- *The camera gave no picture, try again later*: neither the media service of
+  the device nor its stream gave a still. The device is asked again after one
+  minute, or ten for a battery camera.
 - *Fill in both the username and the password, or leave both empty*: the
   camera account takes both fields, or none.
 
 Details: [RTSP account](../protocols/media.md#account),
-[RTSP sessions and limits](../protocols/media.md#sessions-limits-and-transport)
+[RTSP sessions and limits](../protocols/media.md#sessions-limits-and-transport),
+[errors of the live video](../protocols/media.md#errors-of-the-live-video)
 and [accounts of a camera](../devices/cameras/system.md#accounts-of-a-camera).
 
 ## Recordings
@@ -571,6 +623,7 @@ the clock or the recordings, are described in its section above.
 | *… is also set up in the … integration, with which it shares the few sessions of the device* | Two integrations drive the same device, which accepts only a few connections at a time | Remove the device from the other integration (see [Moving a device from another integration](configuration.md#moving-a-device-from-another-integration)) |
 | *A device suspended its logins without telling for how long, no login is sent to it for 30 minutes* | The device locked its login after a few refused attempts | Wait, and see [Credentials and logins](#credentials-and-logins) |
 | *Events of … are not received: …* | A first attempt to receive the detections of a camera failed. It is repeated by itself | Nothing, unless the repair *Detections of … are not received* follows: see [Detections](#detections) |
+| *Live video … of … is not received: …* | The live video stopped, or did not open, twice in a row, or the camera account was refused. The reason follows. Each reason is told once until the entry is set up again | Look up the reason in the list of [Camera account and streams](#camera-account-and-streams) |
 | *Pairing with … failed: …* | The search started with *Pair new device* stopped, for the reason given | Check that the hub is available, put the device in pairing mode again, then press the button again |
 | *Batches refused by the device, given up for … queries or … seconds*, or the same about *Batches relayed to a child* or *Batches of relays to several children* | The device refused several requests sent at once: they are sent one by one for a while, which is slower | Nothing |
 | *Trigger log of … not read: …* or *Trigger logs of the devices paired with … not read: …* | The presses, turns and detections of the devices paired with the hub could not be read twice in a row. They are asked for again by itself | Check that the hub is available. What is older than 2 minutes when the hub answers again is not fired |
@@ -594,8 +647,10 @@ Details: [error translation](../integration/architecture.md#error-translation).
   Actions**, with the `logger.set_level` action and the data
   `custom_components.tapo_kasa: debug`, then retry the setup and download the
   log from **Settings → System → Logs → Download logs**.
-- Credentials, session keys and stream addresses never appear in the log,
-  even at debug level.
+- Credentials, session keys and the address of the video streams of a device
+  never appear in the log, even at debug level. The stream component of Home
+  Assistant may write the local address of the live video there, with its key
+  hidden.
 
 Example logger configuration in Home Assistant:
 
@@ -619,7 +674,8 @@ logger:
 - The diagnostics hold, for each device of the entry, its model, firmware and
   capabilities, how its refreshes fare, and its answers to the last refresh,
   with the sensitive values masked (see
-  [Diagnostics](security-and-privacy.md#diagnostics)); for a hub, also the
+  [Diagnostics](security-and-privacy.md#diagnostics)); for a camera or doorbell
+  with a camera account, how its live video fares; for a hub, also the
   state of the list of its paired devices and of the list of the cameras on
   your Wi-Fi, with whether it refused that list for good, the devices it lists
   that the integration leaves out, for each device it lists whether it is

@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "由于集成已卸载，设备的媒体服务已关闭"
     },
+    "camera_removed": {
+      "message": "拍摄图像前，摄像头已被移除或重新加载"
+    },
+    "camera_no_picture": {
+      "message": "摄像头未提供图像，请稍后重试"
+    },
+    "stream_busy": {
+      "message": "观看此摄像头的应用或设备已过多：请关闭正在显示它的应用或录像机，然后重试"
+    },
+    "stream_no_picture": {
+      "message": "摄像头已打开视频，但没有发送图像：请在一分钟后重试，如果问题仍然存在，请重启摄像头"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant 无法打开实时视频的本地端口：{error}。它会自动重试。"
+    },
     "media_player_enqueue": {
       "message": "扬声器一次只能播放一个媒体，无法将媒体加入队列"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "设备选项",
         "data": {
-          "rtsp_transport": "视频流传输方式",
           "time_sync": "同步时钟"
         },
         "data_description": {
-          "rtsp_transport": "从设备传输视频流的方式。TCP 适用于所有网络：仅当视频流无法播放时才更改。",
-          "time_sync": "使设备时钟与 Home Assistant 保持一致，适用于与互联网隔离、无法访问时间服务器的设备。摄像头和门铃通过 ONVIF 获取时间，因此需要摄像头账户；Tapo H100、H110 集线器和 Kasa KH100 集线器则直接获取。"
+          "time_sync": "每小时设置一次设备时钟。适用于与互联网隔离的设备。"
         }
       }
     },
     "abort": {
-      "camera_account_required": "摄像头和门铃的选项（视频流传输方式和时钟同步）需要摄像头账户。请通过重新配置设备来添加该账户。电池供电的摄像头和门铃不支持摄像头账户，因此没有选项"
+      "camera_account_required": "没有摄像头账户时，此设备没有选项。\n\n要从 Home Assistant 设置其时钟，请通过“**重新配置**”添加摄像头账户。\n\n电池供电的摄像头和门铃不支持摄像头账户，因此没有选项。"
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP 组播",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "连续",

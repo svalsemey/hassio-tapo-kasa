@@ -75,6 +75,13 @@ def test_host_forms(host: str, authority: str) -> None:
     )
 
 
+def test_address_without_account() -> None:
+    """Test the address of a session that logs in by itself, on another port."""
+    assert rtsp_url("2001:db8::10", None, "stream1", 8554) == (
+        "rtsp://[2001:db8::10]:8554/stream1"
+    )
+
+
 def test_nothing_logged(caplog: pytest.LogCaptureFixture) -> None:
     """Test that building an address leaves no trace in the log."""
     with caplog.at_level(logging.DEBUG):

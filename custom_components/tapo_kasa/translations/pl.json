@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Usługa multimediów urządzenia jest zamknięta, ponieważ integracja została wyłączona"
     },
+    "camera_removed": {
+      "message": "Kamera została usunięta lub ponownie wczytana, zanim wykonano zdjęcie"
+    },
+    "camera_no_picture": {
+      "message": "Kamera nie dostarczyła zdjęcia, spróbuj ponownie później"
+    },
+    "stream_busy": {
+      "message": "Kamera ma już zbyt wielu widzów: zamknij aplikację lub rejestrator, który ją pokazuje, a następnie spróbuj ponownie"
+    },
+    "stream_no_picture": {
+      "message": "Kamera otworzyła swoje wideo, ale nie wysyła obrazu: spróbuj ponownie za minutę, a jeśli problem się powtarza, uruchom ponownie kamerę"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant nie mógł otworzyć lokalnego portu wideo na żywo: {error}. Sam spróbuje ponownie."
+    },
     "media_player_enqueue": {
       "message": "Głośnik odtwarza tylko jeden plik multimedialny naraz i nie obsługuje kolejki"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Opcje urządzenia",
         "data": {
-          "rtsp_transport": "Transport strumienia",
           "time_sync": "Synchronizuj zegar"
         },
         "data_description": {
-          "rtsp_transport": "Sposób przesyłania strumieni wideo z urządzenia. TCP działa w każdej sieci: zmieniaj to ustawienie tylko wtedy, gdy strumienie nie są odtwarzane.",
-          "time_sync": "Utrzymuje zegar urządzenia zgodny z Home Assistantem, w przypadku urządzenia odciętego od internetu, które nie może połączyć się z serwerem czasu. Kamera lub dzwonek do drzwi otrzymuje czas przez ONVIF, dlatego wymaga konta kamery; hub Tapo H100 lub H110 oraz hub Kasa KH100 otrzymują go bezpośrednio."
+          "time_sync": "Co godzinę ustawia zegar urządzenia. Przydatne w przypadku urządzenia odciętego od internetu."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Opcje kamery lub dzwonka do drzwi, transport strumienia i synchronizacja zegara, wymagają konta kamery. Dodaj konto, ponownie konfigurując urządzenie. Kamera lub dzwonek zasilane z baterii nie obsługują konta kamery, dlatego nie mają opcji"
+      "camera_account_required": "To urządzenie nie ma opcji bez konta kamery.\n\nAby ustawiać jego zegar z poziomu Home Assistanta, dodaj konto kamery za pomocą opcji **Rekonfiguracja**.\n\nKamera lub dzwonek zasilane z baterii nie obsługują konta kamery, dlatego nie mają opcji."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Ciągłe",

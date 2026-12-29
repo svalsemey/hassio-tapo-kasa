@@ -202,7 +202,6 @@ A battery camera can take half an hour to be offered. If a camera is still missi
 
 In **Settings → Devices & services → Tapo / Kasa**, select **⚙ Configure** next to a smart hub, or next to a camera or doorbell that has its [camera account](#camera-account):
 
-- **Stream transport**, for a camera or doorbell: keep TCP, unless the video does not play.
 - **Synchronize the clock**: Home Assistant sets the clock of the device every hour. This is for a device kept off the internet.
 
 More in the [options of the user guide](docs/guide/configuration.md#options).
@@ -387,7 +386,9 @@ These intervals cannot be changed, but an automation can [refresh a device on yo
 - Battery cameras and doorbells have no live video and no detections, only still pictures.
 - Never treat a doorbell ring as a proof that someone is at the door. It can be missed, mostly without a paired chime or hub.
 - There is no two-way audio. The speaker plays one sound at a time.
-- Cameras accept only a few video streams at once, the Tapo app included.
+- Cameras accept only a few video streams at once, the Tapo app included. Home Assistant takes one per camera entity, however many screens show it.
+- Live video has sound when your browser can play it directly. Otherwise it is silent and runs about two seconds behind.
+- Recordings made by Home Assistant have no sound.
 - The recordings an H500 keeps for its cameras are only shown in the Tapo app. The same goes for the Wi-Fi cameras that record on an H200.
 - Set up each device in one integration only. TP-Link Smart Home also discovers Tapo cameras, doorbells and hubs: ignore them there.
 - Summer mode, schedules, boost and hold of the radiator valves are set in the Tapo app. A schedule left on there keeps changing the temperature you set in Home Assistant.
@@ -401,6 +402,7 @@ More in [Known limitations](docs/guide/limitations.md) and in the [test status](
 - When the setup asks you to check the address of a device, do it before you enter your password. Another device on your network could pretend to be yours.
 - Your TP-Link password, your email address for a chime or a smart hub, and the camera accounts are stored in Home Assistant, and so in your backups.
 - Live video and detections are not encrypted: keep your devices on a network you trust, and never open their ports to the internet.
+- The video players of Home Assistant never receive the camera account. They get an address that only works on the machine that runs Home Assistant, and changes at each start.
 - Passwords never appear in the logs, and the diagnostics mask personal data.
 - Only logged-in users can watch the recordings.
 
@@ -423,6 +425,10 @@ More in [Security and privacy](docs/guide/security-and-privacy.md).
 **The device at this address is not the one of this entry.** Another device took its IP address. Select **⋮ → Reconfigure**, enter the new address, and give the device a fixed address in your router.
 
 **There is no live video.** Battery cameras have none. For the others, check the [camera account](#camera-account) in the Tapo app, then enter it in Home Assistant with **⋮ → Reconfigure**.
+
+**The live video freezes or stops.** Something else is probably watching the camera. Close the Tapo app, and any recorder or other integration that shows this camera.
+
+**The live video has no sound.** Your browser could not play the video directly, so Home Assistant used its other player, which leaves the sound out. This is common away from home, and with the 4K video of some cameras. Try the *SD stream* camera: [enable](#entities) it first, since it is disabled by default.
 
 **Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app, and check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
 

@@ -2,7 +2,7 @@
 
 The module holds what several modules of the Home Assistant layer share: the
 domain, the keys under which a config entry stores what the core constants do
-not already name, the options with their defaults, the parameters of the
+not already name, the option with its default, the parameters of the
 actions of entities with their defaults, the levels of sensitivity of
 detections, the polling intervals, and the names of the attributes that
 events carry for automations.
@@ -38,26 +38,9 @@ CONF_KIND: Final = "kind"
 CONF_STREAM_USERNAME: Final = "stream_username"
 CONF_STREAM_PASSWORD: Final = "stream_password"
 
-# Key of the option that selects how the video streams are carried.
-CONF_RTSP_TRANSPORT: Final = "rtsp_transport"
-
 # Key of the option that keeps the clock of the device aligned with the one of
 # Home Assistant, for devices that are kept off the internet.
 CONF_TIME_SYNC: Final = "time_sync"
-
-
-class TapoKasaRtspTransport(StrEnum):
-    """Transport of the video streams, as the stream options name it."""
-
-    TCP = "tcp"
-    UDP = "udp"
-    UDP_MULTICAST = "udp_multicast"
-    HTTP = "http"
-
-
-# Transport of the video streams unless the option says otherwise: the only
-# one that crosses every network without losing packets.
-DEFAULT_RTSP_TRANSPORT: Final = TapoKasaRtspTransport.TCP
 
 # The clock of a device is left alone unless the option asks for it.
 DEFAULT_TIME_SYNC: Final = False

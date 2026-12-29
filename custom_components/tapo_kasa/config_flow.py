@@ -18,11 +18,10 @@ Flows provided by this module:
  - reauth: ask for the account again once the device refused the stored one.
  - reconfigure: move an entry to another address of its device, or change,
    add or remove its camera account.
- - options: the transport of the video streams, for the entries that have a
-   camera account, and the synchronisation of the clock, for those and for
-   the entries of SMART hubs, which take the time without that account. The
-   entry of a camera or a doorbell without that account is told that its
-   options need it.
+ - options: the synchronisation of the clock, for the entries that have a
+   camera account and for those of SMART hubs, which take the time without
+   that account. The entry of a camera or a doorbell without that account is
+   told that its option needs it.
 
 A device is identified without any credential, which tells how it logs in and,
 on the local network, its MAC address. The MAC address is the unique id of an
@@ -136,9 +135,6 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
-    SelectSelector,
-    SelectSelectorConfig,
-    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -173,15 +169,12 @@ from .client import (
 from .const import (
     CONF_CONNECTION,
     CONF_KIND,
-    CONF_RTSP_TRANSPORT,
     CONF_STREAM_PASSWORD,
     CONF_STREAM_USERNAME,
     CONF_TIME_SYNC,
-    DEFAULT_RTSP_TRANSPORT,
     DEFAULT_TIME_SYNC,
     DOMAIN,
     MANUFACTURER,
-    TapoKasaRtspTransport,
 )
 from .coordinator import TapoKasaConfigEntry, entry_key
 from .failures import error_translation
@@ -263,27 +256,11 @@ _STREAM_SCHEMA: Final = probatio.Schema(
     }
 )
 
-# Option of an entry whose device sets its clock without a camera account:
-# whether the clock of the device follows the one of Home Assistant.
-_CLOCK_SCHEMA: Final = probatio.Schema(
+# Form of the options: whether the clock of the device follows the one of Home
+# Assistant.
+_OPTIONS_SCHEMA: Final = probatio.Schema(
     {probatio.Required(CONF_TIME_SYNC, default=DEFAULT_TIME_SYNC): BooleanSelector()}
 )
-
-# Options of an entry that has a camera account: how the video streams are
-# carried, then the clock, which ONVIF sets under that account.
-_OPTIONS_SCHEMA: Final = probatio.Schema(
-    {
-        probatio.Required(
-            CONF_RTSP_TRANSPORT, default=DEFAULT_RTSP_TRANSPORT
-        ): SelectSelector(
-            SelectSelectorConfig(
-                options=list(TapoKasaRtspTransport),
-                mode=SelectSelectorMode.DROPDOWN,
-                translation_key=CONF_RTSP_TRANSPORT,
-            )
-        )
-    }
-).extend(_CLOCK_SCHEMA.schema)
 
 
 def _smart_hub(data: Mapping[str, Any]) -> bool:
@@ -298,18 +275,15 @@ def _smart_hub(data: Mapping[str, Any]) -> bool:
     )
 
 
-def _options_schema(data: Mapping[str, Any]) -> probatio.Schema | None:
-    """Return the form of the options an entry takes, None when it takes none.
+def _takes_options(data: Mapping[str, Any]) -> bool:
+    """Tell whether an entry takes the options, from its data alone.
 
-    The transport of the streams needs the camera account, and so does the
-    clock of a camera, which ONVIF sets under that account. A SMART hub
-    takes the time through its control channel, without any other account,
-    and has no stream. A hub of the camera dialect takes the time through
-    ONVIF only, under a camera account it cannot have.
+    The clock of a camera needs the camera account, under which ONVIF sets it.
+    A SMART hub takes the time through its control channel, without any other
+    account. A hub of the camera dialect takes the time through ONVIF only,
+    under a camera account it cannot have.
     """
-    if CONF_STREAM_USERNAME in data:
-        return _OPTIONS_SCHEMA
-    return _CLOCK_SCHEMA if _smart_hub(data) else None
+    return CONF_STREAM_USERNAME in data or _smart_hub(data)
 
 
 def _takes_camera_account(entry: TapoKasaConfigEntry) -> bool:
@@ -401,7 +375,7 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         its kind and its dialect, as the data of the entry store them. The
         entry of a camera or a doorbell has the options flow whether or not
         it has its camera account, and that flow tells what is missing while
-        it has none, and the entry of a SMART hub has it for its clock. An
+        it has none, and the entry of a SMART hub always has it. An
         ignored entry, which has no data, has none.
         """
         return config_entry.data.get(CONF_KIND) in LENSED_KINDS or _smart_hub(
@@ -717,9 +691,7 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_update_reload_and_abort(
                 entry := self._entry,
                 data=self._data,
-                options=entry.options
-                if _options_schema(self._data) is not None
-                else {},
+                options=entry.options if _takes_options(self._data) else {},
             )
         return self.async_create_entry(
             title=self._info.name or self._host, data=self._data
@@ -1132,19 +1104,17 @@ class TapoKasaOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Ask for the options of the entry.
 
-        An entry without a camera account, that of a SMART hub, only has the
-        clock to offer: it has no stream. The entry of a camera or a doorbell
-        without its camera account takes no option, which the flow tells by
-        aborting, even for a form submitted once a reconfiguration removed
-        that account.
+        The entry of a camera or a doorbell without its camera account takes
+        no option, which the flow tells by aborting, even for a form submitted
+        once a reconfiguration removed that account.
         """
-        if (schema := _options_schema(self.config_entry.data)) is None:
+        if not _takes_options(self.config_entry.data):
             return self.async_abort(reason="camera_account_required")
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                schema, self.config_entry.options
+                _OPTIONS_SCHEMA, self.config_entry.options
             ),
         )

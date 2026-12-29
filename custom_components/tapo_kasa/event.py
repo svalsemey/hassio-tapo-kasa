@@ -447,8 +447,14 @@ class TapoKasaTriggerEvent(TapoKasaEntity, EventEntity):
         *,
         triggers: TapoKasaTriggerPoller,
     ) -> None:
-        """Initialize the events of a paired device, fed by the poller of its hub."""
+        """Initialize the events of a paired device, fed by the poller of its hub.
+
+        The event types are shown as plain strings: a list of members of an
+        enumeration, once turned into a text by a template or an exporter,
+        shows the names of their class.
+        """
         super().__init__(coordinator, description, member)
+        self._attr_event_types = [*map(str, description.event_types or ())]
         self._triggers = triggers
 
     @override

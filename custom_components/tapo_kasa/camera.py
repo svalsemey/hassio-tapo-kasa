@@ -4,10 +4,23 @@ A mains powered camera or doorbell whose config entry holds a camera account
 serves its video over RTSP, under that account. It gets one camera entity
 per stream it serves: the high definition stream of its main lens, which is
 the main entity of the device, the standard definition one, and the same two
-for the second lens of a dual-lens camera. The streams are played by the
-stream integration of Home Assistant, which also offers them to the WebRTC
-provider when one is set up, with the transport the options of the entry
-select.
+for the second lens of a dual-lens camera. A device serves a few viewers at a
+time, while the frontend plays a camera with the stream integration and with a
+WebRTC provider at once, so nothing but the relay of the entry connects to the
+device: the cameras give the local addresses of the relay, whose readers share
+one session with the device for each stream. The relay serves a stream at two
+addresses. The one a camera gives as its source is for whatever plays the
+stream, such as a WebRTC provider, and has the sound. The other is for the
+stream integration alone, which makes the HLS video, the recordings and the
+stills of a stream: it has the pictures only, dated the way the segments of
+that integration need, and begins with what completes the first segment at
+once, except for a recording, which begins with what the camera films.
+
+A stream ends with its entity, so that an entry set up again finds the place on
+the device free: the stream of the stream integration is stopped, then the
+relay hangs up on the readers left and refuses the stream until the camera
+gives its address again. Whoever asks for the stream meanwhile waits for that
+end, since the relay would hang up on it as well.
 
 A device without a camera account serves no stream: a battery powered
 camera, a camera paired with a hub, or a mains camera configured without
@@ -29,13 +42,20 @@ device that failed to take one is not asked again for a while. A streaming
 entity whose device failed to deliver a still in time several times in a row
 takes its stills from its stream for an hour, then asks the device again:
 some firmware never answers in time, which would hold every request for the
-whole wait.
+whole wait. A request that gets no still fails and tells why, with the trouble
+the relay has with the stream if there is one: the snapshot action would
+otherwise go on as if it had written one. It fails just before Home Assistant
+would give the still up with an error that tells nothing. The MJPEG view of a
+camera shows its stills one after the other. It goes on after a missing still,
+and ends when none comes for a while, as well as after a quarter of an hour for
+a camera that streams, since a browser may keep the view of a closed page open,
+which would keep a place on the device for ever.
 
 While another device answers at the address of the entry, the camera gives
 neither stream nor still: that device may take the same accounts, and what it
 films would show under the name of this one. The stream being played is
-stopped, and leaving the streams out of what the camera supports has Home
-Assistant close the WebRTC sessions.
+stopped and forgotten with the pictures it holds, and the camera supports no
+stream meanwhile.
 
 The camera is on while privacy mode leaves its lens unmasked, and switching
 the camera on or off switches privacy mode. Motion detection is the setting
@@ -53,30 +73,41 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import timedelta
 import logging
+from math import inf
 from typing import Any, Final, override
 
-from homeassistant.components import stream
+from aiohttp import web
+
 from homeassistant.components.camera import (
     Camera,
     CameraEntityDescription,
     CameraEntityFeature,
+    DynamicStreamSettings,
+    async_get_still_stream,
+    get_dynamic_camera_stream_settings,
 )
-from homeassistant.components.camera.helper import async_get_stream_image
-from homeassistant.const import CONF_HOST
+from homeassistant.components.stream import (
+    CONF_RTSP_TRANSPORT,
+    HLS_PROVIDER,
+    Stream,
+    create_stream,
+)
+from homeassistant.components.stream.const import RECORDER_PROVIDER
+from homeassistant.components.stream.core import StreamOutput
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .client import TapoKasaError, TapoKasaSnapshot, TapoKasaStream, catalog, rtsp_url
-from .const import (
-    BATTERY_UPDATE_INTERVAL,
-    CONF_RTSP_TRANSPORT,
-    CONF_STREAM_USERNAME,
-    DEFAULT_RTSP_TRANSPORT,
-    DOMAIN,
-    MANUFACTURER,
+from .client import (
+    TapoKasaAuthError,
+    TapoKasaError,
+    TapoKasaRelayOutlet,
+    TapoKasaSnapshot,
+    TapoKasaStream,
+    catalog,
 )
+from .const import BATTERY_UPDATE_INTERVAL, CONF_STREAM_USERNAME, DOMAIN, MANUFACTURER
 from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
 from .entity import (
     TapoKasaEntity,
@@ -87,7 +118,7 @@ from .entity import (
     privacy_off,
     secondary_lenses,
 )
-from .events import stream_credentials
+from .failures import error_translation
 from .media import TapoKasaDeviceMedia
 from .services import (
     async_record_plan_request,
@@ -136,6 +167,30 @@ _STILL_RETRY: Final = timedelta(minutes=1)
 # most of them, while a still of the device waits behind any other use of
 # its media service, such as a recording being downloaded.
 _STILL_WAIT: Final = 4
+
+# Seconds a request for a still is given in all, the wait for the device
+# included. Home Assistant gives a still up after ten seconds with an error of
+# its own, which hides the reason.
+_PICTURE_WAIT: Final = 9
+
+# Seconds the end of a stream is waited for. A stream ends at its next packet:
+# one that gets none any more, or that is still being opened, holds its end
+# until it gives up, several seconds later. The relay then hangs up on it.
+_STREAM_END_WAIT: Final = 5
+
+# Seconds the MJPEG view of a camera goes on without a still, long enough for a
+# camera that restarts its video or loses its network for a moment. A camera
+# without a stream gets them once its device may be asked again after a failure.
+_VIEW_PATIENCE: Final = 60
+
+# Shortest time in seconds before a view asks for a still again after a missing
+# one, whatever pace it was asked for: the error may come at once.
+_VIEW_RETRY: Final = 1
+
+# Seconds after which the MJPEG view of a camera that streams ends. Some
+# browsers keep the views of closed pages open, each of which would have the
+# device send its video for ever.
+_VIEW_LIMIT: Final = 15 * 60
 
 # Stills of the device a streaming camera asked for and did not get in time,
 # in a row, after which its stills come from its stream for a while.
@@ -265,6 +320,22 @@ async def _async_take_still(media: TapoKasaDeviceMedia) -> bytes:
     )
 
 
+async def _async_taken(task: asyncio.Task[None]) -> None:
+    """Wait for a still being taken, which goes on when its caller stops waiting.
+
+    The removal of the camera and the stop of Home Assistant cancel it, which
+    raises an error here: a cancellation would end the script that asked for
+    the still without a word, and a camera without a still of the device would
+    turn to its stream.
+    """
+    await asyncio.wait({task})
+    if task.cancelled():
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="camera_removed"
+        )
+    task.result()
+
+
 class TapoKasaCamera(TapoKasaEntity, Camera):
     """Camera showing the stream or the stills of a device."""
 
@@ -280,21 +351,18 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
     ) -> None:
         """Initialize the camera and the options of its stream.
 
-        The firmware stamps its RTSP packets with times that jump, which the
-        stream worker cannot put in order, so the packets are stamped with
-        their arrival time instead. PyAV takes plain strings alone and refuses
-        the members of an enumeration, hence the conversion of the transport.
+        The relay serves TCP alone. It dates the packets itself, so that they
+        keep their times rather than get the irregular ones of their arrival.
         """
         super().__init__(coordinator, description, member)
         Camera.__init__(self)
-        self.stream_options = {
-            stream.CONF_RTSP_TRANSPORT: str(
-                coordinator.config_entry.options.get(
-                    CONF_RTSP_TRANSPORT, DEFAULT_RTSP_TRANSPORT
-                )
-            ),
-            stream.CONF_USE_WALLCLOCK_AS_TIMESTAMPS: True,
-        }
+        self.stream_options = {CONF_RTSP_TRANSPORT: "tcp"}
+        # Relay of the streams of the device, None when the entry has none.
+        self._relay = coordinator.config_entry.runtime_data.relay
+        # Whether the camera left Home Assistant, after which it has no stream.
+        self._left = False
+        # Task that ends the stream, None before any.
+        self._ending: asyncio.Task[None] | None = None
         # Latest still of the device, None before the first or after a failure.
         self._still: bytes | None = None
         # When the device may be asked for the next still, and the shortest
@@ -305,6 +373,8 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
             if coordinator.device.info.battery_powered
             else _MAINS_STILL_INTERVAL
         )
+        # Shortest time before a device that failed to take one is asked again.
+        self._still_retry = max(self._still_interval, _STILL_RETRY)
         # Task of the config entry taking the latest still, None before any.
         self._still_task: asyncio.Task[None] | None = None
         # Stills asked for and not delivered in time, in a row, and until
@@ -317,6 +387,16 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
     def available(self) -> bool:
         """Return False when the device or the stream of the camera is out of reach."""
         return super().available and (self.stream is None or self.stream.available)
+
+    @override
+    async def async_prepare_to_add_to_hass(self) -> None:
+        """Let the camera play its stream, which Home Assistant asks for as it adds it.
+
+        A camera that gets another entity ID leaves Home Assistant and is added
+        again.
+        """
+        await super().async_prepare_to_add_to_hass()
+        self._left = False
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -366,52 +446,204 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         if self.coordinator.displaced:
             self._still = None
             self._still_due = dt_util.utcnow()
-            if self.stream is not None:
-                self.hass.async_create_task(
-                    self.stream.stop(), f"{DOMAIN} stop of {self.entity_id}"
-                )
+            self._async_end_stream()
         super()._handle_coordinator_update()
 
-    @override
-    async def async_create_stream(self) -> stream.Stream | None:
-        """Return the stream of the camera, None while another device answers."""
-        return (
-            None if self.coordinator.displaced else await super().async_create_stream()
+    @callback
+    def _async_end_stream(self) -> asyncio.Task[None]:
+        """Have the stream end, and return the task that ends it.
+
+        A single task ends it at a time, for whoever waits for the end.
+        """
+        if self._ending is None or self._ending.done():
+            self._ending = self.hass.async_create_task(
+                self._async_drop_stream(), f"{DOMAIN} end of {self.entity_id}"
+            )
+        return self._ending
+
+    async def _async_drop_stream(self) -> None:
+        """End the stream for good and forget it, the next request opening another.
+
+        A stream Home Assistant preloads goes on once stopped, so the stream
+        is given settings of its own first: the ones it holds are the
+        preferences of the camera, which the next stream shares. It no longer
+        tells the camera whether it plays either, since a camera being disabled
+        has no state to write. The relay hangs up on the readers left, such as
+        a WebRTC provider, once the stream has stopped: some versions of Home
+        Assistant log an error for a stream cut before that. The stop goes on
+        when it takes longer than the wait, and the relay then ends it: a stop
+        given up would leave the stream playing for good if it had been asked
+        to start meanwhile. A stop leaves the outputs of the stream as they are,
+        with a recording waiting for the rest of the video for ever: they are
+        ended as well, so that it writes what it has. They are ended last, since
+        a part that reached one of them after its end would fail the player
+        waiting for it.
+        """
+        outputs: Mapping[str, StreamOutput] = {}
+        if (dropped := self.stream) is not None:
+            self.stream = None
+            dropped.dynamic_stream_settings = DynamicStreamSettings()
+            dropped.set_update_callback(lambda: None)
+            outputs = dropped.outputs()
+            await asyncio.wait(
+                {
+                    self.hass.async_create_task(
+                        dropped.stop(), f"{DOMAIN} stop of {self.entity_id}"
+                    )
+                },
+                timeout=_STREAM_END_WAIT,
+            )
+        if self._relay is not None and (path := self.entity_description.stream):
+            self._relay.hang_up(path)
+        for output in outputs.values():
+            output.cleanup()
+
+    async def _async_stream_ended(self) -> None:
+        """Wait for the end of the stream when it is under way.
+
+        An address given before the end would be refused by the relay after it.
+        """
+        if self._ending is not None and not self._ending.done():
+            await asyncio.wait({self._ending})
+
+    @callback
+    def _async_address(self, outlet: TapoKasaRelayOutlet) -> str | None:
+        """Return the local address of the stream, None while it must not be played.
+
+        There is none while another device answers at the address of the entry,
+        nor once the camera has left Home Assistant, since nothing would end a
+        stream opened by what still holds the camera.
+        """
+        if (
+            self._left
+            or self.coordinator.displaced
+            or self._relay is None
+            or (path := self.entity_description.stream) is None
+        ):
+            return None
+        return self._relay.address(
+            path,
+            outlet,
+            wait=self._async_first_segment
+            if outlet is TapoKasaRelayOutlet.SEGMENTS
+            else None,
         )
+
+    @callback
+    def _async_first_segment(self) -> float:
+        """Return the seconds the first segment of the stream lasts at least.
+
+        The relay asks as the stream integration begins to read, and completes
+        that segment at once with copies of the latest key picture, for a
+        player to begin without waiting. The result is 0, which asks for no
+        copy, for a recording, which would begin with a still picture, and for
+        a stream opened again whose player still has segments.
+        """
+        outputs = {} if self.stream is None else self.stream.outputs()
+        if (
+            RECORDER_PROVIDER in outputs
+            or (output := outputs.get(HLS_PROVIDER)) is None
+            or output.last_segment is not None
+        ):
+            return 0
+        return output.stream_settings.min_segment_duration
 
     @override
     async def stream_source(self) -> str | None:
-        """Return the RTSP address of the stream, camera account included.
+        """Return the address of the stream for what plays it, sound included."""
+        await self._async_stream_ended()
+        return self._async_address(TapoKasaRelayOutlet.LIVE)
 
-        There is none while another device answers at the address.
+    @override
+    async def async_create_stream(self) -> Stream | None:
+        """Return the stream of the stream integration, opened when there is none.
+
+        It has an address of its own on the relay, apart from the one of
+        stream_source. Nothing is waited for between the last look at the
+        stream and the new one, so that two requests share one stream.
         """
-        if (
-            self.coordinator.displaced
-            or (path := self.entity_description.stream) is None
-            or (
-                account := stream_credentials(
-                    data := self.coordinator.config_entry.data
-                )
+        if self.stream is None:
+            settings = await get_dynamic_camera_stream_settings(
+                self.hass, self.entity_id
             )
-            is None
-        ):
-            return None
-        return rtsp_url(data[CONF_HOST], account, path)
+            await self._async_stream_ended()
+            if (
+                self.stream is None
+                and (source := self._async_address(TapoKasaRelayOutlet.SEGMENTS))
+                is not None
+            ):
+                self.stream = create_stream(
+                    self.hass,
+                    source,
+                    options=self.stream_options,
+                    dynamic_stream_settings=settings,
+                    stream_label=self.entity_id,
+                )
+                self.stream.set_update_callback(self.async_write_ha_state)
+        return self.stream
+
+    @callback
+    def _async_check_still(self) -> None:
+        """Raise an error when the camera must give no still.
+
+        A camera that has left Home Assistant asks its device for nothing any
+        more, whatever still holds it, such as a view of its stills. Another
+        device that answers at the address would show what it films.
+        """
+        if self._left:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="camera_removed"
+            )
+        if self.coordinator.displaced:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="unexpected_device"
+            )
 
     @override
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
-    ) -> bytes | None:
-        """Return a still of the camera, from the device or from the stream.
+    ) -> bytes:
+        """Return a still of the camera, or raise an error that tells why it has none.
+
+        The camera is checked again once the still is there: a refresh may
+        have met another device while it was waited for, and the stream
+        standing in for it would show what that device films. A stream that
+        gives no picture fails with the trouble the relay has with it.
+        """
+        self._async_check_still()
+        image: bytes | None = None
+        with suppress(TimeoutError):
+            async with asyncio.timeout(_PICTURE_WAIT):
+                image = await self._async_still(width, height)
+        self._async_check_still()
+        if image:
+            return image
+        trouble = (
+            None
+            if self._relay is None or (path := self.entity_description.stream) is None
+            else self._relay.trouble(path)
+        )
+        if trouble is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="camera_no_picture"
+            )
+        if isinstance(trouble, TapoKasaAuthError):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="camera_account_refused"
+            ) from trouble
+        raise HomeAssistantError(**error_translation(trouble)) from trouble
+
+    async def _async_still(self, width: int | None, height: int | None) -> bytes | None:
+        """Return a still from the device or from the stream, None without any.
 
         A streaming camera whose device failed to deliver its stills lately
-        takes them from its stream without asking the device. There is no
-        still while another device answers at the address, nor once a refresh
-        met it while a still was waited for: the stream standing in for that
-        still would show what the other device films.
+        takes them from its stream without asking the device. The next key
+        picture of the stream is waited for, since the latest one is missing
+        before the stream plays, and as old as its last playback after that. A
+        still keeps the stream going as a viewer does, for the ones asked for
+        after it, since a stream that ends leaves the still being waited for
+        without a picture.
         """
-        if self.coordinator.displaced:
-            return None
         description = self.entity_description
         image = (
             await self._async_device_still()
@@ -422,21 +654,63 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         if (
             image is None
             and description.stream is not None
-            and not self.coordinator.displaced
+            and (played := await self.async_create_stream()) is not None
         ):
-            return await async_get_stream_image(self, width=width, height=height)
+            played.add_provider(HLS_PROVIDER).idle_timer.awake()
+            image = await played.async_get_image(
+                width=width, height=height, wait_for_next_keyframe=True
+            )
         return image
+
+    @override
+    async def handle_async_still_stream(
+        self, request: web.Request, interval: float
+    ) -> web.StreamResponse:
+        """Show the stills one after the other, for as long as they come.
+
+        A missing still is asked for again, and a view without any for a while
+        ends, or at once when the camera left Home Assistant. A view that has
+        begun has no way left to tell an error, which the web server would log
+        as its own. The view of a camera that streams also ends after a while.
+        """
+        now = self.hass.loop.time
+        latest = now()
+        patience, limit = (
+            (_VIEW_PATIENCE + self._still_retry.total_seconds(), inf)
+            if self.entity_description.stream is None
+            else (_VIEW_PATIENCE, latest + _VIEW_LIMIT)
+        )
+
+        async def _async_next_still() -> bytes | None:
+            """Return the next still of the view, None to end it."""
+            nonlocal latest
+            while now() < limit:
+                try:
+                    image = await self.async_camera_image()
+                except HomeAssistantError as err:
+                    if self._left or now() - latest >= patience:
+                        _LOGGER.debug("The view of %s ends: %s", self.entity_id, err)
+                        return None
+                else:
+                    latest = now()
+                    return image
+                await asyncio.sleep(max(interval, _VIEW_RETRY))
+            _LOGGER.debug("The view of %s ends after its longest time", self.entity_id)
+            return None
+
+        return await async_get_still_stream(
+            request, _async_next_still, self.content_type, interval
+        )
 
     async def _async_device_still(self) -> bytes | None:
         """Return the latest still of the device, taking a new one when due.
 
-        A still being taken is waited for rather than asked for again. The
-        wait is shielded: a request that stops waiting leaves the still to
-        be taken for the next one. A streaming camera stops waiting after a
-        few seconds and gives no still, so that its stream stands in, and
-        so does a camera that has an older still, which it gives instead.
-        The request that asked a streaming camera for a still counts whether
-        it got it in time.
+        A still being taken is waited for rather than asked for again, and a
+        request that stops waiting leaves it to be taken for the next one. A
+        streaming camera stops waiting after a few seconds and gives no still,
+        so that its stream stands in, and so does a camera that has an older
+        still, which it gives instead. The request that asked a streaming
+        camera for a still counts whether it got it in time.
         """
         if asked := (task := self._still_task) is None or (
             task.done() and dt_util.utcnow() >= self._still_due
@@ -453,12 +727,12 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
                 async with asyncio.timeout(
                     None if self._still is None else _STILL_WAIT
                 ):
-                    await asyncio.shield(task)
+                    await _async_taken(task)
             return self._still
         image: bytes | None = None
         with suppress(TimeoutError):
             async with asyncio.timeout(_STILL_WAIT):
-                await asyncio.shield(task)
+                await _async_taken(task)
                 image = self._still
         if asked:
             self._count_still(image is not None)
@@ -501,7 +775,7 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
                 "No still from the media service of %s: %s", self.entity_id, err
             )
             self._still = None
-            self._still_due = dt_util.utcnow() + max(self._still_interval, _STILL_RETRY)
+            self._still_due = dt_util.utcnow() + self._still_retry
         else:
             if not self.coordinator.displaced:
                 self._still = still
@@ -509,9 +783,15 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
 
     @override
     async def async_will_remove_from_hass(self) -> None:
-        """Stop taking a still once the camera is gone."""
+        """Stop taking a still and playing the stream once the camera is gone.
+
+        The end of the stream is waited for, so that the device has a place
+        for the entry set up again.
+        """
+        self._left = True
         if self._still_task is not None:
             self._still_task.cancel()
+        await self._async_end_stream()
         await super().async_will_remove_from_hass()
 
     @override

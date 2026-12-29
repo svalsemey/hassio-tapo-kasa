@@ -785,6 +785,21 @@
     "media_closed": {
       "message": "Il servizio multimediale del dispositivo è chiuso perché l'integrazione è stata scaricata"
     },
+    "camera_removed": {
+      "message": "La telecamera è stata rimossa o ricaricata prima che l'immagine fosse acquisita"
+    },
+    "camera_no_picture": {
+      "message": "La telecamera non ha fornito alcuna immagine, riprova più tardi"
+    },
+    "stream_busy": {
+      "message": "La telecamera ha già troppi spettatori: chiudi l'app o il registratore che la mostra, poi riprova"
+    },
+    "stream_no_picture": {
+      "message": "La telecamera ha aperto il suo video ma non invia alcuna immagine: riprova tra un minuto e riavvia la telecamera se il problema persiste"
+    },
+    "live_video_unavailable": {
+      "message": "Home Assistant non è riuscito ad aprire la porta locale del video in diretta: {error}. Riproverà da solo."
+    },
     "media_player_enqueue": {
       "message": "L'altoparlante riproduce un solo contenuto alla volta e non può mettere i contenuti in coda"
     },
@@ -1067,28 +1082,18 @@
       "init": {
         "title": "Opzioni del dispositivo",
         "data": {
-          "rtsp_transport": "Trasporto del flusso",
           "time_sync": "Sincronizza l'orologio"
         },
         "data_description": {
-          "rtsp_transport": "Come vengono trasportati i flussi video dal dispositivo. TCP funziona su qualsiasi rete: modificalo solo se i flussi non vengono riprodotti.",
-          "time_sync": "Mantiene l'orologio del dispositivo allineato con Home Assistant, per un dispositivo tenuto senza accesso a internet che non può raggiungere un server dell'ora. Una telecamera o un campanello riceve l'ora tramite ONVIF, per questo richiede l'account della telecamera; un hub Tapo H100 o H110 e un hub Kasa KH100 la ricevono direttamente."
+          "time_sync": "Imposta l'orologio del dispositivo ogni ora. Utile per un dispositivo tenuto senza accesso a internet."
         }
       }
     },
     "abort": {
-      "camera_account_required": "Le opzioni di una telecamera o di un campanello, il trasporto del flusso e la sincronizzazione dell'orologio, richiedono l'account della telecamera. Aggiungi l'account riconfigurando il dispositivo. Una telecamera o un campanello a batteria non supporta l'account della telecamera e quindi non ha opzioni"
+      "camera_account_required": "Questo dispositivo non ha opzioni senza il suo account della telecamera.\n\nPer impostare il suo orologio da Home Assistant, aggiungi l'account della telecamera con **Riconfigura**.\n\nUna telecamera o un campanello a batteria non supporta l'account della telecamera e quindi non ha opzioni."
     }
   },
   "selector": {
-    "rtsp_transport": {
-      "options": {
-        "tcp": "TCP",
-        "udp": "UDP",
-        "udp_multicast": "UDP multicast",
-        "http": "HTTP"
-      }
-    },
     "record_mode": {
       "options": {
         "continuous": "Continua",

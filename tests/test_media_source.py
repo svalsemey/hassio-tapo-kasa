@@ -494,6 +494,7 @@ async def test_resolve_signed(
 @pytest.mark.parametrize(
     ("parts", "translation_key"),
     [
+        ((), "recordings_invalid_identifier"),
         ((ENTRY_ID, ROOT, "20260310"), "recordings_invalid_identifier"),
         (
             (ENTRY_ID, ROOT, "20260230", EIGHT, EIGHT_ONE),

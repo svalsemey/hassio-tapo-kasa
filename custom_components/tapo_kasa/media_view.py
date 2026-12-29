@@ -491,15 +491,20 @@ def _audio_rate(snapshot: TapoKasaSnapshot, codec: TapoKasaAudioCodec) -> int:
 
 
 def _remux_command(
-    binary: str, work: Path, audio: tuple[TapoKasaAudioCodec, int] | None
+    binary: str,
+    work: Path,
+    audio: tuple[TapoKasaAudioCodec, int] | None,
+    *,
+    h265: bool,
 ) -> list[str]:
     """Return the ffmpeg command that remuxes the recording of a work folder into MP4.
 
     The video is copied and the audio encoded in AAC: the G.711 audio
     extracted from the stream, given with its codec and rate, when there is
     some, otherwise any audio stream ffmpeg reads in the transport stream
-    itself. Inputs are limited to local files, whatever the device put in
-    the stream.
+    itself. H.265 video is given the tag Apple players ask for, which ffmpeg
+    refuses for any other codec. Inputs are limited to local files, whatever
+    the device put in the stream.
     """
     inputs = [
         "-protocol_whitelist",
@@ -533,6 +538,7 @@ def _remux_command(
         "0:a:0?" if audio is None else "1:a:0",
         "-c:v",
         "copy",
+        *(("-tag:v", "hvc1") if h265 else ()),
         "-c:a",
         "aac",
         "-movflags",
@@ -710,6 +716,9 @@ class TapoKasaRecordingView(HomeAssistantView):
                 )
             )
         return web.FileResponse(path, headers={hdrs.CONTENT_TYPE: kind.content_type})
+
+    # Some DLNA renderers ask for the headers of a media before the media itself.
+    head = get
 
     async def async_in_progress(
         self, entry: TapoKasaConfigEntry, coordinator: TapoKasaCoordinator, end: int
@@ -962,6 +971,7 @@ class TapoKasaRecordingView(HomeAssistantView):
                         None
                         if codec is None
                         else (codec, _audio_rate(coordinator.data, codec)),
+                        h265=extractor.h265,
                     )
                 )
             ) is not None:

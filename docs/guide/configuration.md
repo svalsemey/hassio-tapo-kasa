@@ -55,6 +55,10 @@ Ports used on the local network (never open them to the internet):
 | TCP 554 | Home Assistant → device | Video streams (RTSP), with the camera account | Cameras and doorbells on mains power |
 | TCP 2020 | Home Assistant → device | Detections and clock (ONVIF), with the camera account | Cameras and doorbells on mains power |
 | UDP 20005 | device → Home Assistant | Doorbell rings | Doorbells, hubs with doorbells |
+| TCP, a free port chosen at each start | Home Assistant → itself | Live video, handed to the players of Home Assistant (see [Local address of the live video](security-and-privacy.md#local-address-of-the-live-video)) | Cameras and doorbells on mains power, with the camera account |
+
+The last port only listens inside the machine that runs Home Assistant: there
+is nothing to open for it in a firewall.
 
 The sensors, buttons, switches and valves paired with a hub, and the battery
 cameras and doorbells an H200 relays, need nothing more: Home Assistant only
@@ -317,14 +321,10 @@ Details: [cameras listed apart](../devices/camera-hubs.md#cameras-listed-apart-g
 
 ## Options
 
-Options (**Settings → Devices & services → Tapo / Kasa → ⚙ Configure**),
+One option (**Settings → Devices & services → Tapo / Kasa → ⚙ Configure**) is
 offered to the entries of cameras and doorbells and to the entries of smart
 hubs (H100, H110, KH100):
 
-- **Stream transport** (entries with a camera account): how the video
-  streams are carried from the device: TCP (default), UDP, UDP multicast or
-  HTTP. TCP works on every network: change it only when the streams do not
-  play.
 - **Synchronize the clock** (off by default): sets the clock of the device
   to the time of Home Assistant when the entry is set up, then every hour,
   for a device that is kept off the internet and cannot reach a time server.
@@ -333,16 +333,15 @@ hubs (H100, H110, KH100):
   smart hub takes the time directly, with the offset from UTC and the time
   zone it last reported.
 
-The entry is reloaded when the options change. Both options of a camera or
-doorbell need its camera account: without it, **Configure** only tells so.
+The entry is reloaded when the option changes. A camera or doorbell needs its
+camera account for it: without it, **Configure** only tells so.
 The account is added with **Reconfigure**, except on a battery powered
 camera or doorbell, which takes none. An entry whose camera account is
-removed loses its options. The entries of chimes and camera hubs have no
+removed loses its option. The entries of chimes and camera hubs have no
 options. A *Synchronize clock* button sets the clock once, whatever the
 option says (see [Buttons](entities.md#buttons)).
 
-Details: [RTSP sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport),
-[setting the clock of a camera](../devices/cameras/system.md#setting-the-clock),
+Details: [setting the clock of a camera](../devices/cameras/system.md#setting-the-clock),
 [the clock of a smart hub](../devices/cameras/system.md#chime-and-hubs),
 [clock synchronisation](../integration/architecture.md#clock-synchronisation).
 

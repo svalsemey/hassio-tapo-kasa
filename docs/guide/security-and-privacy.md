@@ -93,16 +93,49 @@ own certificate, which cannot be verified. The RTSP streams and the ONVIF
 events are not encrypted. Keep the devices on a trusted local network, and
 never forward their ports to the internet.
 
+The video streams are read with the camera account. The integration proves with
+a digest that it knows its password, which does not cross the network.
+
+The check made as you enter this account is different: Home Assistant opens the
+stream itself, and logs in the way the device asks for. The cameras seen so far
+ask for a digest as well, but whatever answers in place of the camera could ask
+for the password in clear. Check the address of the entry before you enter the
+account.
+
 Details: [TLS of the camera channel](../protocols/camera-channel.md#tls),
 [TLS of the HTTP transports](../protocols/transports.md#tls),
 [RTSP account](../protocols/media.md#account) and
 [ONVIF service, port and account](../protocols/events.md#service-port-and-account).
 
+## Local address of the live video
+
+The integration reads the video of a camera itself, and serves it to the
+players of Home Assistant at an address of its own, so that none of them
+receives the camera account.
+
+- This address only works on the machine that runs Home Assistant. It starts
+  with `127.0.0.1`, which nothing on the network reaches.
+- It holds a random key, drawn again each time the entry is set up. A program
+  of the same machine that does not have it is refused.
+- The other integrations of Home Assistant that ask for the address of the
+  camera, such as a WebRTC server, receive this one. Whoever has it can watch
+  the camera until the entry is set up again, from that machine only.
+- The video that crosses the network to your browser is protected as the rest
+  of the page: over HTTPS when Home Assistant is opened that way, and always
+  encrypted over WebRTC.
+
+The camera account itself is only used by the integration, to read the video,
+the detections and the clock, and when Home Assistant checks the account you
+enter in the setup form.
+
+Details: [local addresses](../protocols/media.md#local-addresses).
+
 ## Logs
 
 Credentials, session keys and stream addresses holding the camera account
 are never written to the log, nor shown in error messages, even at debug
-level.
+level. The stream component of Home Assistant may write the local address of
+the live video there, with its key replaced by asterisks.
 
 Details: [logging and redaction of the camera channel](../protocols/camera-channel.md#logging-and-redaction)
 and [redaction of secrets](../protocols/requests.md#redaction-of-secrets).
@@ -139,6 +172,8 @@ codes of the devices, the Matter setup codes of the hubs, the names given to
 devices, lenses, presets and messages, the Wi-Fi network, the time zone and
 location settings, and the night period of the status LED of a hub, which
 follows sunset and sunrise at its place. They never hold the content of the
-trigger logs, only how they are read. Review the file before you share it.
+trigger logs, only how they are read. Of the live video, they tell how many
+readers and sessions it has, the format of its tracks and the kind of its last
+trouble, never its address nor its key. Review the file before you share it.
 
 Details: [diagnostics of the integration](../integration/architecture.md#diagnostics).

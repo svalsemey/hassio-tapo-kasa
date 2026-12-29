@@ -1062,6 +1062,7 @@
     "setFirmwareAutoUpgradeConfig": {},
     "formatSdCard": {},
     "checkFirmwareVersionByCloud": {},
+    "startFirmwareUpgrade": {},
     "getAllChnInfo": -40106,
     "getVehicleDetectionConfig": {
       "vehicle_detection": {

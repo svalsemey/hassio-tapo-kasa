@@ -128,7 +128,7 @@ its capabilities are only known at run time, from the components it lists
 (see [capability detection](#capability-detection)). The integration never
 relies on the model name: two models with the same name but different
 hardware or firmware can differ, and the same feature is detected the same
-way on every model. The status is the one of the integration, version 0.0.3.
+way on every model. The status is the one of the integration, version 0.0.4.
 
 ### Cameras
 
@@ -727,7 +727,11 @@ module sits at the top level of the request, beside `method`, without
 {"method": "do", "cloud_config": {"fw_download": "null"}}
 ```
 
-They reach sections no named method covers. A `get` of a section the
+They reach sections no named method covers. Firmware that takes only batches
+refuses them whatever their section, since a verb is no method a batch can
+hold: a C260 on firmware 1.3.2, with the TPAP login, refuses the `do` above as
+invalid parameters, and its [firmware installation](system.md#installing) goes
+through a named method. A `get` of a section the
 firmware does not have answers an empty module (`{"function": {}}`) rather
 than an error. A hub omits `error_code` in the answers of these verbs.
 
@@ -837,9 +841,10 @@ Request: `{"system": {"name": "sys"}}`. Answer:
 upgrade; `upgrade_info` holds the offer the device received at its last
 cloud check (`checkFirmwareVersionByCloud`): an empty `version` means no
 offer. Unconfirmed: the meaning of each `type` value (0 when nothing is
-offered); answers with an offer would confirm it. The installation is the
-native `do` verb with `{"cloud_config": {"fw_download": "null"}}` (the text
-`null`, not a JSON null); a battery camera whose battery is too low refuses
+offered); answers with an offer would confirm it. The installation is
+`startFirmwareUpgrade` with `{"cloud_config": {"fw_download": "null"}}` (the
+text `null`, not a JSON null), or the native `do` verb with the same content on
+firmware without that method; a battery camera whose battery is too low refuses
 it with `-90404`. Details in [system.md](system.md).
 
 ### Scheduled reboot: `getReboot`
@@ -866,7 +871,8 @@ version 2). On older firmware and on hubs the section also carries
 
 Request: `{"lens_mask": {"name": ["lens_mask_info"]}}`. Answer:
 `{"lens_mask": {"lens_mask_info": {"enabled": "off"}}}`. `on` masks the
-lens: no video, no detection. See [image-and-light.md](image-and-light.md#privacy-mode).
+lens: the pictures show nothing of the view. See
+[image-and-light.md](image-and-light.md#privacy-mode).
 
 ### Privacy zones: `getCoverConfig`
 
@@ -1311,7 +1317,7 @@ them:
 
 ## How the integration models a camera
 
-This section describes version 0.0.3 of the integration. The code organisation
+This section describes version 0.0.4 of the integration. The code organisation
 and the map of every entity to its read and write are in
 [architecture.md](../../integration/architecture.md).
 

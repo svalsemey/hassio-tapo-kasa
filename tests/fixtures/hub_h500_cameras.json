@@ -354,6 +354,7 @@
     "setDiagnoseMode": {},
     "setFirmwareAutoUpgradeConfig": {},
     "checkFirmwareVersionByCloud": {},
+    "startFirmwareUpgrade": {},
     "formatSdCard": -52409,
     "getChildDeviceList": {
       "start_index": 0,

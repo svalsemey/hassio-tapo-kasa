@@ -289,6 +289,11 @@ Camera account refused or stream not opened:
   the H.265 video of 4K cameras: enable the *SD stream* camera and show that
   one. A WebRTC server that runs on another machine than Home Assistant cannot
   read the live video either.
+- The live video is black: *Privacy mode* is on. Switch it off, and the view
+  comes back by itself.
+- *Camera … is off* in the log, and a live video that does not open: *Privacy
+  mode* is on, which turns the camera off in Home Assistant. Switch it off, then
+  close the video and open it again.
 - *The camera gave no picture, try again later*: neither the media service of
   the device nor its stream gave a still. The device is asked again after one
   minute, or ten for a battery camera.
@@ -579,6 +584,11 @@ Entities unavailable or actions refused:
 - The pan and tilt buttons, the presets and the patrol are unavailable while
   privacy mode is on, and the format button while no memory card is
   inserted.
+- *The battery is too low to update the firmware*: charge the camera, then
+  install the firmware again.
+- *The device did not install the new firmware*: the camera restarted, or gave
+  up, with the firmware it had. Try again later, or install it with the Tapo
+  app.
 - *The hub reports the device as offline*: the camera paired with the hub is
   out of its reach.
 - Errors such as *The motor of the camera is busy*, *The camera cannot turn

@@ -669,6 +669,7 @@
     "setDiagnoseMode": {},
     "setFirmwareAutoUpgradeConfig": {},
     "checkFirmwareVersionByCloud": {},
+    "startFirmwareUpgrade": {},
     "formatSdCard": -52409
   },
   "children": {
@@ -1189,6 +1190,7 @@
           }
         },
         "checkFirmwareVersionByCloud": {},
+        "startFirmwareUpgrade": {},
         "do": {}
       }
     },

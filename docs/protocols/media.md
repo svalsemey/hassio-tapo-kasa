@@ -374,8 +374,10 @@ debug line after that, and the return of the video is told at info level when
 a warning was. While privacy mode is on, a stream without a picture is only
 told at debug level; a failure that follows once it is off is a warning.
 Privacy mode is the one of the latest refresh, up to 30 seconds old: a lens
-masked from the Tapo app may be warned of. Unconfirmed: whether a camera goes
-on sending pictures while its lens is masked; the log of a camera watched as
+masked from the Tapo app may be warned of. A C260 goes on sending pictures
+while its lens is masked, all black, so its stream does not stop (see
+[privacy mode](../devices/cameras/image-and-light.md#privacy-mode)).
+Unconfirmed: whether other models do the same; the log of one watched as
 privacy mode is switched on would tell.
 
 #### Limits of the relay
@@ -1803,7 +1805,8 @@ See [The speaker stream](#the-speaker-stream) for the exact bytes of
   and whether repeated calls to a device that serves no more viewers are what
   freezes the video of the session it serves.
 - The timing of the packets on models other than the C260.
-- Whether a camera sends pictures while privacy mode masks its lens.
+- Whether cameras other than the C260 send pictures while privacy mode masks
+  their lens.
 - How a device provisioned without a cloud account (C101 1.5.7) expects the
   media login, since it answers without a challenge.
 - Which devices announce `username="none"` in the key exchange.

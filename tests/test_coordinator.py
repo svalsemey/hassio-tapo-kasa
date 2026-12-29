@@ -241,7 +241,7 @@ ENTITY_READS: Final = frozenset(
         ("update.py", "_camera_auto_update", catalog.AUTO_UPGRADE),
         ("update.py", "_camera_failure", catalog.FIRMWARE_STATUS),
         ("update.py", "_camera_latest", catalog.FIRMWARE_LATEST),
-        ("update.py", "_camera_progress", catalog.FIRMWARE_STATUS),
+        ("update.py", "_camera_state", catalog.FIRMWARE_STATUS),
         ("update.py", "_smart_auto_update", catalog.SMART_AUTO_UPDATE),
         ("update.py", "_smart_downloaded", catalog.CHIME_FW_DOWNLOAD),
         ("update.py", "_smart_downloaded", catalog.SMART_FW_DOWNLOAD),

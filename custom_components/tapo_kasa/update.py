@@ -52,7 +52,11 @@ firmware. After that it waits, and the firmware can be installed from Home
 Assistant. A device a hub pairs that already runs the version offered is
 done with it, whatever state the hub still reports for it.
 
-The firmware is installed from Home Assistant on the devices that allow it.
+The firmware is installed from Home Assistant on the devices that allow it. A
+device of the camera dialect is asked by the method made for the installation,
+since firmware that takes only batches of methods refuses the generic verb of
+the dialect, and by that verb when it does not take the method.
+
 The action waits for the end of the upgrade: it reads the device every few
 seconds, keeps the entity available while the device restarts, and ends
 when the device runs another firmware, when it came back from a restart or
@@ -107,6 +111,8 @@ from .client import (
     SUB_GHZ_KINDS,
     TapoKasaDeviceError,
     TapoKasaError,
+    TapoKasaInvalidParamsError,
+    TapoKasaMethodError,
     TapoKasaPriority,
     TapoKasaQuery,
     TapoKasaRequest,
@@ -142,8 +148,18 @@ _OFFER: Final = ("cloud_config", "upgrade_info")
 # dialect.
 _UPGRADE_STATUS: Final = ("cloud_config", "upgrade_status")
 
-# State of the upgrade machinery of a camera that is not upgrading.
+# Path of the order to install the firmware offered, in the write of the
+# camera dialect.
+_INSTALL_SECTION: Final = ("cloud_config", "fw_download")
+
+# Classes of the refusals by which a device tells that it does not take a
+# request at all.
+_UNSUPPORTED: Final = (TapoKasaMethodError, TapoKasaInvalidParamsError)
+
+# State of the upgrade machinery of a camera that is not upgrading, and the
+# states known with the one it keeps from the request to its restart.
 _IDLE_STATE: Final = "normal"
+_CAMERA_STATES: Final = frozenset({_IDLE_STATE, "upgrading"})
 
 # States of the firmware download of a SMART device that is not idle, which
 # reports 0: downloading, in two states, downloaded and held until the
@@ -251,18 +267,33 @@ def _release_notes(
     )
 
 
+def _camera_state(snapshot: TapoKasaSnapshot) -> object:
+    """Return the state of the upgrade machinery of a camera as it reports it."""
+    return snapshot.get(catalog.FIRMWARE_STATUS, *_UPGRADE_STATUS, "state")
+
+
 def _camera_progress(snapshot: TapoKasaSnapshot) -> bool:
     """Tell whether a device of the camera dialect reports an upgrade under way.
 
     The upgrade machinery of a camera reports a state other than idle, and a
     hub reports for each paired camera whether it is updating.
     """
-    return snapshot.get(catalog.FIRMWARE_STATUS, *_UPGRADE_STATUS, "state") not in (
-        None,
-        _IDLE_STATE,
-    ) or (
-        snapshot.get(catalog.DEVICE_INFO, "device_info", "basic_info", "updating")
+    return (
+        _camera_state(snapshot) not in (None, _IDLE_STATE)
+        or snapshot.get(catalog.DEVICE_INFO, "device_info", "basic_info", "updating")
         is True
+    )
+
+
+def _camera_unknown(snapshot: TapoKasaSnapshot) -> str | None:
+    """Return the state of the upgrade machinery of a camera when it is not known.
+
+    It counts as an upgrade under way, like any state other than idle.
+    """
+    return (
+        None
+        if (state := as_label(_camera_state(snapshot))) in _CAMERA_STATES
+        else state
     )
 
 
@@ -423,8 +454,9 @@ class TapoKasaUpdateEntityDescription(
     ask the vendor cloud for new firmware, sent on a schedule and on demand,
     or the read of the offer, which the device makes daily on its own and
     the entity on demand only. install is the request that installs the
-    firmware offered, a verb of the camera dialect with native; the entity
-    offers no installation without it.
+    firmware offered; the entity offers no installation without it.
+    generic_install is the same request as a verb of the camera dialect, for
+    a device that does not take the first one.
     """
 
     latest_fn: Callable[[TapoKasaSnapshot], str | None]
@@ -434,11 +466,11 @@ class TapoKasaUpdateEntityDescription(
     downloaded_fn: Callable[[TapoKasaSnapshot], timedelta | None] | None = None
     failure_fn: Callable[[TapoKasaSnapshot], TapoKasaTranslation | None] | None = None
     awaiting_fn: Callable[[TapoKasaSnapshot], bool] | None = None
-    unknown_fn: Callable[[TapoKasaSnapshot], int | None] | None = None
+    unknown_fn: Callable[[TapoKasaSnapshot], int | str | None] | None = None
     auto_update_fn: Callable[[TapoKasaSnapshot], bool] | None = None
     check: TapoKasaRequest | TapoKasaQuery
     install: TapoKasaRequest | None = None
-    native: bool = False
+    generic_install: TapoKasaRequest | None = None
 
 
 # Firmware entity of the hubs of the SMART vocabulary and of the devices
@@ -483,6 +515,7 @@ UPDATES: Final = (
         ),
         progress_fn=_camera_progress,
         failure_fn=_camera_failure,
+        unknown_fn=_camera_unknown,
         auto_update_fn=_camera_auto_update,
         # The devices expect the text null, not a JSON null.
         check=catalog.write_request(
@@ -491,11 +524,10 @@ UPDATES: Final = (
             "check_fw_version",
             value="null",
         ),
-        install=TapoKasaRequest(
-            method="do",
-            params=catalog.nest("cloud_config", "fw_download", value="null"),
+        install=catalog.write_request(
+            "startFirmwareUpgrade", *_INSTALL_SECTION, value="null"
         ),
-        native=True,
+        generic_install=catalog.write_request("do", *_INSTALL_SECTION, value="null"),
     ),
     _SMART_FIRMWARE,
     # Without an installation, Home Assistant files the entity of a chime
@@ -904,22 +936,42 @@ class TapoKasaUpdate(TapoKasaEntity, UpdateEntity):
     async def _async_start(self) -> None:
         """Ask the device to install the firmware offered.
 
-        A camera that refuses because its battery is too low says so with a
-        code of its own.
+        A camera whose battery is too low says so with a code of its own.
         """
-        description, device = self.entity_description, self.coordinator.device
-        assert description.install is not None
-        install = description.install
         try:
-            await (
-                device.async_native(install.method, install.params or {})
-                if description.native
-                else device.async_call(install.method, install.params)
-            )
+            await self._async_order()
         except TapoKasaDeviceError as err:
             if err.code == _CODE_LOW_ENERGY:
                 raise HomeAssistantError(**translation("update_low_battery")) from err
             raise
+
+    async def _async_order(self) -> None:
+        """Send the request that installs the firmware, or else the generic one.
+
+        The generic request follows a refusal of the first one as unknown or
+        for its values, which leaves no doubt that the device started
+        nothing. When the device takes neither, the first refusal is raised:
+        firmware that has the method refuses the generic verb whatever the
+        reason the method was refused for.
+        """
+        description, device = self.entity_description, self.coordinator.device
+        install = description.install
+        assert install is not None
+        try:
+            await device.async_call(install.method, install.params)
+        except _UNSUPPORTED as refusal:
+            if (generic := description.generic_install) is None:
+                raise
+            _LOGGER.debug(
+                "%s refused %s, the generic request is sent: %s",
+                device.info.name,
+                install.method,
+                refusal,
+            )
+            try:
+                await device.async_native(generic.method, generic.params or {})
+            except _UNSUPPORTED as err:
+                raise refusal from err
 
 
 async def async_setup_entry(

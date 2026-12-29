@@ -13,7 +13,7 @@ and the three lamps a camera may carry: the white lamp (shown as a spotlight),
 the floodlight and the night light. For each setting it gives the requests,
 their members with type, range and enumeration, the models and firmware
 differences, the known quirks, and what the integration does with it in
-version 0.0.3.
+version 0.0.4.
 
 Pan, tilt, presets, patrols and tracking are in [ptz.md](ptz.md). Detections
 are in [detection.md](detection.md), the siren and light alarm in
@@ -220,9 +220,9 @@ The rules are those of `custom_components/tapo_kasa/entity.py`
 
 ## Privacy mode
 
-Privacy mode masks the lens: the camera stops showing an image (live view,
-stills and recordings) until it is switched off. The device calls it the
-lens mask.
+Privacy mode masks the lens: the camera shows nothing of its view (live view,
+stills and recordings) until it is switched off. The device calls it the lens
+mask.
 
 | Item | Value |
 |---|---|
@@ -237,6 +237,11 @@ Effects of privacy mode on other functions:
   while privacy mode is on (see [ptz.md](ptz.md#privacy-mode-and-the-motor)).
   The legacy motor capability of the C200 says so with `lens_mask_no_moving`
   `"1"`.
+- A C260 keeps its RTSP streams open: it goes on sending pictures at its usual
+  rate, entirely black, in high and in standard definition, and shows its view
+  again in the same session once privacy mode is off. Unconfirmed: whether
+  other models do the same; the live video of one watched as privacy mode is
+  switched on would tell.
 - Some image actions are refused with the same code `-64324`. Unconfirmed:
   which ones; a write of each image setting while privacy mode is on would
   tell.
@@ -257,7 +262,7 @@ What the integration does:
 | Entity | Behaviour | Status |
 |---|---|---|
 | Switch `privacy_mode` (Privacy mode), configuration category | Reads `LENS_MASK` at `lens_mask.lens_mask_info.enabled`; on when `"on"`. Writes `setLensMaskConfig` with `"on"` or `"off"` (`switch.py`, `SWITCHES`). | Implemented |
-| Camera entities | Shown on while privacy mode is off. Turning a camera entity off switches privacy mode on, turning it on switches it off. The on/off feature is offered only while the device reports privacy mode (`camera.py`, `TapoKasaCamera._apply`, `async_turn_on`, `async_turn_off`). | Implemented |
+| Camera entities | Shown on while privacy mode is off. Turning a camera entity off switches privacy mode on, turning it on switches it off. Home Assistant opens no live video of a camera that is off: it answers "Camera <entity> is off" and logs it as an error. A live video already shown goes on, black, on a C260. The on/off feature is offered only while the device reports privacy mode (`camera.py`, `TapoKasaCamera._apply`, `async_turn_on`, `async_turn_off`). | Implemented |
 | Pan and tilt buttons, preset and patrol selects, calibration button | Unavailable while privacy mode is on (`entity.py`, `privacy_off`). | Implemented |
 | Error `-64324` | Raised as the translated error `privacy_mode_on` ("The device refuses this request while privacy mode is on") (`failures.py`, `_REFUSAL_KEYS`). | Implemented |
 

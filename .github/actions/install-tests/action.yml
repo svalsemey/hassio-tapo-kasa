@@ -28,3 +28,10 @@ runs:
         uv pip install pytest-homeassistant
         folder="$(python -c 'from importlib.util import find_spec; print(*find_spec("homeassistant").submodule_search_locations)')"
         uv pip install --requirement "${REQUIREMENTS}" --constraint "${folder}/package_constraints.txt"
+    # Importing the camera integration of Home Assistant loads this library of
+    # the system, whose absence it reports as an error.
+    - name: Install the JPEG library of the camera integration
+      shell: bash
+      run: |
+        sudo apt-get update --quiet
+        sudo apt-get install --quiet --yes --no-install-recommends libturbojpeg0

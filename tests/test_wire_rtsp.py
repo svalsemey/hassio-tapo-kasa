@@ -649,17 +649,20 @@ async def test_slow() -> None:
     reader = await _watch(camera)
     assert loop.time() - began >= 4 * 0.019
 
+    # No delay of the machine reaches an answer due in a minute, which would
+    # still be waiting at the end of the test if the end did not cancel it.
     camera.requests.clear()
+    camera.slow = 60
     asked = asyncio.create_task(reader.async_request("OPTIONS", ADDRESS))
     await async_settle()
     assert not asked.done()
     reader.close()
     with pytest.raises(ConnectionResetError):
         await asked
-    await asyncio.sleep(0.03)
     assert not camera.requests
 
     # The answer to a request given up is not taken for the one to the next.
+    camera.slow = 0.02
     reader = FakeRtspReader(camera.accept)
     await reader.async_connect(ADDRESS)
     with pytest.raises(TimeoutError):

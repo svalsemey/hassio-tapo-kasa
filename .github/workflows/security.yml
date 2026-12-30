@@ -1,0 +1,28 @@
+name: Security
+
+# Runs every day, since a vulnerability is published without any change here.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Security
+    permissions:
+      contents: read
+      security-events: write
+    uses: svalsemey/hassio-harness/.github/workflows/security.yml@83ebb2a7d7c71cf587ff4e56b7eee372ba3b48b8 # v1.2.1
+    with:
+      domain: tapo_kasa

@@ -1,20 +1,17 @@
-# Test dependencies, aligned with the minimum supported Home Assistant version.
-pytest-homeassistant==2026.11.3
-# The Bluetooth fixture of this pytest-homeassistant version patches
-# habluetooth.util.recover_adapter, which habluetooth 10 removed.
-habluetooth<10
+# Test dependencies. The latest pytest-homeassistant brings the latest stable
+# Home Assistant; the validation workflow also tests the minimum version.
+pytest-homeassistant[bluetooth]
 pytest-cov==7.1.0
 pytest-timeout==2.4.0
 hypothesis==6.177.3
 mypy==2.5.0
 types-defusedxml==0.7.0.20261226
 # Requirements of the camera, stream and ffmpeg integrations this one depends
-# on, pinned as in the minimum supported Home Assistant version: the tests set
-# these integrations up without installing their requirements. av is raised to
-# 19.0.2 because 19.0.0 was yanked for a memory corruption in audio decoding.
-PyTurboJPEG==1.8.3
-av==19.0.2
-numpy==2.3.2
-ha-ffmpeg==3.2.2
+# on, at the versions Home Assistant pins: the tests set these integrations up
+# without installing their requirements.
+PyTurboJPEG
+av
+numpy
+ha-ffmpeg
 # Integration requirements (manifest.json), installed explicitly for the tests.
 defusedxml==0.7.1

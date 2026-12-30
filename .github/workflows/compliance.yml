@@ -1,0 +1,55 @@
+name: Compliance
+
+# Nothing taken from third-party device dumps is committed: neither the
+# masking tokens of their recorder (listed on purpose by the meta-test of the
+# fixtures), nor their licence text, nor their fixture tree, and the
+# conformance replay neither caches nor uploads them.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dumps:
+    name: Third-party device dumps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check compliance
+        run: |
+          status=0
+          if git grep -n -I -E '#MASKED_(NAME|SSID)#|I01BU0tFRF9(OQU1F|TU0lE)Iw==|SCRUBBED_(CHILD_DEVICE_ID_|MAPDATA#)' -- . ':(exclude)tests/test_fixtures.py'; then
+            echo "::error::Masking tokens of third-party device dumps found"
+            status=1
+          fi
+          if git grep -n -I -E 'GNU General Public Licen[s]e'; then
+            echo "::error::Licence text of the GPL found"
+            status=1
+          fi
+          if git ls-files | grep -E '^tests/fixtures/(smart|smartcam|iot)/'; then
+            echo "::error::Fixture tree of third-party device dumps found"
+            status=1
+          fi
+          action=.github/actions/install-tests/action.yml
+          if grep -n -E 'actions/(cache|upload-artifact)|enable-cache' .github/workflows/conformance.yml \
+            || grep -n -E 'actions/(cache|upload-artifact)' "$action" \
+            || ! grep -q -E '^ +enable-cache: false$' "$action"; then
+            echo "::error::The conformance replay caches or uploads files"
+            status=1
+          fi
+          exit "$status"

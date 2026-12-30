@@ -1,0 +1,10 @@
+# Written by Copier, never edited by hand.
+_commit: v1.2.1
+_src_path: https://github.com/svalsemey/hassio-harness.git
+coverage: 100
+domain: tapo_kasa
+import_module: client
+name: Tapo / Kasa
+repository: svalsemey/hassio-tapo-kasa
+run_tests: true
+skeleton: false

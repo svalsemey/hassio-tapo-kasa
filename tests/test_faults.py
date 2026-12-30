@@ -2062,6 +2062,7 @@ async def _async_run_plan(
     return clean
 
 
+@pytest.mark.long
 @pytest.mark.timeout(LONG_TEST_TIMEOUT)
 @pytest.mark.parametrize(("fixture_name", "scenario", "written"), CASES)
 async def test_faults_of_each_family(

@@ -14,10 +14,11 @@ entry, whose processes take too much memory to share a runner, are left out of
 that job for one with a runner per set of hubs, whose list is held to the one
 of the test.
 
-The workflow of every change fails when a module of the integration is not
-covered in full, branches included. Its check is taken from the workflow
-file and run on coverage reports written by hand, so that a lower floor
-cannot come back unnoticed.
+A change fails when a module of the integration is not covered in full,
+branches included. The floor of the coverage report applies to the total of
+the modules, and coverage takes a floor of 100 as an exact total, which a
+single line or branch left untested in any of them misses: the floor and the
+measure are held here, so that a lower one cannot come back unnoticed.
 
 Every constant of the integration and of the suite is declared final in the
 bare form and takes its type from its value, so that the two forms of the
@@ -32,17 +33,18 @@ report the integration.
 import ast
 from enum import EnumType
 from importlib import import_module
-import json
 from pathlib import Path
-import subprocess
-import sys
+import tomllib
+from types import SimpleNamespace
 from typing import Final
+from unittest.mock import Mock, patch
 
 from custom_components import tapo_kasa
 import pytest
 import yaml
 
 from . import test_hub_machine
+from .conftest import pytest_configure
 
 # Test modules of the suite, those of the conformance replay included.
 MODULES: Final = sorted(Path(__file__).parent.rglob("test_*.py"))
@@ -65,13 +67,10 @@ FINAL: Final = "Final"
 COMPONENTS: Final = "homeassistant.components."
 ARGUMENTS: Final = "ServiceArgument"
 
-# Workflow of every change, the step of its tests job that checks the
-# coverage of each module, and the marks around the script that step passes
-# to Python on its standard input.
+# Workflow of every change, and the settings of the tools, those of the
+# coverage included.
 WORKFLOW: Final = ROOT / ".github" / "workflows" / "validate.yml"
-COVERAGE_STEP: Final = "Check the coverage of each module"
-SCRIPT_START: Final = "<<'PY'\n"
-SCRIPT_END: Final = "\nPY"
+PROJECT: Final = ROOT / "pyproject.toml"
 
 # Workflow of the nightly run, and the test its job of the property tests
 # leaves to the job that plays each set of hubs on a runner of its own.
@@ -80,9 +79,6 @@ HISTORIES: Final = (
     "tests/test_hub_machine.py::"
     f"{test_hub_machine.test_random_histories_of_a_hub_entry.__name__}"
 )
-
-# Directory of the integration as the coverage report names its modules.
-PACKAGE: Final = "custom_components/tapo_kasa/"
 
 # Function of Hypothesis that runs a state machine, and the decorator by
 # which the test that calls it joins the nightly selection.
@@ -147,17 +143,6 @@ def _constant_arguments(tree: ast.Module) -> list[str]:
             if isinstance(enum, EnumType) and name.endswith(ARGUMENTS)
         )
     ]
-
-
-def _coverage_check() -> str:
-    """Return the script by which the workflow checks the coverage of each module."""
-    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    run: str = next(
-        step["run"]
-        for step in jobs["tests"]["steps"]
-        if step.get("name") == COVERAGE_STEP
-    )
-    return run.partition(SCRIPT_START)[2].rpartition(SCRIPT_END)[0]
 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda module: module.stem)
@@ -265,50 +250,50 @@ def test_constant_argument_is_found() -> None:
     ) == ["ATTR_OPTION"]
 
 
+def test_every_module_is_covered_in_full() -> None:
+    """Test that a change that leaves a line or a branch untested fails.
+
+    The arguments the workflow passes to pytest replace those of the shared
+    one, the measure of the coverage included, and could replace the floor.
+    """
+    coverage = tomllib.loads(PROJECT.read_text(encoding="utf-8"))["tool"]["coverage"]
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+    assert coverage["run"] == {"branch": True, "source": [tapo_kasa.__name__]}
+    assert coverage["report"]["fail_under"] == 100
+    arguments = jobs["validate"]["with"]["pytest-args"].split()
+    assert "--cov" in arguments
+    assert not [
+        argument
+        for argument in arguments
+        if argument.startswith(("--cov-fail-under", "--no-cov"))
+    ]
+
+
 @pytest.mark.parametrize(
-    ("percents", "short"),
+    ("version", "selected", "run"),
     [
+        pytest.param("2026.12.4", "", "not exhaustive", id="stable"),
+        pytest.param("2027.1.0b2", "", "not exhaustive", id="beta"),
         pytest.param(
-            {"coordinator.py": 100.0, "client/device.py": 100.0}, [], id="complete"
+            "2027.2.0.dev0", "", "not exhaustive and not long", id="development"
+        ),
+        pytest.param("2026.12.4", "exhaustive", "exhaustive", id="fault_plan"),
+        pytest.param(
+            "2027.2.0.dev0",
+            "hypothesis",
+            "(hypothesis) and not exhaustive",
+            id="properties",
         ),
         pytest.param(
-            {"coordinator.py": 96.0, "hub_events.py": 100.0},
-            ["coordinator.py"],
-            id="module",
-        ),
-        pytest.param(
-            {"client/device.py": 99.5, "config_flow.py": 99.9, "entity.py": 100.0},
-            ["client/device.py", "config_flow.py"],
-            id="client_and_flow",
+            "2026.12.4", "not long", "(not long) and not exhaustive", id="quick"
         ),
     ],
 )
-def test_coverage_check(
-    tmp_path: Path, percents: dict[str, float], short: list[str]
-) -> None:
-    """Test that the workflow fails a change that leaves any module partly covered.
+def test_tests_left_out_unless_selected(version: str, selected: str, run: str) -> None:
+    """Test which tests a run leaves out, by version and by selection."""
+    config = Mock(option=SimpleNamespace(markexpr=selected))
+    with patch("tests.conftest.__version__", version):
+        pytest_configure(config)
 
-    The check names every module short of full coverage, and only those.
-    """
-    (tmp_path / "coverage.json").write_text(
-        json.dumps(
-            {
-                "files": {
-                    f"{PACKAGE}{name}": {"summary": {"percent_covered": percent}}
-                    for name, percent in percents.items()
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
-    done = subprocess.run(
-        [sys.executable, "-I", "-c", _coverage_check()],
-        cwd=tmp_path,
-        capture_output=True,
-        check=False,
-        text=True,
-        timeout=60,
-    )
-
-    assert (done.returncode, done.stderr) == (1 if short else 0, "")
-    assert [name for name in percents if f"{PACKAGE}{name}:" in done.stdout] == short
+    assert config.option.markexpr == run

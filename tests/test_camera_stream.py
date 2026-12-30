@@ -462,11 +462,15 @@ async def test_video_begins_with_the_first_group(
     async with asyncio.timeout(10):
         assert (await opened).status == HTTPStatus.OK
 
+    # The segment being made is listed from its first part on, and the stream
+    # integration takes its time to cut the others from what it holds.
     playlist = await _playlist(client, master)
+    async with asyncio.timeout(10):
+        while sum(part.duration for part in playlist.parts) < 2:
+            playlist = await _playlist(client, master)
     assert len(playlist.segments) == 1
     assert max(_holes(playlist)) < 0.001
     assert "#EXT-X-START:TIME-OFFSET=-2.000" in playlist.text
-    assert sum(part.duration for part in playlist.parts) >= 2
 
 
 @pytest.mark.parametrize("codec", ["H264", "H265"])

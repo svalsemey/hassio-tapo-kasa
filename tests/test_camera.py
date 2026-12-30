@@ -469,10 +469,12 @@ async def test_stream_asked_for_as_the_former_one_ends(
     relay.address.assert_not_called()
     relay.hang_up.assert_not_called()
 
-    relay.hang_up.side_effect = lambda _: relay.address.assert_not_called()
+    given: list[int] = []
+    relay.hang_up.side_effect = lambda _: given.append(relay.address.call_count)
     stopped.set()
     assert all(await asked)
     relay.hang_up.assert_called_once_with(TapoKasaStream.HD)
+    assert given == [0]
 
 
 async def test_camera_that_leaves_as_its_stream_ends(

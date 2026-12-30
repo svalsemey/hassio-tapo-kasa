@@ -1080,7 +1080,13 @@ EVENTS: Final = st.lists(
     max_size=40,
 )
 
+# Seconds the lives of a stream may take: hundreds of them come close to the
+# time limit of a single test on a shared runner, and the nightly profile plays
+# thousands.
+LIVES_TIMEOUT: Final = 3600
 
+
+@pytest.mark.timeout(LIVES_TIMEOUT)
 @given(events=EVENTS, eager=st.booleans())
 def test_any_life_of_a_stream(
     events: list[tuple[str | float, int | None]], eager: bool

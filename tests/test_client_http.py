@@ -659,16 +659,20 @@ def test_tls_context_is_built_once() -> None:
 
 
 def test_tls_context_settings() -> None:
-    """Test the absence of verification and the suites added to the defaults."""
+    """Test the absence of verification and the suites added to the defaults.
+
+    Some builds of Python enable these suites by default: they keep their place.
+    """
     context = http._tls_context()
     default = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
     assert context.verify_mode is ssl.CERT_NONE
     assert context.check_hostname is False
-    assert [cipher["name"] for cipher in context.get_ciphers()] == [
-        *(cipher["name"] for cipher in default.get_ciphers()),
-        *LEGACY_CIPHERS,
-    ]
+    assert [cipher["name"] for cipher in context.get_ciphers()] == list(
+        dict.fromkeys(
+            (*(cipher["name"] for cipher in default.get_ciphers()), *LEGACY_CIPHERS)
+        )
+    )
     assert context.minimum_version is default.minimum_version
     assert context.security_level == default.security_level
 

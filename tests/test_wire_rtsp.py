@@ -1267,16 +1267,14 @@ async def test_transport_closed(pair: Pair) -> None:
     assert len(far.received) == LOAD
     assert near.events == ["made", "lost None"]
     assert far.events == ["made", "eof", "lost None"]
-    near.transport.write(b"too late")
-    near.transport.abort()
-    await asyncio.sleep(0.01)
-    assert len(far.received) == LOAD
-    assert near.events == ["made", "lost None"]
 
 
 @pytest.mark.parametrize("closing", [False, True])
 async def test_transport_aborted(pair: Pair, closing: bool) -> None:
-    """Test that aborting ends at once and loses what was not read."""
+    """Test that aborting ends at once and loses what was not read.
+
+    What is asked of the connection afterwards changes nothing.
+    """
     near, far = await pair()
     far.transport.pause_reading()
     near.transport.write(bytes(LOAD))
@@ -1287,10 +1285,14 @@ async def test_transport_aborted(pair: Pair, closing: bool) -> None:
     await async_until(lambda: len(near.events) == 2)
     assert near.events == ["made", "lost None"]
     assert far.events == ["made"]
+    near.transport.write(b"too late")
+    near.transport.abort()
 
     far.transport.resume_reading()
     await async_until(lambda: len(far.events) > 1)
     assert len(far.received) < LOAD
+    assert not far.received.endswith(b"too late")
+    assert near.events == ["made", "lost None"]
 
 
 async def test_transport_aborted_after_a_word(pair: Pair) -> None:

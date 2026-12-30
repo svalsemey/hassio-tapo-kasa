@@ -1,0 +1,30 @@
+name: Install the tests
+description: Python environment that holds the tests and the latest stable Home Assistant
+
+# The workflows that belong to this integration install the tests here. The
+# shared ones install them by themselves, at the same versions.
+
+inputs:
+  requirements:
+    description: Requirements file of the tests, read with the files it includes
+    default: requirements_test.txt
+
+runs:
+  using: composite
+  steps:
+    - name: Set up uv and Python
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.14"
+        activate-environment: true
+        enable-cache: false
+    # The latest pytest-homeassistant brings the latest stable Home Assistant,
+    # whose package constraints give the versions of all the other packages.
+    - name: Install the tests with the packages of Home Assistant
+      shell: bash
+      env:
+        REQUIREMENTS: ${{ inputs.requirements }}
+      run: |
+        uv pip install pytest-homeassistant
+        folder="$(python -c 'from importlib.util import find_spec; print(*find_spec("homeassistant").submodule_search_locations)')"
+        uv pip install --requirement "${REQUIREMENTS}" --constraint "${folder}/package_constraints.txt"

@@ -1,43 +1,26 @@
-name: Requirements installability
+name: Requirements
 
 on:
   pull_request:
     paths:
-      - "custom_components/tapo_kasa/manifest.json"
-      - ".github/workflows/requirements.yml"
+      - .github/workflows/requirements.yml
+      - custom_components/tapo_kasa/manifest.json
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "11 6 * * 1"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  install:
-    name: ${{ matrix.ha }} / ${{ matrix.platform }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ha: ["stable", "beta"]
-        platform: ["linux/amd64", "linux/arm64"]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
-
-      - name: Extract requirements from the manifest
-        run: jq -r '.requirements[]' custom_components/tapo_kasa/manifest.json > requirements_manifest.txt
-
-      - name: Install and import inside the official Home Assistant image
-        run: |
-          docker run --rm --platform "${{ matrix.platform }}" \
-            -v "${PWD}/requirements_manifest.txt:/tmp/requirements.txt:ro" \
-            -v "${PWD}/custom_components:/config/custom_components:ro" \
-            "ghcr.io/home-assistant/home-assistant:${{ matrix.ha }}" \
-            sh -ec '
-              python3 --version
-              python3 -m uv pip install --index-strategy unsafe-first-match --upgrade \
-                --constraint /usr/src/homeassistant/homeassistant/package_constraints.txt \
-                --requirement /tmp/requirements.txt
-              cd /config && python3 -c "import custom_components.tapo_kasa.client"
-            '
+  requirements:
+    name: Requirements
+    permissions:
+      contents: read
+    uses: svalsemey/hassio-harness/.github/workflows/requirements.yml@83ebb2a7d7c71cf587ff4e56b7eee372ba3b48b8 # v1.2.1
+    with:
+      domain: tapo_kasa
+      module: client

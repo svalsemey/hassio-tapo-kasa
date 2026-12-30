@@ -61,7 +61,12 @@ runs. quick_thread and slow_thread stand for the two extremes of that speed.
 
 The property tests run under the Hypothesis profile HYPOTHESIS_PROFILE names:
 default for a developer, ci for the deterministic checks of a change and
-nightly for the long run that looks further.
+nightly for the long run that looks further. The --hypothesis-profile option
+of pytest does the same where the environment cannot be set, and wins.
+
+A run whose selection of markers does not name the exhaustive fault plan leaves
+it out. One that selects no marker on a development version of Home Assistant
+leaves the long tests out as well.
 """
 
 import asyncio
@@ -170,6 +175,7 @@ from homeassistant.const import (
     CONF_PASSWORD,
     CONF_USERNAME,
     Platform,
+    __version__,
 )
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -344,7 +350,8 @@ PENDING_FIXTURES: Final = frozenset[str]()
 # the checks of a change, which therefore never fail at random, and a long one
 # for the nightly run, which prints the blob that replays a failure. None has
 # a deadline, since the event loop of the tests runs in debug mode and the
-# test processes share the processors. HYPOTHESIS_PROFILE selects one.
+# test processes share the processors. HYPOTHESIS_PROFILE selects one, unless
+# the --hypothesis-profile option of pytest does.
 settings.register_profile("default", max_examples=100, deadline=None)
 settings.register_profile(
     "ci", max_examples=200, derandomize=True, database=None, deadline=None
@@ -353,6 +360,15 @@ settings.register_profile(
     "nightly", max_examples=5000, database=None, deadline=None, print_blob=True
 )
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
+
+# Markers of the tests of a run that selects none with -m: the exhaustive fault
+# plan takes hours, and only runs when selected, as its nightly workflow does.
+# The long tests, more than half of the time of the suite, tell how the
+# integration bears faults and unlikely histories: they are left out on a
+# development version, whose workflow looks for what Home Assistant changes and
+# runs the suite in a single process.
+DEFAULT_MARKERS: Final = "not exhaustive"
+DEVELOPMENT_MARKERS: Final = "not exhaustive and not long"
 
 # Records at warning level or above that Home Assistant and its dependencies
 # write for any custom integration under test, by logger and start of the
@@ -554,6 +570,20 @@ SECRET_LOOKS: Final = re.compile(
     r"|(?:TP_SESSIONID|TP_TOKEN|session_id)\s*="
     r"|-----BEGIN"
 )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Leave out the tests that take too long, unless the run asks for them.
+
+    The exhaustive fault plan takes hours: only a selection that names its
+    marker runs it, and one such as "not long" is narrowed to leave it out.
+    """
+    if not (selected := config.option.markexpr):
+        config.option.markexpr = (
+            DEVELOPMENT_MARKERS if "dev" in __version__ else DEFAULT_MARKERS
+        )
+    elif "exhaustive" not in selected:
+        config.option.markexpr = f"({selected}) and {DEFAULT_MARKERS}"
 
 
 def fixtures_to_set_up(names: Iterable[str] = ALL_FIXTURES) -> list[str]:

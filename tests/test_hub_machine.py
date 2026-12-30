@@ -4003,6 +4003,7 @@ def bench_fixture(
 
 
 @pytest.mark.hypothesis
+@pytest.mark.long
 @pytest.mark.timeout(MACHINE_TIMEOUT)
 @pytest.mark.parametrize("fixture_name", HUBS)
 def test_random_histories_of_a_hub_entry(bench: Bench) -> None:

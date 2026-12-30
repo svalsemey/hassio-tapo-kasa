@@ -1,0 +1,38 @@
+name: Fault plan
+
+# Nightly run of every fault of the fault plan at every step it applies to,
+# which takes hours: too long for each push and pull request. It has a
+# workflow of its own, since a push cancels the validation in progress.
+
+on:
+  schedule:
+    - cron: "5 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  faults:
+    name: Exhaustive fault plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tests
+        uses: ./.github/actions/install-tests
+      # One worker per logical processor, which shortens the run against one
+      # per physical core. The cases take from seconds to over an hour, and
+      # consecutive cases reach a worker by batches: an idle worker takes
+      # over the cases another one has not started yet. The slowest
+      # durations tell how close the cases come to their time limit.
+      - name: Run the exhaustive fault plan
+        env:
+          HYPOTHESIS_PROFILE: ci
+        run: >-
+          pytest -n logical --dist worksteal --durations=20
+          -m exhaustive tests/test_faults.py

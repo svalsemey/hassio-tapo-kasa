@@ -34,10 +34,9 @@ Thank you for your interest in improving Tapo / Kasa for Home Assistant.
 ## Tests
 
 - Tests use [`pytest-homeassistant`](https://pypi.org/project/pytest-homeassistant/),
-  released with Home Assistant; its version in `requirements_test.txt` matches
-  the minimum supported Home Assistant version (`homeassistant` in `hacs.json`).
-  Renovate only proposes its patch releases; raise it by hand together with that
-  minimum version, and regenerate the snapshots.
+  released with Home Assistant, and run on its latest stable version. The
+  validation workflow also runs them on the minimum supported version
+  (`homeassistant` in `hacs.json`), where it does not compare the snapshots.
 - The devices are simulated at the HTTP level: the real client runs on a session
   answered by the HTTP mock of Home Assistant. `tests/fake_device.py` describes
   what a device answers, and the `tests/wire_*.py` fakes perform the login and
@@ -45,13 +44,17 @@ Thank you for your interest in improving Tapo / Kasa for Home Assistant.
   made-up credentials, addresses and names: never commit data from a real
   device.
 - Entities and diagnostics are checked with snapshots (`tests/snapshots`); after
-  an intended change, regenerate them with `pytest --snapshot-update` and review
-  the diff.
-- Run them in a dedicated virtual environment:
+  an intended change or a new Home Assistant release, regenerate them with
+  `pytest --snapshot-update` and review the diff.
+- Run them in a dedicated virtual environment. The second installation brings
+  every package to the version Home Assistant pins; repeat both for a new
+  release:
 
   ```shell
   uv venv .venv --python 3.14
-  VIRTUAL_ENV=.venv uv pip install -r requirements_test.txt
+  VIRTUAL_ENV=.venv uv pip install -U -r requirements_test.txt
+  VIRTUAL_ENV=.venv uv pip install -r requirements_test.txt \
+    -c .venv/lib/python3.14/site-packages/homeassistant/package_constraints.txt
   .venv/bin/mypy
   .venv/bin/pytest --cov
   ```
@@ -68,14 +71,22 @@ Thank you for your interest in improving Tapo / Kasa for Home Assistant.
 - Branch coverage stays at 100% for every module of the integration: the
   validation workflow fails as soon as one module has a line or a branch that
   no test runs.
-- Four workflows run the tests on a schedule, further than for a pull request:
+- `validate.yml`, `preview.yml`, `security.yml`, `requirements.yml`,
+  `release.yml`, `FUNDING.yml`, `renovate.json` and `pyproject.toml` come from
+  [hassio-harness](https://github.com/svalsemey/hassio-harness): change what
+  every integration shares there. Local additions to these files survive the
+  updates. The in-depth tests of this integration have workflows of their own.
+- Six workflows run the tests on a schedule, five of them further than for a pull
+  request:
 
   | Workflow | When | What it runs | On a failure |
   |---|---|---|---|
-  | `validate.yml` | Every night | The checks of a pull request, and every fault at every step | The run fails |
+  | `validate.yml` | Every night | The checks of a pull request, on the latest Home Assistant | The run fails |
+  | `faults.yml` | Every night | Every fault of the fault plan at every step | The run fails |
   | `conformance.yml` | Every night, and before each release for the replay | The replay of answers captured from real devices, the property tests with many more examples, and the random histories of a hub entry | One issue is opened, or updated |
   | `flaky.yml` | Every night | The whole suite in three random orders, and fifty repetitions of the modules that depend the most on tasks, time and the registries | The run fails |
   | `mutation.yml` | Every week | Mutation testing of the client | The run fails when a mutant has no verdict, and an issue is opened, or updated, when a module loses more than two points |
+  | `preview.yml` | Every week | The tests on the development version of Home Assistant, without comparing the snapshots nor running the tests marked `long` | The run fails |
 
   A test that compares snapshots cannot be repeated, since a snapshot is named
   after the id of its test: deselect it by name in `flaky.yml` when its module
@@ -128,6 +139,19 @@ translation of each language.
   period; the body explains what changed and why.
 - The `version` of `manifest.json` is raised in the commit changing the
   integration; its release then takes the matching `vX.Y.Z` tag.
+
+## Releases
+
+1. Wait until the `validate.yml` run of the last commit of `main` has passed.
+2. Draft a release on GitHub whose tag is `v` followed by the `version` of
+   `manifest.json`, write its notes, and save it as a draft.
+3. Run `release.yml` by hand on `main`: it replays the answers captured from real
+   devices, checks the versions, adds the archive to the draft and publishes it,
+   which creates the tag.
+
+When `release.yml` fails for a temporary reason, run it again. When the failure
+needs a change, which a new Home Assistant can ask for as well, keep the draft,
+merge the fix, and start again from the first step.
 
 ## Reporting issues
 

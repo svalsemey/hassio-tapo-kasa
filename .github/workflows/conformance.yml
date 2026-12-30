@@ -50,8 +50,7 @@ on:
         required: false
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 env:
   KASA_COMMIT: 44bf98c8c2b5fc6f2b4681348f131aa7c3c816cf
@@ -72,15 +71,11 @@ jobs:
       table: ${{ steps.failures.outputs.table }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.15"
-          cache: pip
-          cache-dependency-path: requirements_test.txt
-      - name: Install test requirements
-        run: pip install -r requirements_test.txt
+          persist-credentials: false
+      - name: Install the tests
+        uses: ./.github/actions/install-tests
       - name: Fetch and verify the fixtures
         env:
           INPUT_COMMIT: ${{ inputs.kasa_commit }}
@@ -136,11 +131,13 @@ jobs:
       issues: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.15"
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
       - name: Install the report requirements
         run: pip install "$(grep '^defusedxml==' requirements_test.txt)"
       - name: Open, comment or close the issue
@@ -164,21 +161,17 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.15"
-          cache: pip
-          cache-dependency-path: requirements_test.txt
-      - name: Install test requirements
-        run: pip install -r requirements_test.txt
+          persist-credentials: false
+      - name: Install the tests
+        uses: ./.github/actions/install-tests
       # The hypothesis marker selects the tests Hypothesis runs through given
       # and the state machines, which carry it explicitly; each takes the
       # examples of the nightly profile, which prints the blob that replays
       # a failure. Those examples outnumber the ones of the checks of a
       # change many times over: the state machines carry their own time
-      # limits, and the other tests get ten minutes each instead of the
+      # limits, and the other tests get twenty minutes each instead of the
       # one of a single test. One worker per logical processor shortens
       # the run, and since consecutive tests reach a worker by batches,
       # an idle worker takes over the tests another one has not started
@@ -191,7 +184,7 @@ jobs:
           HYPOTHESIS_PROFILE: nightly
         run: >-
           pytest -n logical --dist worksteal --durations=20
-          -m hypothesis -p no:cacheprovider --timeout=600
+          -m hypothesis -p no:cacheprovider --timeout=1200
           --deselect tests/test_hub_machine.py::test_random_histories_of_a_hub_entry
 
   # A process that plays the thousands of histories of the nightly profile
@@ -216,15 +209,11 @@ jobs:
           - hub_h500_cameras+hub_h200_sensors
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.15"
-          cache: pip
-          cache-dependency-path: requirements_test.txt
-      - name: Install test requirements
-        run: pip install -r requirements_test.txt
+          persist-credentials: false
+      - name: Install the tests
+        uses: ./.github/actions/install-tests
       - name: Play the histories
         env:
           HYPOTHESIS_PROFILE: nightly

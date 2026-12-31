@@ -28,10 +28,11 @@ synchronization point, which asks the device to send the current state of
 every property again. Requests always go to the host the client was given,
 so that an answer cannot send the credentials elsewhere. The event service
 is reached on the port the client was given as well, while a pull point is
-reached on the port the device announces for it: cameras open a port of
-their own for each pull point. A pull point whose port refuses the
-connection is reached on the port of the client instead, which the client
-keeps for every pull point once the device answered there.
+reached on the port the device announces for it: some cameras open a port
+of their own for each pull point, others give every client the same one. A
+pull point whose port refuses the connection is reached on the port of the
+client instead, which the client keeps for every pull point once the device
+answered there.
 
 Each data item of a notification becomes one event. Topics are normalised
 and looked up, with the name of the data item, in a static table that gives
@@ -88,11 +89,12 @@ from .models import TapoKasaCredentials
 
 _LOGGER = logging.getLogger(__name__)
 
-# Lifetime in seconds asked for a subscription. A short lifetime keeps the
-# camera from piling up subscriptions that were never cancelled, since ONVIF
-# offers no way to list them and a camera stops serving events once its few
-# slots are taken.
-SUBSCRIPTION_LIFETIME: Final = 600.0
+# Lifetime in seconds asked for a subscription. One that was never cancelled,
+# as after a power cut, lives on for that long: ONVIF offers no way to list it,
+# it takes one of the few slots of the camera, and some firmware shares the
+# messages out between it and the subscriptions that are read. The lifetime
+# still leaves time to renew it after a pull the camera never answers.
+SUBSCRIPTION_LIFETIME: Final = 120.0
 
 # Longest wait in seconds of one pull for messages to arrive, and largest
 # number of messages one pull may return. Some firmware closes a connection

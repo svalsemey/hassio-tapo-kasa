@@ -1131,6 +1131,10 @@
       "title": "Laitteen {name} havaintoja ei vastaanoteta",
       "description": "{name} hylkää jatkuvasti havaintojensa tilauksen. Käynnistä laite uudelleen. Home Assistant yrittää edelleen, ja tämä ongelma häviää, kun havaintoja vastaanotetaan taas."
     },
+    "onvif_shared": {
+      "title": "Osa laitteen {name} havainnoista voi jäädä saamatta",
+      "description": "Jokin muukin näyttää vastaanottavan laitteen {name} havaintoja. Kukin havainto menee vain yhdelle vastaanottajalle, joten täällä osa saapuu myöhässä, jää saapumatta tai pysyy aktiivisena liian kauan.\n\n1. Etsi toinen Home Assistant, toinen integraatio, videotallennin tai valvontasovellus, joka on yhteydessä laitteeseen {name}.\n2. Säilytä niistä vain yksi. Jos haluat säilyttää sen toisen, poista laitteen {name} tunnistusanturit käytöstä täällä.\n3. Jos et löydä mitään, käynnistä laite uudelleen.\n\nTämä ongelma poistuu sen jälkeen yleensä kahdenkymmenen minuutin kuluessa."
+    },
     "login_scheme": {
       "title": "{name} vaihtoi kirjautumistapaansa",
       "description": "{name} muutti tapaa, jolla se hyväksyy kirjautumiset, esimerkiksi laiteohjelmiston päivityksen jälkeen, eikä Home Assistant voinut kirjautua uudella tavalla. Päivitä integraatio, määritä se uudelleen varmistaaksesi, että laitteen osoite on yhä oikea, ja tarkista TP-Link-tilisi Tapo-sovelluksessa. Tämä ongelma poistuu seuraavan onnistuneen kirjautumisen yhteydessä."

@@ -1131,6 +1131,10 @@
       "title": "As deteções de {name} não são recebidas",
       "description": "{name} continua a recusar a subscrição das suas deteções. Reinicie o dispositivo. O Home Assistant continua a tentar e este problema desaparece assim que as deteções voltarem a ser recebidas."
     },
+    "onvif_shared": {
+      "title": "Algumas deteções de {name} podem perder-se",
+      "description": "Parece que outra coisa também recebe as deteções de {name}. Cada uma chega a um único destinatário, pelo que aqui algumas chegam tarde, perdem-se ou ficam ativas demasiado tempo.\n\n1. Procure outro Home Assistant, outra integração, um gravador de vídeo ou uma aplicação de vigilância que se ligue a {name}.\n2. Mantenha apenas um deles. Para manter o outro, desative aqui os sensores de deteção de {name}.\n3. Se não encontrar nenhum, reinicie o dispositivo.\n\nEste problema desaparece então, normalmente, no prazo de vinte minutos."
+    },
     "login_scheme": {
       "title": "{name} mudou o seu método de início de sessão",
       "description": "{name} mudou a forma como aceita inícios de sessão, por exemplo após uma atualização do firmware, e o Home Assistant não conseguiu iniciar sessão com o novo método. Atualize a integração, reconfigure-a para garantir que o endereço do dispositivo continua correto e verifique a sua conta TP-Link na aplicação Tapo. Este problema desaparece no próximo início de sessão bem-sucedido."

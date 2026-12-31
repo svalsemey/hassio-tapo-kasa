@@ -987,6 +987,34 @@ async def test_nothing_sensitive_survives(
 
 
 @pytest.mark.parametrize("stream_account", [False, True])
+async def test_events(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    stream_account: bool,
+) -> None:
+    """Test that the entry of a camera with its account tells how its events fare."""
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, init_integration
+    )
+
+    assert diagnostics.get("events") == (
+        {
+            "available": False,
+            "failures": 0,
+            "messages": 0,
+            "refusals": 0,
+            "refusing": False,
+            "shared": False,
+            "repeated": [],
+            "silent_ends": 0,
+        }
+        if stream_account
+        else None
+    )
+
+
+@pytest.mark.parametrize("stream_account", [False, True])
 async def test_live_video(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,

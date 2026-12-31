@@ -1131,6 +1131,10 @@
       "title": "Detekcie zo zariadenia {name} neprichádzajú",
       "description": "Zariadenie {name} opakovane odmieta odber svojich detekcií. Reštartujte zariadenie. Home Assistant to skúša ďalej a tento problém zmizne, keď detekcie opäť začnú prichádzať."
     },
+    "onvif_shared": {
+      "title": "Niektoré detekcie zo zariadenia {name} môžu chýbať",
+      "description": "Zdá sa, že detekcie zo zariadenia {name} prijíma aj niečo iné. Každá z nich dorazí len k jednému príjemcovi, takže sem niektoré prichádzajú neskoro, nedorazia vôbec alebo zostávajú aktívne príliš dlho.\n\n1. Vyhľadajte iný Home Assistant, inú integráciu, videorekordér alebo monitorovaciu aplikáciu, ktoré sa pripájajú k zariadeniu {name}.\n2. Ponechajte len jedno z nich. Ak chcete ponechať to druhé, zakážte tu snímače detekcie zariadenia {name}.\n3. Ak nič nenájdete, reštartujte zariadenie.\n\nTento problém potom zvyčajne zmizne do dvadsiatich minút."
+    },
     "login_scheme": {
       "title": "Zariadenie {name} zmenilo spôsob prihlasovania",
       "description": "Zariadenie {name} zmenilo spôsob, akým prijíma prihlásenia, napríklad po aktualizácii firmvéru, a Home Assistant sa novým spôsobom nemohol prihlásiť. Aktualizujte integráciu, znova ju nakonfigurujte, aby ste sa uistili, že adresa zariadenia je stále správna, a skontrolujte svoj účet TP-Link v aplikácii Tapo. Tento problém zmizne pri ďalšom úspešnom prihlásení."

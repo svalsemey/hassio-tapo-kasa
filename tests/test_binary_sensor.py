@@ -75,7 +75,7 @@ from .fake_device import (
 from .platform_layers import assert_state_follows_device
 from .strategies import DECODED_VALUES
 from .test_events import MAIN_LENS, MOTION, MOTION_TOPIC, Pulls, motion, state_is, until
-from .wire_onvif import OnvifWire, notification
+from .wire_onvif import OnvifWire, notification, zulu
 
 pytestmark = pytest.mark.usefixtures("entity_registry_enabled_by_default")
 
@@ -294,15 +294,14 @@ async def _idle(
     """Let time pass while the camera has nothing to tell.
 
     The camera answers the pull it holds empty at the end of each step, a
-    step lasting at most the time limit of the pull. Its clock then moves
-    on by the step, so that the token of the next pull, dated when the pull
-    is sent, is checked against the time it was sent at.
+    step lasting at most the time limit of the pull. Its clock moves on
+    before, so that the token of the next request is dated by the same time.
     """
     while seconds > 0:
         step = min(seconds, HELD)
+        onvif.now += timedelta(seconds=step)
         await _advance(hass, freezer, step)
         await pulls.release()
-        onvif.now += timedelta(seconds=step)
         seconds -= step
 
 
@@ -337,6 +336,7 @@ async def test_no_entities(
     assert not hass.states.async_entity_ids(Platform.BINARY_SENSOR)
 
 
+@pytest.mark.usefixtures("freezer")
 async def test_detection_and_end(hass: HomeAssistant, pulls: Pulls) -> None:
     """Test that a detection is on from its start to its end, on any lens."""
     await pulls.release(motion("true"))
@@ -468,11 +468,12 @@ async def test_detection_end_never_reported(
 ) -> None:
     """Test that a vehicle or a pet whose end never comes turns off after a minute.
 
-    Each detection restarts the minute, the state resent at a subscription
-    included, and turning the detection off without its end is logged.
+    Each detection restarts the minute, and turning the detection off without
+    its end is logged. The state the camera sends again at a renewal does not
+    turn it on again, however long its answer takes.
     """
     caplog.set_level(logging.DEBUG, logger=BINARY_SENSOR_LOGGER)
-    await pulls.release(smart_detection(item, "true", operation="Initialized"))
+    await pulls.release(smart_detection(item, "true"))
     assert hass.states.get(entity_id).state == STATE_ON
 
     await _idle(hass, freezer, onvif, pulls, 40)
@@ -489,6 +490,50 @@ async def test_detection_end_never_reported(
             f"Living room camera reported no end of detection {key}, turning it off",
         )
     ]
+
+    for seconds in (0, 3):
+        freezer.tick(seconds)
+        onvif.now += timedelta(seconds=seconds)
+        await pulls.release(
+            smart_detection(item, "true", operation="Initialized", time=None)
+        )
+        assert hass.states.get(entity_id).state == STATE_OFF
+
+
+@pytest.mark.parametrize("seconds", [0, 3])
+@pytest.mark.parametrize(
+    ("entity_id", "item"),
+    [(VEHICLE, "IsVehicle"), (PET, "IsPet"), (LINE_CROSSING, "IsLineCross")],
+)
+async def test_detections_close_together_never_ended(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    entity_id: str,
+    item: str,
+    seconds: int,
+) -> None:
+    """Test that a renewal turns no sensor on, even after many detections.
+
+    The camera tells several of them at pulls in a row, as one that repeats a
+    detection does, but ends none, and sends the last one again at the renewal,
+    whose answer the network may delay.
+    """
+    for _ in range(5):
+        await pulls.release(smart_detection(item, "true"))
+    assert hass.states.get(entity_id).state == STATE_ON
+    await _idle(hass, freezer, onvif, pulls, 60)
+    assert onvif.operations()[-1] == "Renew"
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+    renewed = zulu(onvif.now)
+    freezer.tick(seconds)
+    onvif.now += timedelta(seconds=seconds)
+    await pulls.release(
+        smart_detection(item, "true", operation="Initialized", time=renewed)
+    )
+    assert hass.states.get(entity_id).state == STATE_OFF
 
 
 @pytest.mark.parametrize(
@@ -515,6 +560,78 @@ async def test_reported_end_of_vehicle_or_pet(
     await _idle(hass, freezer, onvif, pulls, 60)
     assert hass.states.get(entity_id).state == STATE_OFF
     assert not _platform_logs(caplog)
+
+
+@pytest.mark.usefixtures("freezer")
+@pytest.mark.parametrize("time", [SYNCHRONIZED, "2026-12-20T07:35:00Z", None])
+async def test_vehicle_not_told_before(
+    hass: HomeAssistant, pulls: Pulls, time: str | None
+) -> None:
+    """Test that a vehicle told for the first time is shown, whatever its date.
+
+    A camera may send its states one by one, hence after the pull that makes
+    the sensors available, or date its messages by another time zone.
+    """
+    for value, expected in (("true", STATE_ON), ("false", STATE_OFF)) * 2:
+        await pulls.release(
+            smart_detection("IsVehicle", value, operation="Initialized", time=time)
+        )
+        assert hass.states.get(VEHICLE).state == expected
+
+
+async def test_vehicle_repeated_through_a_renewal(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+) -> None:
+    """Test that a vehicle the camera repeats restarts the minute after a renewal.
+
+    Only the first message that follows may be a state sent again.
+    """
+    await _idle(hass, freezer, onvif, pulls, 58)
+    for _ in range(4):
+        onvif.now += timedelta(seconds=1)
+        await _advance(hass, freezer, 1)
+        await pulls.release(
+            smart_detection(
+                "IsVehicle", "true", operation="Initialized", time=zulu(onvif.now)
+            )
+        )
+    assert onvif.operations()[-5:] == [
+        "PullMessages",
+        "PullMessages",
+        "Renew",
+        "PullMessages",
+        "PullMessages",
+    ]
+
+    await _idle(hass, freezer, onvif, pulls, 59)
+    assert hass.states.get(VEHICLE).state == STATE_ON
+
+    await _idle(hass, freezer, onvif, pulls, 1)
+    assert hass.states.get(VEHICLE).state == STATE_OFF
+
+
+async def test_vehicle_sent_again_at_a_subscription(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+) -> None:
+    """Test that a vehicle still there is shown again with a new subscription."""
+    await pulls.release(smart_detection("IsVehicle", "true"))
+    onvif.expire()
+    await pulls.release(wait=False)
+    await until(partial(state_is, hass, VEHICLE, STATE_UNAVAILABLE))
+    await _advance(hass, freezer, 10)
+    await pulls.wait()
+
+    await pulls.release(smart_detection("IsVehicle", "true", operation="Initialized"))
+    assert hass.states.get(VEHICLE).state == STATE_ON
+
+    await _idle(hass, freezer, onvif, pulls, 60)
+    assert hass.states.get(VEHICLE).state == STATE_OFF
 
 
 async def test_person_until_reported_end(
@@ -588,6 +705,7 @@ async def test_removed_sensor_cancels_its_delay(
     assert hass.states.get(LINE_CROSSING) is None
 
 
+@pytest.mark.usefixtures("freezer")
 @pytest.mark.parametrize(
     ("entity_id", "key", "topic", "item"),
     [

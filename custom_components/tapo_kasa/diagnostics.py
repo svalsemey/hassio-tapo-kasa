@@ -32,6 +32,13 @@ hub. The device reached directly tells whether its registry device is linked to
 a hub of the integration. Nothing of a trigger log itself is reported, and nor
 are the keys the registry knows the devices by.
 
+An entry that follows the detections of its device tells whether they are
+received, the failures in a row otherwise, how many messages it received, how
+many pulls the device refused and whether it still does, whether another client
+is reported for it, which detections the device repeats while they last and how
+many of them ended because it no longer repeated them. The sources of the
+detections, which name the lenses and the rules of the device, are left out.
+
 An entry that relays the live video of its device tells, for each stream played
 since its setup, how many readers it has now, how many sessions the relay
 opened with the device for it, the codecs of its tracks and what keeps it from
@@ -431,14 +438,18 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return the diagnostics of a config entry."""
     runtime = entry.runtime_data
-    return {
-        "entry": async_redact_data(entry.as_dict(), TO_REDACT),
-        "devices": [
-            _device_diagnostics(coordinator, runtime.triggers)
-            for coordinator in runtime.coordinators.values()
-        ],
-    } | (
-        {}
-        if runtime.relay is None
-        else {"live_video": _video_diagnostics(runtime.relay)}
+    return (
+        {
+            "entry": async_redact_data(entry.as_dict(), TO_REDACT),
+            "devices": [
+                _device_diagnostics(coordinator, runtime.triggers)
+                for coordinator in runtime.coordinators.values()
+            ],
+        }
+        | ({} if runtime.events is None else {"events": asdict(runtime.events.state)})
+        | (
+            {}
+            if runtime.relay is None
+            else {"live_video": _video_diagnostics(runtime.relay)}
+        )
     )

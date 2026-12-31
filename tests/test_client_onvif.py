@@ -1064,18 +1064,18 @@ async def test_subscription(
     assert create.addressing["Action"] == (
         f"{TEV}/EventPortType/CreatePullPointSubscriptionRequest"
     )
-    assert create.body[0].text == "PT600S"
-    await client.async_renew(lifetime=120)
+    assert create.body[0].text == "PT120S"
+    await client.async_renew(lifetime=60)
     renew = wire.calls[-1]
     assert (renew.path, renew.port, renew.status) == (SUBSCRIPTION_PATH, 1024, 200)
     assert renew.addressing["To"] == SUBSCRIPTION_ADDRESS
     assert renew.addressing["Action"] == (
         "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/RenewRequest"
     )
-    assert renew.body[0].text == "PT120S"
-    assert client.expires == CLIENT_TIME + timedelta(seconds=120)
+    assert renew.body[0].text == "PT60S"
+    assert client.expires == CLIENT_TIME + timedelta(seconds=60)
     assert wire.subscriptions == {
-        SUBSCRIPTION_PATH: DEVICE_TIME + timedelta(seconds=120)
+        SUBSCRIPTION_PATH: DEVICE_TIME + timedelta(seconds=60)
     }
     assert await client.async_pull() == []
     await client.async_unsubscribe()

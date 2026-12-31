@@ -9,7 +9,8 @@ with messages, closed without an answer, or with a failure.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import timedelta
 from functools import partial
 import logging
@@ -25,8 +26,10 @@ from custom_components.tapo_kasa.client import (
 )
 from custom_components.tapo_kasa.const import CONF_STREAM_PASSWORD, DOMAIN
 from custom_components.tapo_kasa.events import (
+    _IDLE_PAUSE,
     TapoKasaDetectionUpdate,
-    async_delete_issue,
+    TapoKasaEventState,
+    async_delete_issues,
 )
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -41,12 +44,15 @@ from homeassistant.helpers.event import async_track_state_change_event
 from .conftest import ENTRY_ID, fixtures_to_set_up, missed_refresh, setup_integration
 from .fake_device import CAMERA_FIXTURES, HUB_FIXTURES, FakeDevice
 from .wire_onvif import (
+    NOT_AUTHORIZED,
     NOT_SUPPORTED,
     PASSWORD,
+    TEV,
     UNKNOWN_SUBSCRIPTION,
     OnvifFault,
     OnvifWire,
     notification,
+    zulu,
 )
 
 # Motion sensor of the simulated camera.
@@ -55,6 +61,10 @@ MOTION: Final = "binary_sensor.living_room_camera_motion"
 # Topic and data item of a motion, and its source on the main lens.
 MOTION_TOPIC: Final = "tns1:RuleEngine/CellMotionDetector/Motion"
 MAIN_LENS: Final = {"VideoSourceConfigurationToken": "vsconf"}
+
+# Person sensor of the simulated camera, and topic of its messages.
+PERSON: Final = "binary_sensor.living_room_camera_person"
+PERSON_TOPIC: Final = "tns1:RuleEngine/PeopleDetector/People"
 
 # Topic of a digital input, which no sensor follows.
 INPUT_TOPIC: Final = "tns1:Device/Trigger/DigitalInput"
@@ -74,6 +84,19 @@ RETRIED: Final = (
 
 # Identifier of the repair issue of the test entry.
 ISSUE_ID: Final = f"onvif_unavailable_{ENTRY_ID}"
+
+# Identifier of the repair issue of another client of the camera.
+SHARED_ID: Final = f"onvif_shared_{ENTRY_ID}"
+
+# Seconds the simulated camera holds a pull that brings nothing.
+HELD: Final = 20
+
+# Seconds of refusals after which another client is reported, and seconds
+# without any after which it is gone.
+SHARED_DELAY: Final = 600
+
+# Time of a message by the clock of the camera, long after the subscription.
+LATER: Final = "2026-12-20T13:00:00Z"
 
 # Delays in seconds before the attempts that follow a failure, in order.
 RETRY_DELAYS: Final = (10, 20, 40, 80)
@@ -115,6 +138,17 @@ def motion(
         {"IsMotion": value},
         operation=operation,
         time=time,
+        source=MAIN_LENS,
+    )
+
+
+def person(value: str) -> str:
+    """Return a person message of the main lens, as a camera that repeats it does."""
+    return notification(
+        PERSON_TOPIC,
+        {"IsPeople": value},
+        operation="Initialized",
+        time=LATER,
         source=MAIN_LENS,
     )
 
@@ -227,6 +261,99 @@ async def _pause(
     await _advance(hass, freezer, seconds)
 
 
+async def _settle() -> None:
+    """Let the background tasks go as far as they can while the time stands still."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
+async def _hold(
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    *messages: str,
+    count: int = 1,
+    seconds: float = HELD,
+) -> None:
+    """Let the camera hold pulls, then answer the last one with messages."""
+    for left in reversed(range(count)):
+        freezer.tick(seconds)
+        onvif.now += timedelta(seconds=seconds)
+        await pulls.release(*(() if left else messages))
+
+
+async def _refuse(onvif: OnvifWire, pulls: Pulls, count: int = 3) -> None:
+    """Let the camera refuse a number of pulls in a row."""
+    onvif.fail("PullMessages", *(ServerDisconnectedError() for _ in range(count)))
+    for _ in range(count):
+        await pulls.release()
+
+
+async def _close(
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    *,
+    count: int,
+    seconds: float = HELD,
+) -> None:
+    """Let the camera close pulls without an answer, each after a time."""
+    onvif.fail("PullMessages", *(ServerDisconnectedError() for _ in range(count)))
+    await _hold(freezer, onvif, pulls, count=count, seconds=seconds)
+
+
+async def _lose(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+) -> None:
+    """Let the camera never answer a pull, which the manager then sends again.
+
+    The debug records of the manager must be captured.
+    """
+    count = caplog.text.count(RETRIED) + 1
+    onvif.fail("PullMessages", TimeoutError())
+    await pulls.release(wait=False)
+    await until(lambda: caplog.text.count(RETRIED) == count)
+    await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
+    await pulls.wait()
+
+
+async def _share(
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    seconds: float,
+) -> None:
+    """Let another client take turns with the manager for a time."""
+    await _hold(freezer, onvif, pulls)
+    for _ in range(round(seconds / HELD)):
+        await _refuse(onvif, pulls)
+        await _hold(freezer, onvif, pulls)
+
+
+async def _repeat(pulls: Pulls, count: int = 4) -> None:
+    """Let the camera tell a motion at several pulls in a row, answered at once."""
+    for _ in range(count):
+        await pulls.release(motion("true", operation="Initialized", time=LATER))
+
+
+def timeouts(onvif: OnvifWire) -> list[str | None]:
+    """Return the time limit of each pull the camera received."""
+    return [
+        call.body.findtext(f"{{{TEV}}}Timeout")
+        for call in onvif.calls
+        if call.operation == "PullMessages"
+    ]
+
+
+def state(entry: MockConfigEntry) -> TapoKasaEventState:
+    """Return the state of the events of an entry, as its diagnostics tell it."""
+    return entry.runtime_data.events.state
+
+
 async def test_subscription(
     hass: HomeAssistant,
     onvif: OnvifWire,
@@ -313,18 +440,116 @@ async def test_renewal(
     await pulls.release()
     assert "Renew" not in onvif.operations()
 
-    # The pending pull carries a token of the earlier time, so the clock of
-    # the camera only moves once the renewal is on its way.
-    freezer.tick(300)
-    renewal = onvif.hold("Renew")
-    await pulls.release(wait=False)
-    await until(partial(contains, onvif.waiting, "Renew"))
-    onvif.now += timedelta(seconds=300)
-    renewal.set()
-    await pulls.wait()
+    await _hold(freezer, onvif, pulls, seconds=SUBSCRIPTION_LIFETIME / 2)
 
     assert onvif.operations()[-1] == "Renew"
     assert hass.states.get(MOTION).state == STATE_OFF
+
+
+async def test_short_lifetime_granted(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a camera that grants less than asked is not renewed at every pull.
+
+    What it repeats is then told from the states sent again at a renewal, so
+    that a detection whose end was not received is over there as well.
+    """
+    onvif.granted = 60
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await pulls.wait()
+    await pulls.release()
+    for _ in range(60):
+        told = zulu(onvif.now + timedelta(seconds=1))
+        await _hold(
+            freezer,
+            onvif,
+            pulls,
+            motion("true", operation="Initialized", time=told),
+            seconds=1,
+        )
+
+    assert onvif.operations().count("Renew") == 4
+    assert state(mock_config_entry).repeated == (TapoKasaOnvifDetection.MOTION,)
+
+    await _refuse(onvif, pulls)
+    await _hold(freezer, onvif, pulls, count=5, seconds=5)
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+
+async def test_lifetime_hardly_longer_than_a_pull(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a subscription outlasts a pull that brings nothing and its pause.
+
+    The camera grants 25 s whatever it is asked, and a message leaves the next
+    pull too little of them.
+    """
+    pulls = Pulls(onvif)
+    with (
+        patch.object(
+            onvif, "_termination", lambda _: onvif.now + timedelta(seconds=25)
+        ),
+        patch("custom_components.tapo_kasa.events._IDLE_PAUSE", _IDLE_PAUSE),
+    ):
+        await setup_integration(hass, mock_config_entry)
+        await pulls.wait()
+        await _hold(freezer, onvif, pulls, motion("true"), seconds=4.5)
+        freezer.tick(HELD)
+        onvif.now += timedelta(seconds=HELD)
+        await pulls.release(wait=False)
+        await _settle()
+        await _pause(hass, freezer, onvif, _IDLE_PAUSE)
+        await pulls.wait()
+
+    assert onvif.operations().count("CreatePullPointSubscription") == 1
+    assert hass.states.get(MOTION).state == STATE_ON
+
+
+async def test_state(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test what the diagnostics tell of the events, received then lost.
+
+    The refusals met on a subscription are over with it.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await pulls.release(motion("true"), motion("false"))
+    await _share(freezer, onvif, pulls, 100)
+    received = TapoKasaEventState(
+        available=True,
+        failures=0,
+        messages=2,
+        refusals=15,
+        refusing=True,
+        shared=False,
+        repeated=(),
+        silent_ends=0,
+    )
+    assert state(init_integration) == received
+
+    onvif.expire()
+    onvif.refused = {onvif.port}
+    await pulls.release(wait=False)
+    await until(partial(failed, caplog, 1))
+    lost = replace(received, available=False, failures=1, refusing=False)
+    assert state(init_integration) == lost
+
+    await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
+    await until(partial(failed, caplog, 2))
+    assert state(init_integration) == replace(lost, failures=2)
 
 
 async def test_events_dispatched(
@@ -340,7 +565,7 @@ async def test_events_dispatched(
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
     await pulls.wait()
 
-    with patch("custom_components.tapo_kasa.events._IGNORED_LIMIT", 2):
+    with patch("custom_components.tapo_kasa.events._NAMES_LIMIT", 2):
         await pulls.release(
             notification(INPUT_TOPIC, {"LogicalState": "true"}),
             notification(INPUT_TOPIC, {"LogicalState": "false"}),
@@ -417,6 +642,7 @@ async def test_device_clock_moved(
     states = track_states(hass, MOTION)
 
     onvif.now += timedelta(minutes=1)
+    await pulls.release()
     await pulls.release()
     assert onvif.operations()[-5:] == ["PullMessages", *SUBSCRIBE]
     assert [call.status for call in onvif.calls[-5:]] == [400, 200, 200, 200, 200]
@@ -563,6 +789,35 @@ async def test_unload_with_silent_camera(
     assert init_integration.state is ConfigEntryState.NOT_LOADED
 
 
+async def test_unload_during_the_cancellation(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the unload waits for the cancellation the last sensor started.
+
+    The sensors of an entry are gone before its other platforms, whose unload may
+    take longer, and the tasks of the entry are only cancelled after them.
+    """
+    await pulls.wait()
+    answer = onvif.hold("Unsubscribe")
+    for sensor in er.async_entries_for_config_entry(entity_registry, ENTRY_ID):
+        entity_registry.async_update_entity(
+            sensor.entity_id, disabled_by=er.RegistryEntryDisabler.USER
+        )
+    await until(partial(contains, onvif.waiting, "Unsubscribe"))
+
+    unload = hass.async_create_task(hass.config_entries.async_unload(ENTRY_ID))
+    await _settle()
+    answer.set()
+
+    assert await unload
+    assert onvif.operations()[-1] == "Unsubscribe"
+    assert not onvif.subscriptions
+
+
 @pytest.mark.parametrize("fixture_name", WITHOUT_EVENTS)
 async def test_device_without_events(
     hass: HomeAssistant,
@@ -633,8 +888,8 @@ async def test_delete_issue(
         translation_key="onvif_failed",
     )
 
-    async_delete_issue(hass, ENTRY_ID)
-    async_delete_issue(hass, ENTRY_ID)
+    async_delete_issues(hass, ENTRY_ID)
+    async_delete_issues(hass, ENTRY_ID)
 
     assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
 
@@ -781,7 +1036,10 @@ async def test_detector_topic_outside_the_table(
 
     assert updates == [
         TapoKasaDetectionUpdate(
-            source=(topic, frozenset(MAIN_LENS.items())), detected=True, resent=False
+            source=(topic, frozenset(MAIN_LENS.items())),
+            detected=True,
+            resent=False,
+            known=False,
         )
     ]
     assert hass.states.get("binary_sensor.living_room_camera_person").state == STATE_ON
@@ -825,6 +1083,7 @@ async def test_states_sent_again(
     assert [update.resent for update in updates] == [resent]
 
 
+@pytest.mark.usefixtures("freezer")
 async def test_pull_closed_without_answer(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
@@ -1054,3 +1313,649 @@ async def test_pull_point_port_kept_for_the_entry(
     ] == [("SetSynchronizationPoint", 1024, 0)]
     assert onvif.calls[-1].path == "/event-1025_1025"
     assert caplog.text.count("ONVIF pull points refused") == 1
+
+
+async def test_another_client_reported(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that another client that stays is reported once, until it leaves.
+
+    Any refusal then keeps it reported. The sensors stay available meanwhile.
+    """
+    caplog.set_level(logging.INFO, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _share(freezer, onvif, pulls, SHARED_DELAY)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+    assert state(init_integration).refusing
+    assert not state(init_integration).shared
+
+    await _refuse(onvif, pulls)
+    issue = issue_registry.async_get_issue(DOMAIN, SHARED_ID)
+    assert issue.translation_key == "onvif_shared"
+    assert issue.translation_placeholders == {"name": "Living room camera"}
+    assert issue.config_entry_id == ENTRY_ID
+    assert not issue.is_fixable
+    assert state(init_integration).shared
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD - 1)
+    await _refuse(onvif, pulls, 1)
+    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD - 1)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    await _hold(freezer, onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+    assert not state(init_integration).refusing
+    assert [
+        (record.levelno, record.message)
+        for record in caplog.records
+        if record.name == EVENTS_LOGGER
+    ] == [
+        (
+            logging.WARNING,
+            "Events of Living room camera are shared with another client: some"
+            " detections arrive late or never",
+        ),
+        (logging.INFO, "Events of Living room camera are no longer shared"),
+    ]
+
+
+async def test_another_client_gone(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the pulls closed at the end of their wait are no refusals."""
+    await pulls.wait()
+    await _share(freezer, onvif, pulls, SHARED_DELAY)
+    await _refuse(onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    await _close(freezer, onvif, pulls, count=SHARED_DELAY // HELD)
+
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+
+async def test_subscription_left_behind(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the subscriptions an entry leaves behind are no other client.
+
+    Each is refused no pull once its lifetime is spent, and what a
+    subscription met is forgotten with it.
+    """
+    await pulls.wait()
+    for _ in range(SHARED_DELAY // 100):
+        await _share(freezer, onvif, pulls, SUBSCRIPTION_LIFETIME)
+        onvif.expire()
+        await pulls.release(wait=False)
+        await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+        await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
+        await pulls.wait()
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+    assert not state(init_integration).refusing
+
+
+async def test_long_lived_subscription_left_behind(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that another client is reported later by a camera that grants an hour.
+
+    The subscription the entry left behind may be alive for as long. The client
+    is gone after ten minutes without any refusal all the same.
+    """
+    onvif.granted = 3600
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await pulls.wait()
+    await _share(freezer, onvif, pulls, onvif.granted)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+    await _refuse(onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+
+@pytest.mark.parametrize("told", [False, True])
+@pytest.mark.parametrize("seconds", [5, 10])
+async def test_another_client_between_closed_pulls(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    seconds: int,
+    told: bool,
+) -> None:
+    """Test that the pulls a camera closes long before the end of their wait count.
+
+    They show as well as an answer that the camera holds the pulls it does not
+    refuse, even when a message comes before the refusals.
+    """
+    await pulls.wait()
+    for turn in range(SHARED_DELAY // seconds + 1):
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+        await _close(freezer, onvif, pulls, count=1, seconds=seconds)
+        if told:
+            await pulls.release(motion("false" if turn % 2 else "true"))
+        await _refuse(onvif, pulls)
+
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+
+async def test_another_client_while_somebody_stays(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the short pulls of a detection in doubt tell another client too."""
+    await pulls.wait()
+    await _repeat(pulls)
+    for _ in range(SHARED_DELAY // 15 + 1):
+        await _refuse(onvif, pulls)
+        await _hold(freezer, onvif, pulls, count=3, seconds=5)
+        await _repeat(pulls, 1)
+    assert timeouts(onvif)[-4:] == ["PT5S"] * 4
+    await _refuse(onvif, pulls)
+
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+
+async def test_pulls_turned_away_after_each_answer(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a camera that turns two pulls away after each answer has no other client."""
+    await pulls.wait()
+    for _ in range(2 * SHARED_DELAY // HELD):
+        await _hold(freezer, onvif, pulls)
+        await _refuse(onvif, pulls, 2)
+        await pulls.release()
+        await _refuse(onvif, pulls, 2)
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+    assert not state(init_integration).refusing
+    assert state(init_integration).refusals == 8 * SHARED_DELAY // HELD
+
+
+async def test_pulls_never_held(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a camera that never holds a pull is not said to have another client."""
+    await pulls.wait()
+    for value in ("true", "false", "true"):
+        await _refuse(onvif, pulls, 10)
+        freezer.tick(1)
+        onvif.now += timedelta(seconds=1)
+        await pulls.release(motion(value))
+
+    assert not state(init_integration).refusing
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+
+@pytest.mark.parametrize(
+    ("first", "seconds"),
+    [
+        pytest.param(HELD, 1, id="one pull that waited"),
+        pytest.param(1, 3, id="answers delayed"),
+    ],
+)
+async def test_idle_pulls_closed_at_once(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    first: float,
+    seconds: float,
+) -> None:
+    """Test that a camera that closes its idle pulls at once has no other client.
+
+    Neither one answer that took as long as a pull that waits, nor answers the
+    network keeps delaying by a few seconds, make its refusals tell one.
+    """
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls, seconds=first)
+    for _ in range(SHARED_DELAY // 10):
+        await _hold(freezer, onvif, pulls, seconds=seconds)
+        await _close(freezer, onvif, pulls, count=9, seconds=1.5)
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+    assert not state(init_integration).refusing
+
+
+async def test_another_client_through_a_new_subscription(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that another client stays reported until a new subscription is served.
+
+    The first refusals the new subscription meets do not clear the report.
+    """
+    await pulls.wait()
+    await _share(freezer, onvif, pulls, SHARED_DELAY)
+    await _refuse(onvif, pulls)
+    onvif.expire()
+    await pulls.release(wait=False)
+    await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+    await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
+    await pulls.wait()
+
+    await _share(freezer, onvif, pulls, 2 * HELD)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD - 2)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    await _hold(freezer, onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+
+async def test_another_client_forgotten_with_the_sensors(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the issue of another client goes with the subscription."""
+    await pulls.wait()
+    await _share(freezer, onvif, pulls, SHARED_DELAY)
+    await _refuse(onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    events = init_integration.runtime_data.events
+    await hass.config_entries.async_unload(init_integration.entry_id)
+    await hass.async_block_till_done()
+
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+    assert not events.state.shared
+    assert not events.state.refusing
+
+
+@pytest.mark.parametrize("missed", ["refused", "lost", "account refused"])
+async def test_end_not_received(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    missed: str,
+) -> None:
+    """Test that a repeated detection ends once the camera stops repeating it.
+
+    Its end went to another client, which takes the turns of the refused
+    pulls, or got lost with a pull never answered or with one that found the
+    clock of the camera moved. Five held pulls tell so, whatever ends them and
+    however many are refused in between, and they are shorter than the others.
+    Each message about the detection starts again.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    states = track_states(hass, MOTION)
+    for _ in range(2):
+        await _repeat(pulls)
+        match missed:
+            case "refused":
+                await _refuse(onvif, pulls)
+            case "lost":
+                await _lose(hass, freezer, caplog, onvif, pulls)
+            case _:
+                onvif.fail("PullMessages", (400, NOT_AUTHORIZED))
+                await pulls.release()
+        await _hold(freezer, onvif, pulls, count=4, seconds=5)
+        assert states == [STATE_ON]
+    assert state(init_integration).repeated == (TapoKasaOnvifDetection.MOTION,)
+
+    await _refuse(onvif, pulls)
+    onvif.fail("PullMessages", ServerDisconnectedError())
+    await _hold(freezer, onvif, pulls, seconds=5)
+
+    assert states == [STATE_ON, STATE_OFF]
+    assert state(init_integration).silent_ends == 1
+    assert (
+        "Living room camera no longer repeats detection motion, whose end was not"
+        " received"
+    ) in caplog.text
+    assert timeouts(onvif)[:4] == ["PT20S"] * 4
+    assert timeouts(onvif)[-5:] == ["PT5S"] * 5
+
+
+async def test_detection_told_by_the_last_silent_pull(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a detection the fifth held pull tells again never ends meanwhile."""
+    await pulls.wait()
+    states = track_states(hass, MOTION)
+    await _repeat(pulls)
+    await _refuse(onvif, pulls)
+    told = motion("true", operation="Initialized", time=LATER)
+    await _hold(freezer, onvif, pulls, told, count=5, seconds=5)
+
+    assert states == [STATE_ON]
+
+
+async def test_end_received_after_a_refusal(
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a detection whose end was received is not ended again."""
+    await pulls.wait()
+    await _repeat(pulls)
+    await _refuse(onvif, pulls)
+    await pulls.release(motion("false"))
+    await _hold(freezer, onvif, pulls, count=6)
+
+    assert state(init_integration).silent_ends == 0
+    assert timeouts(onvif)[-6:] == ["PT20S"] * 6
+
+
+async def test_detection_hidden_by_another(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a detection goes on while the messages of another one hide it.
+
+    The camera answers at once then, and tells one detection at a time.
+    """
+    await pulls.wait()
+    await _repeat(pulls)
+    await _refuse(onvif, pulls)
+    for _ in range(15):
+        await _hold(freezer, onvif, pulls, person("true"), seconds=1)
+    assert hass.states.get(MOTION).state == STATE_ON
+    assert state(init_integration).silent_ends == 0
+
+    await _hold(freezer, onvif, pulls, count=5, seconds=5)
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+
+async def test_silence_about_one_detection(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that silence only ends the detection the camera is known to repeat.
+
+    The pulls wait as long as usual once none of those is in doubt.
+    """
+    await pulls.wait()
+    await pulls.release(motion("true"))
+    for _ in range(4):
+        await pulls.release(person("true"))
+    await _refuse(onvif, pulls)
+    await _hold(freezer, onvif, pulls, count=5, seconds=5)
+    assert hass.states.get(PERSON).state == STATE_OFF
+
+    await _hold(freezer, onvif, pulls, count=6)
+    assert hass.states.get(MOTION).state == STATE_ON
+    assert state(init_integration).silent_ends == 1
+    assert timeouts(onvif)[-11:] == ["PT5S"] * 5 + ["PT20S"] * 6
+
+
+@pytest.mark.parametrize(
+    ("repeats", "refused", "end"),
+    [
+        pytest.param(3, 3, _hold, id="too few repeats"),
+        pytest.param(4, 0, _hold, id="no refusal"),
+        pytest.param(4, 0, _close, id="idle pulls closed"),
+    ],
+)
+async def test_silence_is_no_end(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    repeats: int,
+    refused: int,
+    end: Callable[..., Awaitable[None]],
+) -> None:
+    """Test that nothing is concluded from the silence of other cameras.
+
+    A camera that reports changes only repeats nothing, and one that serves
+    every pull reports the end of every detection, even when it closes the
+    pulls that bring nothing at the end of their wait.
+    """
+    await pulls.wait()
+    await _repeat(pulls, repeats)
+    await _refuse(onvif, pulls, refused)
+    await end(freezer, onvif, pulls, count=15)
+
+    assert hass.states.get(MOTION).state == STATE_ON
+    assert state(init_integration).refusals == refused
+    assert state(init_integration).silent_ends == 0
+    assert set(timeouts(onvif)) == {"PT20S"}
+
+
+async def test_silence_after_a_lost_subscription(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a detection forgotten with its subscription is not ended later.
+
+    What the camera repeats stays known: one message is then enough for the next
+    detection to end by silence.
+    """
+    await pulls.wait()
+    await _repeat(pulls)
+    await _refuse(onvif, pulls)
+    onvif.expire()
+    await pulls.release(wait=False)
+    await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+    await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
+    await pulls.wait()
+
+    await _refuse(onvif, pulls)
+    await _hold(freezer, onvif, pulls, count=6)
+    assert state(init_integration).silent_ends == 0
+
+    await _repeat(pulls, 1)
+    await _refuse(onvif, pulls)
+    await _hold(freezer, onvif, pulls, count=5, seconds=5)
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert state(init_integration).silent_ends == 1
+
+
+@pytest.mark.parametrize(
+    ("between", "missing"),
+    [("held", 3), ("lost", 3), ("ended", 3), ("twice", 1), ("refused", 1)],
+)
+async def test_repeats_in_a_row(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    between: str,
+    missing: int,
+) -> None:
+    """Test which pulls show that the camera repeats a detection while it lasts.
+
+    A pull that is held or never answered, or that tells the end, starts the
+    count again. A pull counts once however many times it tells the detection,
+    and a refused one tells nothing.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    told = motion("true", operation="Initialized", time=LATER)
+    await pulls.wait()
+    await _repeat(pulls, 2 if between == "twice" else 3)
+    match between:
+        case "held":
+            await _hold(freezer, onvif, pulls, told, seconds=2)
+        case "lost":
+            await _lose(hass, freezer, caplog, onvif, pulls)
+        case "ended":
+            await pulls.release(motion("false"), told)
+        case "twice":
+            await pulls.release(told, told)
+        case _:
+            await _refuse(onvif, pulls, 1)
+
+    await _repeat(pulls, missing - 1)
+    assert state(init_integration).repeated == ()
+    await _repeat(pulls, 1)
+    assert state(init_integration).repeated == (TapoKasaOnvifDetection.MOTION,)
+
+
+@pytest.mark.usefixtures("freezer")
+async def test_states_sent_again_are_no_repeats(
+    pulls: Pulls, init_integration: MockConfigEntry
+) -> None:
+    """Test that the states sent again at a subscription show no repeat."""
+    await pulls.wait()
+    for _ in range(5):
+        await pulls.release(motion("true", operation="Initialized"))
+
+    assert state(init_integration).repeated == ()
+
+
+async def test_repeated_detection_paced(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a pause follows each pull but those that change a detection.
+
+    A pause of a second, made sixty times longer, leaves no doubt about the pull
+    that waits for its end.
+    """
+    await pulls.wait()
+    with patch("custom_components.tapo_kasa.events._IDLE_PAUSE", 60 * _IDLE_PAUSE):
+        await pulls.release(motion("true"))
+        for messages in ((motion("true"),), ()):
+            sent = len(onvif.calls)
+            await pulls.release(*messages, wait=False)
+            await _settle()
+            await _pause(hass, freezer, onvif, 30)
+            await _settle()
+            assert len(onvif.calls) == sent + 1
+            assert not onvif.waiting
+            await _pause(hass, freezer, onvif, 30)
+            await pulls.wait()
+        await pulls.release(motion("false"))
+
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+
+@pytest.mark.usefixtures("freezer")
+async def test_limit_of_followed_detections(
+    pulls: Pulls, init_integration: MockConfigEntry
+) -> None:
+    """Test that the detections followed at once stay few, whatever the camera sends."""
+    await pulls.wait()
+    other = notification(MOTION_TOPIC, {"IsMotion": "true"}, time=LATER)
+    with patch("custom_components.tapo_kasa.events._NAMES_LIMIT", 1):
+        await _repeat(pulls)
+        for _ in range(4):
+            await pulls.release(other)
+        events = init_integration.runtime_data.events
+        assert len(events._repeats) == 1
+
+        await pulls.release(motion("false", time=LATER))
+        for _ in range(4):
+            await pulls.release(other)
+        assert len(events._repeats) == len(events._repeated) == 1
+
+
+async def test_detection_after_a_renewal(
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test which detections a renewal makes the camera send again.
+
+    Only one that was going on then may be, once, and it is dated by the
+    renewal, a few seconds off: a detection that was not known, was told since,
+    ended meanwhile or is dated during a held pull has started or goes on,
+    unlike one dated by the renewal whose answer took long.
+    """
+    events = init_integration.runtime_data.events
+    updates: list[TapoKasaDetectionUpdate] = []
+    events.async_listen(TapoKasaOnvifDetection.MOTION, updates.append)
+    await pulls.wait()
+
+    resent: list[list[bool]] = []
+    for seconds, dated, values in (
+        (0, 0, ("true",)),
+        (0, 5, ("true",)),
+        (0, 6, ("true",)),
+        (2, 0, ("true",)),
+        (2, 4, ("true",)),
+        (0, 0, ("false", "true")),
+    ):
+        await _hold(freezer, onvif, pulls, seconds=SUBSCRIPTION_LIFETIME / 2)
+        assert onvif.operations()[-1] == "Renew"
+        time = zulu(onvif.now + timedelta(seconds=dated))
+        updates.clear()
+        await _hold(
+            freezer,
+            onvif,
+            pulls,
+            *(motion(value, operation="Initialized", time=time) for value in values),
+            seconds=seconds,
+        )
+        await pulls.release(motion("true", operation="Initialized", time=time))
+        resent.append([update.resent for update in updates if update.detected])
+
+    assert resent == [
+        [False, False],
+        [True, False],
+        [False, False],
+        [True, False],
+        [False, False],
+        [False, False],
+    ]

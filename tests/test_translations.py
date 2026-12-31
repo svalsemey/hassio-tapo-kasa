@@ -652,9 +652,9 @@ def _raised_issues() -> dict[str, set[frozenset[str]]]:
     """Return every repair issue the code raises, with its placeholder sets.
 
     The issues of a device are raised through async_raise_issue, which adds
-    the name of the device to the placeholders of the call. The issue of
-    the events of an entry is created with the key that explains the last
-    failure of the client.
+    the name of the device to the placeholders of the call. The issues of
+    the events of an entry are created with the key that explains the last
+    failure of the client, or with the one of another client of the device.
     """
     raised: dict[str, set[frozenset[str]]] = defaultdict(set)
     arguments = set(signature(async_raise_issue).parameters)
@@ -681,8 +681,8 @@ def _raised_issues() -> dict[str, set[frozenset[str]]]:
                     _keyword(call, "translation_placeholders")
                 )
                 assert placeholders_of_events is not None
-                for err in _errors():
-                    raised[events._issue_key(err)].add(placeholders_of_events)
+                for key in {*map(events._issue_key, _errors()), events._SHARED_ISSUE}:
+                    raised[key].add(placeholders_of_events)
     return raised
 
 

@@ -1131,6 +1131,10 @@
       "title": "Deteksjoner fra {name} mottas ikke",
       "description": "{name} fortsetter å avvise abonnementet på deteksjonene sine. Start enheten på nytt. Home Assistant fortsetter å prøve, og dette problemet forsvinner når deteksjonene mottas igjen."
     },
+    "onvif_shared": {
+      "title": "Noen deteksjoner fra {name} kan gå tapt",
+      "description": "Noe annet ser også ut til å motta deteksjonene fra {name}. Hver av dem går bare til én mottaker, så her kommer noen for sent, går tapt eller forblir aktive for lenge.\n\n1. Se etter en annen Home Assistant, en annen integrasjon, en videoopptaker eller en overvåkingsapp som er koblet til {name}.\n2. Behold bare én av dem. Hvis du vil beholde den andre, deaktiverer du deteksjonssensorene for {name} her.\n3. Hvis du ikke finner noen, starter du enheten på nytt.\n\nDette problemet forsvinner deretter vanligvis innen tjue minutter."
+    },
     "login_scheme": {
       "title": "{name} har endret påloggingsmetoden sin",
       "description": "{name} har endret måten den godtar pålogginger på, for eksempel etter en fastvareoppdatering, og Home Assistant kunne ikke logge på med den nye metoden. Oppdater integrasjonen, konfigurer den på nytt for å sikre at adressen til enheten fortsatt er riktig, og kontroller TP-Link-kontoen din i Tapo-appen. Dette problemet forsvinner ved neste vellykkede pålogging."

@@ -43,11 +43,15 @@ unavailable while the subscription to these events does not work. The ONVIF
 subscription is held only while at least one detection sensor of the device
 is enabled: disable them all to stop it.
 
+Some cameras give each detection to a single receiver. Disable all these
+sensors as well when another application has to receive the detections of such
+a camera (see [Detections](troubleshooting.md#detections)).
+
 | Entity | Devices | Enabled | Notes |
 |---|---|---|---|
 | Motion | Cameras, doorbells | Yes | |
 | Person | Cameras, doorbells with person detection | Yes | |
-| Vehicle | Cameras, doorbells with vehicle detection | Yes | Turns off when the device reports the end, or 60 seconds after the last detection when the device reports no end |
+| Vehicle | Cameras, doorbells with vehicle detection | Yes | Turns off when the device reports the end, or 60 seconds after the last new detection when the device reports no end |
 | Pet | Cameras, doorbells with pet detection | Yes | Same as Vehicle |
 | Line crossing | Cameras, doorbells with line crossing detection | No | Turns off 30 seconds after the last crossing, unless the device reports the end first |
 | Intrusion | Cameras with intrusion detection | No | Occupancy |

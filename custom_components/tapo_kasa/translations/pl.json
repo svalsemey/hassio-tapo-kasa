@@ -1131,6 +1131,10 @@
       "title": "Zdarzenia wykrywania z urządzenia {name} nie są odbierane",
       "description": "Urządzenie {name} wciąż odrzuca subskrypcję swoich zdarzeń wykrywania. Uruchom ponownie urządzenie. Home Assistant ponawia próby, a ten problem zniknie, gdy zdarzenia wykrywania znów zaczną docierać."
     },
+    "onvif_shared": {
+      "title": "Niektóre zdarzenia wykrywania z urządzenia {name} mogą nie docierać",
+      "description": "Wygląda na to, że coś jeszcze odbiera zdarzenia wykrywania z urządzenia {name}. Każde z nich trafia tylko do jednego odbiorcy, więc tutaj niektóre docierają z opóźnieniem, giną lub pozostają aktywne zbyt długo.\n\n1. Poszukaj innego Home Assistant, innej integracji, rejestratora wideo lub aplikacji do monitoringu, które łączą się z urządzeniem {name}.\n2. Zostaw tylko jedno z nich. Aby zostawić to drugie, wyłącz tutaj czujniki wykrywania urządzenia {name}.\n3. Jeśli nic nie znajdziesz, uruchom ponownie urządzenie.\n\nTen problem zwykle znika wtedy w ciągu dwudziestu minut."
+    },
     "login_scheme": {
       "title": "Urządzenie {name} zmieniło sposób logowania",
       "description": "Urządzenie {name} zmieniło sposób przyjmowania logowań, na przykład po aktualizacji oprogramowania sprzętowego, i Home Assistant nie mógł się zalogować w nowy sposób. Zaktualizuj integrację, skonfiguruj ją ponownie, aby upewnić się, że adres urządzenia jest nadal prawidłowy, i sprawdź swoje konto TP-Link w aplikacji Tapo. Ten problem zniknie przy następnym udanym logowaniu."

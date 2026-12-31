@@ -1131,6 +1131,10 @@
       "title": "Detections of {name} are not received",
       "description": "{name} keeps refusing the subscription to its detections. Restart the device. Home Assistant keeps trying and this issue disappears once the detections are received again."
     },
+    "onvif_shared": {
+      "title": "Some detections of {name} may be missed",
+      "description": "Something else seems to receive the detections of {name} too. Each one goes to a single receiver, so here some arrive late, are missed or stay on too long.\n\n1. Look for another Home Assistant, integration, video recorder or monitoring app connected to {name}.\n2. Keep only one of them. To keep the other one, disable the detection sensors of {name} here.\n3. If you find none, restart the device.\n\nThis issue then usually disappears within twenty minutes."
+    },
     "login_scheme": {
       "title": "{name} changed its login scheme",
       "description": "{name} changed the way it accepts logins, for example after a firmware update, and Home Assistant could not log in with the new scheme. Update the integration, reconfigure it to make sure the address of the device is still right, and check your TP-Link account in the Tapo app. This issue disappears at the next successful login."

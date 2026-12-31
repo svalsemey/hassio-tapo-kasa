@@ -120,9 +120,16 @@ and [one device per product](../devices/camera-hubs.md#one-device-per-product).
 - The detections of a camera or doorbell with the camera account are pushed
   by the device: while at least one detection sensor of the device is
   enabled, Home Assistant stays registered with the device to receive them
-  (over ONVIF), and registers again after a failure, waiting from 10 seconds
+  (over ONVIF). It asks for 2 minutes at a time and renews in time.
+  After a failure, Home Assistant registers again, waiting from 10 seconds
   up to 10 minutes between attempts. After 5 failures in a row, a repair
   issue explains why (see [Detections](troubleshooting.md#detections)).
+- While a detection lasts, a camera that keeps repeating it is asked about once
+  a second.
+- Some cameras give each detection to a single receiver. When something else
+  takes a part of them for about 10 minutes, a repair issue tells it. Some
+  detections then arrive late or are missed, and the end of one can show late
+  (see [Detections](troubleshooting.md#detections)).
 - Doorbell rings are announced by the doorbell, or by the hub it is paired
   with, on UDP port 20005, where a single listener of Home Assistant receives
   them for every entry. Announcements of one device less than 2 seconds

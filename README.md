@@ -387,6 +387,7 @@ These intervals cannot be changed, but an automation can [refresh a device on yo
 - Never treat a doorbell ring as a proof that someone is at the door. It can be missed, mostly without a paired chime or hub.
 - There is no two-way audio. The speaker plays one sound at a time.
 - Cameras accept only a few video streams at once, the Tapo app included. Home Assistant takes one per camera entity, however many screens show it.
+- Some cameras give each detection to a single receiver. Use their detection sensors in one Home Assistant only, and not beside a video recorder that receives them too.
 - Live video has sound when your browser can play it directly. Otherwise it is silent and runs about two seconds behind.
 - Recordings made by Home Assistant have no sound.
 - The recordings an H500 keeps for its cameras are only shown in the Tapo app. The same goes for the Wi-Fi cameras that record on an H200.
@@ -429,6 +430,8 @@ More in [Security and privacy](docs/guide/security-and-privacy.md).
 **The live video freezes or stops.** Something else is probably watching the camera. Close the Tapo app, and any recorder or other integration that shows this camera.
 
 **The live video has no sound.** Your browser could not play the video directly, so Home Assistant used its other player, which leaves the sound out. This is common away from home, and with the 4K video of some cameras. Try the *SD stream* camera: [enable](#entities) it first, since it is disabled by default.
+
+**Detections arrive late, are missed or stay on.** Something else probably receives them too, such as another Home Assistant, an integration or a video recorder. Keep only one of them ([details](docs/guide/troubleshooting.md#detections)).
 
 **Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app, and check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
 

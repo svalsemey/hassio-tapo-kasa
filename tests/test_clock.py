@@ -188,6 +188,7 @@ async def test_stops_with_entry(
     assert settings(onvif) == 1
 
 
+@pytest.mark.usefixtures("no_idle_pause")
 @pytest.mark.parametrize(("platforms", "options"), [([Platform.BINARY_SENSOR], {})])
 async def test_clock_set_under_events(
     hass: HomeAssistant,
@@ -200,7 +201,8 @@ async def test_clock_set_under_events(
 
     The subscription held under the former clock is refused once, then
     replaced at once, without any failure reported. The clock is set while
-    the camera holds a pull, the way it happens most of the time.
+    the camera holds a pull, the way it happens most of the time: that pull is
+    answered, and the next one refused.
     """
     freezer.move_to(DEVICE_TIME + timedelta(minutes=2))
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
@@ -214,6 +216,8 @@ async def test_clock_set_under_events(
     async_start_clock(hass, mock_config_entry)
     await until(partial(set_times, onvif, 1))
 
+    await pulls.release()
+    assert onvif.operations().count("CreatePullPointSubscription") == 1
     await pulls.release()
     await pulls.release(motion("true"))
 

@@ -1131,6 +1131,10 @@
       "title": "Erkennungen von {name} werden nicht empfangen",
       "description": "{name} lehnt das Abonnement seiner Erkennungen weiterhin ab. Starte das Gerät neu. Home Assistant versucht es weiter, und dieses Problem verschwindet, sobald die Erkennungen wieder empfangen werden."
     },
+    "onvif_shared": {
+      "title": "Einige Erkennungen von {name} gehen möglicherweise verloren",
+      "description": "Anscheinend empfängt noch etwas anderes die Erkennungen von {name}. Jede geht nur an einen einzigen Empfänger, daher kommen hier manche verspätet an, gehen verloren oder bleiben zu lange aktiv.\n\n1. Suche nach einem anderen Home Assistant, einer anderen Integration, einem Videorekorder oder einer Überwachungs-App mit Verbindung zu {name}.\n2. Behalte nur eines davon. Wenn du das andere behalten möchtest, deaktiviere hier die Erkennungssensoren von {name}.\n3. Wenn du nichts findest, starte das Gerät neu.\n\nDieses Problem verschwindet dann normalerweise innerhalb von zwanzig Minuten."
+    },
     "login_scheme": {
       "title": "{name} hat sein Anmeldeverfahren geändert",
       "description": "{name} hat die Art geändert, wie es Anmeldungen annimmt, zum Beispiel nach einem Firmware-Update, und Home Assistant konnte sich mit dem neuen Verfahren nicht anmelden. Aktualisiere die Integration, konfiguriere sie neu, um sicherzustellen, dass die Adresse des Geräts noch stimmt, und überprüfe dein TP-Link-Konto in der Tapo-App. Dieses Problem verschwindet bei der nächsten erfolgreichen Anmeldung."

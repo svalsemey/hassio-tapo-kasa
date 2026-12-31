@@ -25,7 +25,7 @@ and are described in [hub-children.md](hub-children.md); their hub is in
 and the dimmer outputs seen as lights are described from the lighting side in
 [lighting.md](lighting.md).
 
-**Status: Not supported.** Version 0.0.6 of the integration refuses every
+**Status: Not supported.** Version 0.0.7 of the integration refuses every
 device of this document that is reached directly, during the configuration
 flow (see [What the integration does today](#what-the-integration-does-today)).
 No feature listed here is implemented: every feature status below is "Not
@@ -79,7 +79,7 @@ Conventions of the tables:
   port 80, `XOR` is the obfuscated TCP channel on port 9999.
 - A region in parentheses after the model (`P110(EU)`) is part of the model
   string the device announces.
-- *Status* is the status of the integration, version 0.0.6.
+- *Status* is the status of the integration, version 0.0.7.
 
 ### Smart dialect: plugs
 
@@ -1528,7 +1528,7 @@ The codes specific to the features of this document:
 
 ## What the integration does today
 
-Version 0.0.6 refuses every device of this document that is reached
+Version 0.0.7 refuses every device of this document that is reached
 directly; the S210 and S220, paired with a hub, are served through the hub
 (see [hub-children.md](hub-children.md)). The refusal is deliberate and
 happens at identification, before any account is asked whenever the device
@@ -1677,8 +1677,8 @@ write, since a device and its sockets share one connection.
 6. Catalogue (`client/catalog.py`): one query per read of this document,
    gated by component; relayed queries for sockets and KS240 outputs.
 7. Platforms: main switch, light and a new fan platform; the energy, state
-   and setting entities above with translation keys in `strings.json`,
-   icons in `icons.json`, and the translations updated together.
+   and setting entities above with translation keys in the files of
+   `translations/`, updated together, and icons in `icons.json`.
 8. Refresh: the plan of [Refresh plan and cost](#refresh-plan-and-cost), with
    per-read intervals.
 9. DHCP: matchers for the host name prefixes of these devices (see

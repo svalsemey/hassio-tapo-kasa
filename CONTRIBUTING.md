@@ -117,7 +117,7 @@ when it sums up what changed, in the same pull request.
 Support is added from what the device reports, which its diagnostics file
 shows, or the debug logs of the setup when it cannot be added yet. Describe
 the new entities in the platform they belong to, add their names to
-`strings.json` and the translations and their icons to `icons.json`, add or
+the files of `translations/` and their icons to `icons.json`, add or
 extend an anonymized fixture in `tests/fixtures`, update the entity tables
 of `docs/guide/entities.md`, the support tables of `docs/guide/devices.md`
 and of the README, and the summary of the README when a device type gains a
@@ -126,10 +126,11 @@ device type in `docs`.
 
 ## Translations
 
-`strings.json` holds the English texts and is copied to `translations/en.json`.
-Every change of `strings.json` updates all the files of `translations/` in the
-same pull request, with natural wording following the official Home Assistant
-translation of each language.
+`translations/en.json` holds the English texts, each written in full: nothing
+resolves a reference (`[%key:...%]`) in a custom integration, which has no
+`strings.json` either. Every change of it updates all the files of
+`translations/` in the same pull request, with natural wording following the
+official Home Assistant translation of each language.
 
 ## Commit and pull request guidelines
 

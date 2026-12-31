@@ -9,7 +9,7 @@ announce, every request and answer member known with its type and observed
 values, the write requests, the quirks, the entities a Home Assistant
 implementation would expose, and what the integration does with them today.
 
-**Status: Not supported.** Version 0.0.6 of the integration refuses every
+**Status: Not supported.** Version 0.0.7 of the integration refuses every
 robot vacuum as soon as it identifies one (see
 [What the integration does today](#what-the-integration-does-today)).
 
@@ -1025,7 +1025,7 @@ answer after every firmware update.
 
 ## Entities a Home Assistant implementation would expose
 
-None of these entities exists in version 0.0.6. The integration has no
+None of these entities exists in version 0.0.7. The integration has no
 `vacuum`, `image` or `time` platform today; its platforms are listed in
 [integration/architecture.md](../integration/architecture.md). The
 translation keys below are proposals that follow the naming of the
@@ -1079,7 +1079,7 @@ identification, before any account is asked for.
   camera dialect, which it does not speak.
 - `custom_components/tapo_kasa/config_flow.py`: `_async_identify` turns the
   error into the form error or abort reason `unsupported_device` ("The device
-  or its login scheme is not supported", `strings.json`).
+  or its login scheme is not supported", `translations/en.json`).
 - When the UDP discovery stays silent, `async_probe` falls back to
   `_async_probe_http`, which sends the requests of `_HTTP_PROBES` in order:
   the discover request of the SPAKE2+ login, the first KLAP exchange and the
@@ -1148,8 +1148,7 @@ Every feature of this document is **Not implemented**.
    recovery, reboot, factory or debug methods, and no dump of the whole
    method set, including in diagnostics (see [Quirks](#quirks)).
 8. **Platforms.** Add `vacuum`, and `image` and `time` if the map and the
-   quiet hours are exposed; extend `strings.json`, `icons.json` and the
-   translations.
+   quiet hours are exposed; extend `icons.json` and the translations.
 9. **Discovery.** Add DHCP matchers for the vendor blocks of the robots
    (see [DHCP](#dhcp)), each hit being confirmed by the UDP identification
    before a robot is offered, since plugs and cameras share these blocks.

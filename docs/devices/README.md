@@ -16,7 +16,7 @@ thermostatic valves, cameras, doorbells, chimes, camera hubs, robot vacuums,
 locks and IR hubs. The same facts are given machine-readable in
 [catalogue.json](catalogue.json), one object per model.
 
-Statuses describe version 0.0.6 of the integration. A model is *Supported*
+Statuses describe version 0.0.7 of the integration. A model is *Supported*
 when the integration sets it up and creates entities for it, *Not supported*
 otherwise. A statement starting with "Unconfirmed:" still needs a device to be
 confirmed, and says what would confirm it.
@@ -1482,10 +1482,10 @@ code used in [catalogue.json](catalogue.json):
 - **Setup by the user.** The identification runs behind a progress screen
   (`async_step_probe`); a refusal brings the address form back with the
   error `unsupported_device` ("The device or its login scheme is not
-  supported" in `custom_components/tapo_kasa/strings.json`). No account is
-  asked for and nothing is logged in to. A refusal at login (a SMART device
-  identified over HTTP) shows the same error on the account form, after one
-  login attempt.
+  supported" in `custom_components/tapo_kasa/translations/en.json`). No
+  account is asked for and nothing is logged in to. A refusal at login (a
+  SMART device identified over HTTP) shows the same error on the account form,
+  after one login attempt.
 - **DHCP discovery.** The flow identifies the announced device the same way
   and aborts with the reason `unsupported_device`: nothing is offered; a
   device whose logins are suspended, or whose Third-Party Compatibility

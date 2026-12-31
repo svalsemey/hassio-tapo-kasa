@@ -1,10 +1,10 @@
 """Tests for the texts and icons of the Tapo / Kasa integration.
 
-The texts live in strings.json, which translations/en.json copies, and in
-one translation file per language that has exactly the keys and the
-placeholders of strings.json. The first tests compare the files with each
-other: same keys, same placeholders, same names, menu steps and questions,
-no empty text and no reference, which only Home Assistant itself resolves.
+The English texts live in translations/en.json, and every other language has
+one translation file with exactly its keys and its placeholders. The first
+tests compare the files with each other: same keys, same placeholders, same
+names, menu steps and questions, no empty text and no reference, which only
+Home Assistant itself resolves.
 
 The next tests compare the texts with the code. The entity descriptions are
 read from the modules of the platforms, not from their source, so that a
@@ -88,9 +88,6 @@ def _leaves(
             yield (*path, key), value
 
 
-# Texts of the integration in English, which every language translates.
-STRINGS: Final = _read(_PACKAGE / "strings.json")
-
 # Icons of the entities and of the actions.
 ICONS: Final = _read(_PACKAGE / "icons.json")
 
@@ -99,6 +96,9 @@ TRANSLATIONS: Final = {
     path.stem: _read(path)
     for path in sorted((_PACKAGE / "translations").glob("*.json"))
 }
+
+# Texts of the integration in English, which every language translates.
+STRINGS: Final = TRANSLATIONS["en"]
 
 # Languages other than English.
 LANGUAGES: Final = sorted(TRANSLATIONS.keys() - {"en"})
@@ -705,14 +705,9 @@ def _selectors(value: object) -> Iterator[tuple[str, str, frozenset[str]]]:
             yield from _selectors(item)
 
 
-def test_english_is_strings() -> None:
-    """Test that the English translation is the copy of strings.json."""
-    assert TRANSLATIONS["en"] == STRINGS
-
-
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_same_keys(language: str) -> None:
-    """Test that a language has exactly the texts of strings.json."""
+    """Test that a language has exactly the texts of English."""
     assert dict(_leaves(TRANSLATIONS[language])).keys() == ENGLISH.keys()
 
 

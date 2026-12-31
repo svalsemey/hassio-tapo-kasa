@@ -8,7 +8,7 @@ schemes of this channel (the challenge-and-digest login, also called the
 "secure" or "encrypt_type 3" login, and the older plain-hash login), the
 `securePassthrough` encrypted request channel with its `Seq` and `Tapo_tag`
 headers, session tokens, expiry, lockout and error codes. For every step it
-states how the integration (`custom_components/tapo_kasa`, version 0.0.6)
+states how the integration (`custom_components/tapo_kasa`, version 0.0.7)
 implements it.
 
 The SPAKE2+ login that recent camera firmware uses on the same port is a
@@ -311,7 +311,7 @@ first request of the integration always carries a `cnonce`
 (`_async_login` in `client/passthrough.py`, `_async_probe_camera` in
 `client/probe.py`). The switch is also named in the description of the
 `cloud_password` and `reauth_confirm` steps and in the `invalid_auth` error
-of the config flow (`strings.json`). Implemented.
+of the config flow (`translations/en.json`). Implemented.
 
 A camera whose firmware has no SPAKE2+ login answers the `discover` request
 like the older secure login, without any offer (a C460 on firmware 1.2.2:

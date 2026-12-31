@@ -180,4 +180,7 @@ they tell how many readers and sessions it has, the format of its tracks and the
 kind of its last trouble, never its address nor its key. Review the file before
 you share it.
 
+The diagnostics of a device that fails to start tell why, by the name of the
+failure alone: its text, which may hold a name or an address, is left out.
+
 Details: [diagnostics of the integration](../integration/architecture.md#diagnostics).

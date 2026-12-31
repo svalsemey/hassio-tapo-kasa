@@ -620,6 +620,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[camera_c225]
@@ -1607,6 +1613,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[camera_c246d]
@@ -2531,6 +2543,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[chime_d100c]
@@ -2689,6 +2707,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[chime_d100c_shared]
@@ -2816,6 +2840,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -3693,6 +3723,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -5748,6 +5784,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_h100_empty]
@@ -5966,6 +6008,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -6487,6 +6535,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_h100_legacy]
@@ -6817,6 +6871,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -10685,6 +10745,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_h100_tpap]
@@ -11042,6 +11108,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -11641,6 +11713,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -12664,6 +12742,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_h200_doorbell]
@@ -13546,6 +13630,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_h200_empty]
@@ -13862,6 +13952,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -15646,6 +15742,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_h500]
@@ -16133,6 +16235,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -16666,6 +16774,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -17505,6 +17619,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_kh100]
@@ -18290,6 +18410,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_kh100_klap]
@@ -18701,6 +18827,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---
@@ -19254,6 +19386,12 @@
       'unique_id': '**REDACTED**',
       'version': 1,
     }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
+    }),
   })
 # ---
 # name: test_entry_diagnostics[hub_kh100_tpap]
@@ -19660,6 +19798,12 @@
       'title': '**REDACTED**',
       'unique_id': '**REDACTED**',
       'version': 1,
+    }),
+    'setup': dict({
+      'failure': None,
+      'placeholders': dict({
+      }),
+      'state': 'loaded',
     }),
   })
 # ---

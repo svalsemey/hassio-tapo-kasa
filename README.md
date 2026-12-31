@@ -448,7 +448,7 @@ Every message and its solution: [Troubleshooting](docs/guide/troubleshooting.md)
 ### Reporting a problem
 
 1. Go to **Settings → Devices & services → Tapo / Kasa**.
-2. Open the **⋮** menu of the device and select **Download diagnostics**.
+2. Open the **⋮** menu of the device and select **Download diagnostics**. This also works when the device fails to start.
 3. Review the file, then attach it to a [new issue](https://github.com/svalsemey/hassio-tapo-kasa/issues/new/choose).
 
 You can also [help confirm what is still untested](docs/guide/test-status.md#helping-confirm-device-behaviours).

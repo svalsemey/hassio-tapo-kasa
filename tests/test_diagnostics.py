@@ -82,6 +82,7 @@ from homeassistant.setup import async_setup_component
 
 from .conftest import (
     ACCOUNT,
+    DEFAULT_FIXTURE,
     GENERAL_HUB,
     GIVE_UP_REFUSALS,
     GIVEN_UP_RETRY,
@@ -114,7 +115,7 @@ from .fake_device import (
 )
 from .faults import FAMILIES, Family, Fault, FaultPlan
 from .test_coordinator import _card
-from .wire_passthrough import HOST, PASSWORD
+from .wire_passthrough import HOST, PASSWORD, PassthroughWire
 
 # Every fixture file of a device the integration sets up, and those of a hub.
 ALL_FIXTURES: Final = fixtures_to_set_up()
@@ -606,7 +607,8 @@ def _reported(diagnostics: JsonObject) -> Iterator[Any]:
     device.
     """
     yield diagnostics["entry"]
-    for device in diagnostics["devices"]:
+    yield diagnostics["setup"]
+    for device in diagnostics["devices"] or ():
         yield {
             key: value for key, value in device["info"].items() if key != "components"
         }
@@ -984,6 +986,181 @@ async def test_nothing_sensitive_survives(
     }
     assert diagnostics["entry"]["title"] == REDACTED
     assert diagnostics["entry"]["unique_id"] == REDACTED
+
+
+@pytest.mark.parametrize("fixture_name", ALL_FIXTURES)
+async def test_device_never_reached(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    fixture_name: str,
+) -> None:
+    """Test the diagnostics of an entry whose device never answered.
+
+    They tell why the setup failed, and that nothing was read of the device.
+    """
+    _time_out(aioclient_mock)
+    await setup_integration(hass, mock_config_entry)
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, mock_config_entry
+    )
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert diagnostics == {
+        "entry": diagnostics["entry"],
+        "setup": {
+            "state": "setup_retry",
+            "failure": "cannot_connect",
+            "placeholders": {},
+        },
+        "devices": None,
+    }
+    assert diagnostics["entry"]["data"][CONF_KIND] == mock_config_entry.data[CONF_KIND]
+    _assert_nothing_sensitive(diagnostics, fixture_name)
+
+
+async def test_account_refused(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+) -> None:
+    """Test the diagnostics of an entry whose account the device refuses."""
+    camera_wire.username = "other"
+    await setup_integration(hass, mock_config_entry)
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, mock_config_entry
+    )
+
+    assert diagnostics["setup"] == {
+        "state": "setup_error",
+        "failure": "invalid_auth",
+        "placeholders": {},
+    }
+    assert diagnostics["devices"] is None
+
+
+@pytest.mark.parametrize("stream_account", [True])
+async def test_failure_with_the_text_of_an_error(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    mock_config_entry: MockConfigEntry,
+    relay: Mock,
+) -> None:
+    """Test that a placeholder that may hold anything is masked."""
+    relay.async_start.side_effect = OSError("a text of the system")
+    await setup_integration(hass, mock_config_entry)
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, mock_config_entry
+    )
+
+    assert diagnostics["setup"] == {
+        "state": "setup_retry",
+        "failure": "live_video_unavailable",
+        "placeholders": {"error": REDACTED},
+    }
+    assert diagnostics["devices"] is None
+    assert "a text of the system" not in dumps(diagnostics)
+
+
+async def test_unforeseen_failure(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that an error the integration did not foresee has no name to give."""
+    with patch(
+        f"custom_components.{DOMAIN}._async_connect",
+        side_effect=RuntimeError("a text of the program"),
+    ):
+        await setup_integration(hass, mock_config_entry)
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, mock_config_entry
+    )
+
+    assert diagnostics["setup"] == {
+        "state": "setup_error",
+        "failure": None,
+        "placeholders": {},
+    }
+    assert diagnostics["devices"] is None
+    assert "a text of the program" not in dumps(diagnostics)
+
+
+@pytest.mark.parametrize("fixture_name", [DEFAULT_FIXTURE, HUB_FIXTURE, GENERAL_HUB])
+async def test_first_refresh_refused(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    fixture_name: str,
+) -> None:
+    """Test the diagnostics of an entry whose device fails its first refresh.
+
+    What the setup learned of the device is kept, the refusal that made it
+    fail included, and still is when the device answers nothing to the next
+    setup, whose failure the diagnostics then tell.
+    """
+    identity = fake_device.responses["getDeviceInfo"]
+    fake_device.set("getDeviceInfo", [identity, REFUSED])
+    await setup_integration(hass, mock_config_entry)
+
+    first = await get_diagnostics_for_config_entry(hass, hass_client, mock_config_entry)
+    _time_out(aioclient_mock)
+    assert not await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    second = await get_diagnostics_for_config_entry(
+        hass, hass_client, mock_config_entry
+    )
+
+    assert first["setup"] == {
+        "state": "setup_retry",
+        "failure": "invalid_params",
+        "placeholders": {"method": "getDeviceInfo"},
+    }
+    (device, *paired) = first["devices"]
+    assert device["info"]["model"] == _root(mock_config_entry).device.info.model
+    assert device["coordinator"] == {
+        "online": True,
+        "last_update_success": False,
+        "last_exception": "TapoKasaInvalidParamsError",
+        "failures": 1,
+        "update_interval": device["coordinator"]["update_interval"],
+    }
+    assert not paired
+    assert second["setup"] == {
+        "state": "setup_retry",
+        "failure": "cannot_connect",
+        "placeholders": {},
+    }
+    assert second["devices"] == first["devices"]
+    for diagnostics in (first, second):
+        _assert_nothing_sensitive(diagnostics, fixture_name)
+
+
+async def test_unloaded_entry(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a loaded entry shows no device once unloaded, as when disabled."""
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, init_integration
+    )
+
+    assert diagnostics["setup"] == {
+        "state": "not_loaded",
+        "failure": None,
+        "placeholders": {},
+    }
+    assert diagnostics["devices"] is None
 
 
 @pytest.mark.parametrize("stream_account", [False, True])

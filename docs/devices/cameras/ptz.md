@@ -7,7 +7,7 @@ a dual-lens camera. The cameras with a pan and tilt motor are the C200, C210,
 C220, C225, C246D, C520WS, TC40 and TC70 (and, unconfirmed, the C230,
 C530W, C545D, TC71 and TC72). For each function it gives the requests, their members with
 type, range and enumeration, the models and firmware differences, the known
-quirks, and what the integration does with it in version 0.0.7: its buttons,
+quirks, and what the integration does with it in version 0.0.8: its buttons,
 selects, switches, numbers and actions, each with its status.
 
 Image and light settings, including privacy mode, are in

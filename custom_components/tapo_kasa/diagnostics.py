@@ -1,13 +1,21 @@
 """Diagnostics of the Tapo / Kasa integration.
 
-The diagnostics of a config entry hold the entry itself and one block per
-device of the entry, the device reached directly first, then the devices a
-hub relays for. A block tells what the device is (model, kind, category,
-versions, power source, negotiated components), how its coordinator fares
-(availability, outcome, failures in a row and interval of the refreshes),
-which reads the device refused and when they are sent again, and what the
-device answered to the last refresh, read by read, so that a value an entity
-shows can be traced back to the answer it comes from.
+The diagnostics of a config entry hold the entry itself, how its setup stands
+and one block per device of the entry, the device reached directly first, then
+the devices a hub relays for. The setup is told by the state of the entry and,
+when it failed, by the name of the failure: the entries that do not load are
+the ones a file is asked for the most. The blocks are None, never an empty
+list, as long as no setup got to read the device. A setup that fails while it
+reads the device leaves its blocks to the file until another one gets that far,
+even when a later one does not reach the device: the state of the entry tells
+that they may be old.
+
+A block tells what the device is (model, kind, category, versions, power
+source, negotiated components), how its coordinator fares (availability,
+outcome, failures in a row and interval of the refreshes), which reads the
+device refused and when they are sent again, and what the device answered to
+the last refresh, read by read, so that a value an entity shows can be traced
+back to the answer it comes from.
 
 A hub adds the state of its child list (whether the last one was read in full,
 the incomplete lists in a row, the devices missing from the latest complete
@@ -75,6 +83,7 @@ from .const import CONF_STREAM_PASSWORD, CONF_STREAM_USERNAME, DOMAIN
 from .coordinator import (
     TapoKasaConfigEntry,
     TapoKasaCoordinator,
+    TapoKasaRuntimeData,
     TapoKasaSearchState,
     TapoKasaTriggerPoller,
 )
@@ -188,6 +197,11 @@ TO_REDACT: Final = frozenset(
 # bytes in hexadecimal, with or without separators.
 _ADDRESS: Final = re.compile(r"(?:[0-9A-Fa-f]{2}[:-]?){6,}")
 
+# Placeholders of a setup failure that are shown: the code and the method of a
+# request the device refused, and the minutes its logins stay suspended. Any
+# other one may hold a name the user gave, an address or the text of an error.
+_SHOWN_PLACEHOLDERS: Final = frozenset({"code", "method", "minutes"})
+
 # Members of a child list entry that name what a device is, in either dialect.
 _WHAT: Final = ("category", "model", "device_model")
 
@@ -230,6 +244,25 @@ def _error_name(error: BaseException | None) -> str | None:
         if isinstance(error, HomeAssistantError) and isinstance(cause, TapoKasaError)
         else error
     ).__name__
+
+
+def _setup_diagnostics(entry: TapoKasaConfigEntry) -> dict[str, Any]:
+    """Return the state of an entry and the failure of its setup, None without one.
+
+    The failure is named by its translation key alone: its text, which holds
+    the placeholders, is left out. An error the integration did not foresee
+    has no key, so that a setup in error without a failure sends to the log.
+    """
+    return {
+        "state": entry.state.value,
+        "failure": entry.error_reason_translation_key,
+        "placeholders": {
+            name: value if name in _SHOWN_PLACEHOLDERS else REDACTED
+            for name, value in (
+                entry.error_reason_translation_placeholders or {}
+            ).items()
+        },
+    }
 
 
 def _skipped(coordinator: TapoKasaCoordinator) -> list[Any]:
@@ -437,15 +470,25 @@ def _video_diagnostics(relay: TapoKasaRelay) -> dict[str, Any]:
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: TapoKasaConfigEntry
 ) -> dict[str, Any]:
-    """Return the diagnostics of a config entry."""
-    runtime = entry.runtime_data
+    """Return the diagnostics of a config entry, loaded or not.
+
+    The setup gives an entry its runtime data once the device is connected,
+    and Home Assistant takes them back as a loaded entry unloads.
+    """
+    diagnostics = {
+        "entry": async_redact_data(entry.as_dict(), TO_REDACT),
+        "setup": _setup_diagnostics(entry),
+    }
+    runtime: TapoKasaRuntimeData | None = getattr(entry, "runtime_data", None)
+    if runtime is None:
+        return diagnostics | {"devices": None}
     return (
-        {
-            "entry": async_redact_data(entry.as_dict(), TO_REDACT),
+        diagnostics
+        | {
             "devices": [
                 _device_diagnostics(coordinator, runtime.triggers)
                 for coordinator in runtime.coordinators.values()
-            ],
+            ]
         }
         | ({} if runtime.events is None else {"events": asdict(runtime.events.state)})
         | (

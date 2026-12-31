@@ -731,6 +731,10 @@ logger:
   that the integration leaves out, for each device it lists whether it is
   shown, held by another entry, left to another hub or waiting, how the search
   of the cameras it lists fares, and how its trigger logs are read.
+- The file is available when the device fails to start too. It then tells the
+  state of the entry and the name of the failure under `setup`, and `devices` is
+  `null` when the integration could not read the device: attach the
+  [debug log](#debug-logs) as well.
 - Review the file before posting it publicly.
 - Owners of the devices can also help confirm the behaviours still
   unconfirmed: see

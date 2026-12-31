@@ -102,7 +102,7 @@ body:
     attributes:
       label: Diagnostics file
       description: |
-        Settings → Devices & services → Tapo / Kasa → ⋮ → **Download diagnostics** (or from the affected device page). Drag and drop the JSON file here. Secrets are redacted automatically. If the device cannot be added at all, no file exists: say so here and paste the debug logs below.
+        Settings → Devices & services → Tapo / Kasa → ⋮ → **Download diagnostics** (or from the affected device page). Drag and drop the JSON file here. Secrets are redacted automatically. A device that fails to start has a file too. If the device cannot be added at all, no file exists: say so here and paste the debug logs below.
     validations:
       required: true
   - type: textarea

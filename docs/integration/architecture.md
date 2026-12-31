@@ -1,8 +1,8 @@
 # Integration architecture
 
-This document describes how the Tapo / Kasa integration (domain `tapo_kasa`, version 0.0.7) is built, so that a developer can fix it or extend it without reading the code first. It covers the Python package `custom_components/tapo_kasa` as a whole: the client package `custom_components/tapo_kasa/client`, which talks to the products and imports nothing from Home Assistant, the Home Assistant layer above it, and the test harness under `tests/`. It applies to every model the integration handles: Tapo cameras and doorbells, chimes, camera hubs (H200, H500) with the cameras, doorbells and sub-GHz devices paired with them, and smart hubs (H100, H110, KH100) with their sub-GHz sensors, buttons, switches and radiator valves. The products themselves are described in the [device documents](../devices/README.md) and their protocols in the [protocol documents](../protocols/transports.md).
+This document describes how the Tapo / Kasa integration (domain `tapo_kasa`, version 0.0.8) is built, so that a developer can fix it or extend it without reading the code first. It covers the Python package `custom_components/tapo_kasa` as a whole: the client package `custom_components/tapo_kasa/client`, which talks to the products and imports nothing from Home Assistant, the Home Assistant layer above it, and the test harness under `tests/`. It applies to every model the integration handles: Tapo cameras and doorbells, chimes, camera hubs (H200, H500) with the cameras, doorbells and sub-GHz devices paired with them, and smart hubs (H100, H110, KH100) with their sub-GHz sensors, buttons, switches and radiator valves. The products themselves are described in the [device documents](../devices/README.md) and their protocols in the [protocol documents](../protocols/transports.md).
 
-Everything stated here is read from the code of version 0.0.7 (`custom_components/tapo_kasa/manifest.json`). Symbols are cited by repository-relative module path and name; a module path such as `client/device.py` is relative to `custom_components/tapo_kasa/`.
+Everything stated here is read from the code of version 0.0.8 (`custom_components/tapo_kasa/manifest.json`). Symbols are cited by repository-relative module path and name; a module path such as `client/device.py` is relative to `custom_components/tapo_kasa/`.
 
 ## Overview
 
@@ -1379,7 +1379,7 @@ Each call refreshes the coordinator after the write; device refusals go through 
 
 ### Diagnostics
 
-`diagnostics.py` returns the entry (data and options redacted), how the ONVIF events fare when the entry has an event manager (`events`, below), the state of the live video when the entry has a [relay](#relay) (`live_video`, below), and one block per device:
+`diagnostics.py` returns the entry (data and options redacted), how its setup stands (`setup`, below), how the ONVIF events fare when the entry has an event manager (`events`, below), the state of the live video when the entry has a [relay](#relay) (`live_video`, below), and one block per device (`devices`):
 
 - `info`: model, kind, category, family, hardware and firmware versions, battery power, child flag, lenses and negotiated components;
 - `coordinator`: `online`, `last_update_success`, `last_exception` (the class name of the client error only), consecutive `failures` and `update_interval`;
@@ -1390,11 +1390,21 @@ Each call refreshes the coordinator after the write; device refusals go through 
 
 | Member | Content |
 | --- | --- |
+| `setup` | `state` (state of the config entry in Home Assistant, such as `loaded`, `setup_retry` or `setup_error`), `failure` (translation key of the failure of the setup, such as `cannot_connect`; `None` without one, and for an error the integration did not foresee, which leaves the entry in `setup_error` and is in the log) and `placeholders` (those of the failure: `code`, `method` and `minutes` as they are, `_SHOWN_PLACEHOLDERS`, any other one masked, since it may hold a name, an address or the text of an error). The text of the failure is left out |
 | `events` | `TapoKasaEventState` of the event manager, counted since the setup of the entry: `available` (the events work: a pull succeeded, and no subscription was lost since but one replaced at once), `failures` (failures in a row), `messages` (messages received), `refusals` (pulls refused), `unanswered` (pulls and renewals the device never answered), `signs` (signs of another client met within the last 15 minutes, up to the 10 that report it, kept by a subscription replaced at once and forgotten when the events stop working), `shared` (another client is reported), `repeated` (kinds of the detections the device is known to repeat while they last), `silent_ends` (detections ended because the device no longer repeated them). Never the source of a detection, which names the lenses and the rules, nor a time. Absent without a camera account |
 | `live_video` | One item per stream played since the setup, under its path (`stream1`): `readers` (readers now), `sessions` (sessions opened with the device since the setup; a number that grows while somebody watches tells of a video that is cut), `codecs` (codec of each track), `trouble` (class name of the error the stream is in, or `None`). Never the local address, its key nor its port |
 | `paired[]` | One item per device the hub lists, without any identifier, `elsewhere`, `waiting` and `shown` being read from its `TapoKasaHubListing`: `model`, `kind`, `general` (listed apart), `held` (another entry owns its registry device), `elsewhere` (left to another hub, which shows it), `waiting` (an earlier listing of the product has to go first), `shown` (the latest relay read its list in full and holds it; `None` for a sub-GHz device), `found_on_network` (the search offered it in this setup of the hub entry, and no entry has it since) |
 | `pairing` | `entry` (the entry the hub lists, masked), `general`, `armed` (its trigger tracker armed), `held`, `key` (`address`: the product is known by its MAC address; `scoped`: by its link identifier), `linked` (its registry device is linked to a hub) |
 | `camera_search` | `waiting` (cameras still searched for), `found` (listed cameras offered in this setup), `others` (other devices offered), `last_search` (UTC ISO 8601, `None` before the first), `swept` (the latest search swept the network of the hub) |
+
+The file exists for an entry that is not loaded too. The setup gives an entry its `runtime_data` once the device is connected and before its first refresh, and Home Assistant takes them back when a loaded entry unloads, so that `devices` depends on how far the setups went:
+
+| Entry | `setup` | `devices` |
+| --- | --- | --- |
+| Loaded | `loaded`, no failure | One block per device |
+| No setup got to read the device since Home Assistant started, or since the entry was loaded and then unloaded: device out of reach, account or login scheme refused, other device at the address, local port of the live video refused | `setup_retry` or `setup_error`, with the failure | `None`, and neither `events` nor `live_video` |
+| A setup failed while it read the device: first refresh refused, for example | `setup_retry` or `setup_error`, with the failure of the latest setup | The blocks as the latest setup that read the device left them, the refused reads and the last error included, even when a later setup did not reach the device |
+| Loaded, then unloaded or disabled | `not_loaded`, no failure | `None` |
 
 What the `events` block tells about detections a user reports as missing, late or stuck: `available` false with `failures` above 0, the detections are not received (the log and the repair issue give the reason); `messages` at 0 for days, the device detects nothing or sends nothing; `signs` near 10 or `shared` true, another client takes a part of the detections; `signs` below 8, a few answers the network lost, another client that has just come or left, or one that shows little; `refusals` or `unanswered` above 0 with `signs` at 0, a connection the network cut, a device that closes every idle pull at once, a subscription the entry left behind itself, another one gone since, or events that no longer work (`available` false); `silent_ends` above 0, ends that were not received, for the kinds of `repeated` only.
 

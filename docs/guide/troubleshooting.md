@@ -374,6 +374,11 @@ on too long.
 - The sensors stay available meanwhile, since a part of the detections still
   arrives. Do not rely on them for an alarm until the repair has gone.
 
+A detection sensor shows *Unknown*:
+
+- The detection is turned off. Turn on its switch on the page of the device,
+  such as *Motion detection* for *Motion*, or turn it on in the Tapo app.
+
 A detection sensor stays on after everybody left:
 
 - The camera gave the end of the detection to something else, or a request was

@@ -3,7 +3,7 @@
   list([
     'binary_sensor | 02:00:00:00:c1:00_motion | 02:00:00:00:c1:00 | motion | motion | None | True',
     'binary_sensor | 02:00:00:00:c1:00_person | 02:00:00:00:c1:00 | person | motion | None | True',
-    'binary_sensor | 02:00:00:00:c1:00_tamper | 02:00:00:00:c1:00 | tamper | tamper | None | False',
+    'binary_sensor | 02:00:00:00:c1:00_tamper | 02:00:00:00:c1:00 | tamper | tamper | None | True',
     'button | 02:00:00:00:c1:00_format_sd_card | 02:00:00:00:c1:00 | format_sd_card | None | config | False',
     'button | 02:00:00:00:c1:00_restart | 02:00:00:00:c1:00 | None | restart | config | True',
     'button | 02:00:00:00:c1:00_sync_clock | 02:00:00:00:c1:00 | sync_clock | None | config | False',
@@ -57,11 +57,11 @@
 # ---
 # name: test_unique_id_ledger[camera_c225]
   list([
-    'binary_sensor | 02:00:00:00:c2:25_line_crossing | 02:00:00:00:c2:25 | line_crossing | motion | None | False',
+    'binary_sensor | 02:00:00:00:c2:25_line_crossing | 02:00:00:00:c2:25 | line_crossing | motion | None | True',
     'binary_sensor | 02:00:00:00:c2:25_motion | 02:00:00:00:c2:25 | motion | motion | None | True',
     'binary_sensor | 02:00:00:00:c2:25_person | 02:00:00:00:c2:25 | person | motion | None | True',
     'binary_sensor | 02:00:00:00:c2:25_pet | 02:00:00:00:c2:25 | pet | motion | None | True',
-    'binary_sensor | 02:00:00:00:c2:25_tamper | 02:00:00:00:c2:25 | tamper | tamper | None | False',
+    'binary_sensor | 02:00:00:00:c2:25_tamper | 02:00:00:00:c2:25 | tamper | tamper | None | True',
     'binary_sensor | 02:00:00:00:c2:25_vehicle | 02:00:00:00:c2:25 | vehicle | motion | None | True',
     'button | 02:00:00:00:c2:25_format_sd_card | 02:00:00:00:c2:25 | format_sd_card | None | config | False',
     'button | 02:00:00:00:c2:25_pan_left | 02:00:00:00:c2:25 | pan_left | None | None | True',
@@ -157,11 +157,11 @@
 # ---
 # name: test_unique_id_ledger[camera_c246d]
   list([
-    'binary_sensor | 02:00:00:00:c2:46_line_crossing | 02:00:00:00:c2:46 | line_crossing | motion | None | False',
+    'binary_sensor | 02:00:00:00:c2:46_line_crossing | 02:00:00:00:c2:46 | line_crossing | motion | None | True',
     'binary_sensor | 02:00:00:00:c2:46_motion | 02:00:00:00:c2:46 | motion | motion | None | True',
     'binary_sensor | 02:00:00:00:c2:46_person | 02:00:00:00:c2:46 | person | motion | None | True',
     'binary_sensor | 02:00:00:00:c2:46_pet | 02:00:00:00:c2:46 | pet | motion | None | True',
-    'binary_sensor | 02:00:00:00:c2:46_tamper | 02:00:00:00:c2:46 | tamper | tamper | None | False',
+    'binary_sensor | 02:00:00:00:c2:46_tamper | 02:00:00:00:c2:46 | tamper | tamper | None | True',
     'binary_sensor | 02:00:00:00:c2:46_vehicle | 02:00:00:00:c2:46 | vehicle | motion | None | True',
     'button | 02:00:00:00:c2:46_format_sd_card | 02:00:00:00:c2:46 | format_sd_card | None | config | False',
     'button | 02:00:00:00:c2:46_pan_left | 02:00:00:00:c2:46 | pan_left | None | None | True',
@@ -300,13 +300,13 @@
 # ---
 # name: test_unique_id_ledger[doorbell_d225]
   list([
-    'binary_sensor | 02:00:00:00:d2:25_line_crossing | 02:00:00:00:d2:25 | line_crossing | motion | None | False',
+    'binary_sensor | 02:00:00:00:d2:25_line_crossing | 02:00:00:00:d2:25 | line_crossing | motion | None | True',
     'binary_sensor | 02:00:00:00:d2:25_motion | 02:00:00:00:d2:25 | motion | motion | None | True',
     'binary_sensor | 02:00:00:00:d2:25_package_delivery | 02:00:00:00:d2:25 | package_delivery | None | None | True',
     'binary_sensor | 02:00:00:00:d2:25_package_pickup | 02:00:00:00:d2:25 | package_pickup | None | None | False',
     'binary_sensor | 02:00:00:00:d2:25_person | 02:00:00:00:d2:25 | person | motion | None | True',
     'binary_sensor | 02:00:00:00:d2:25_pet | 02:00:00:00:d2:25 | pet | motion | None | True',
-    'binary_sensor | 02:00:00:00:d2:25_tamper | 02:00:00:00:d2:25 | tamper | tamper | None | False',
+    'binary_sensor | 02:00:00:00:d2:25_tamper | 02:00:00:00:d2:25 | tamper | tamper | None | True',
     'binary_sensor | 02:00:00:00:d2:25_vehicle | 02:00:00:00:d2:25 | vehicle | motion | None | True',
     'button | 02:00:00:00:d2:25_format_sd_card | 02:00:00:00:d2:25 | format_sd_card | None | config | False',
     'button | 02:00:00:00:d2:25_restart | 02:00:00:00:d2:25 | None | restart | config | True',

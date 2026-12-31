@@ -975,7 +975,7 @@ listed 10 children. Its firmware 1.7.5 lists the component
 ## What the integration does today
 
 **Status of every child type of this document: Supported.** Checked in the
-code of version 0.0.8:
+code of version 0.0.9:
 
 | Point | Status | Where | Behaviour |
 |---|---|---|---|

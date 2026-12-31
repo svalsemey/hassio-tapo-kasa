@@ -6,13 +6,15 @@ held until the test releases them with the messages it chose, through the
 helpers of the event manager tests.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Container
 from datetime import timedelta
 from functools import partial
+from itertools import count
 import logging
 from typing import Any, Final
 from unittest.mock import Mock, patch
 
+from aiohttp import ClientConnectionError
 from custom_components.tapo_kasa.binary_sensor import (
     BINARY_SENSORS,
     DETECTIONS,
@@ -22,12 +24,15 @@ from custom_components.tapo_kasa.client import (
     JsonObject,
     TapoKasaDialect,
     TapoKasaLeakStatus,
+    TapoKasaQuery,
+    as_object,
     catalog,
 )
 from custom_components.tapo_kasa.const import (
     BATTERY_UPDATE_INTERVAL,
     HUB_UPDATE_INTERVAL,
 )
+from custom_components.tapo_kasa.switch import SWITCHES
 from freezegun.api import FrozenDateTimeFactory
 from hypothesis import given, strategies as st
 import pytest
@@ -38,7 +43,11 @@ from pytest_homeassistant.common import (
 )
 from syrupy.assertion import SnapshotAssertion
 
+from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    SERVICE_TURN_OFF,
+    SERVICE_TURN_ON,
     STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
@@ -51,12 +60,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 
 from .conftest import (
+    ATTEMPTS,
     DEFAULT_FIXTURE,
     ENTRY_ID,
     GENERAL_HUB,
     GIVE_UP_REFUSALS,
     HUB_FIXTURE,
     HUB_SENSOR_ID,
+    NO_SUCH_METHOD,
     advance,
     fixtures_to_set_up,
     setup_integration,
@@ -76,6 +87,7 @@ from .platform_layers import assert_state_follows_device
 from .strategies import DECODED_VALUES
 from .test_events import MAIN_LENS, MOTION, MOTION_TOPIC, Pulls, motion, state_is, until
 from .wire_onvif import OnvifWire, notification, zulu
+from .wire_passthrough import PassthroughWire
 
 pytestmark = pytest.mark.usefixtures("entity_registry_enabled_by_default")
 
@@ -110,6 +122,27 @@ PERSON: Final = "binary_sensor.living_room_camera_person"
 VEHICLE: Final = "binary_sensor.living_room_camera_vehicle"
 PET: Final = "binary_sensor.living_room_camera_pet"
 
+# Read of each detection with a switch -> the path of its position.
+POSITIONS: Final = {
+    description.query: description.position
+    for description in DETECTIONS
+    if description.position is not None
+}
+
+# Read of each detection with a switch -> its sensor on the simulated camera.
+SWITCHED: Final = {
+    catalog.MOTION_DETECTION: MOTION,
+    catalog.PERSON_DETECTION: PERSON,
+    catalog.VEHICLE_DETECTION: VEHICLE,
+    catalog.PET_DETECTION: PET,
+    catalog.TAMPER_DETECTION: "binary_sensor.living_room_camera_tamper",
+    catalog.LINE_CROSSING_DETECTION: LINE_CROSSING,
+}
+
+# Camera with two lenses, and its tamper sensor.
+DUAL_LENS: Final = "camera_c246d"
+DUAL_LENS_TAMPER: Final = "binary_sensor.driveway_camera_tamper"
+
 # Doorbell that detects packages, and its sensor of a package delivered.
 DOORBELL: Final = "doorbell_d225"
 PACKAGE_DELIVERY: Final = "binary_sensor.front_door_package_delivery"
@@ -127,6 +160,9 @@ HELD: Final = 20
 
 # Logger of the binary sensor platform.
 BINARY_SENSOR_LOGGER: Final = "custom_components.tapo_kasa.binary_sensor"
+
+# Refreshes within which a read the camera always refuses is given up.
+MOST_REFRESHES: Final = 60
 
 # Properties of one detection a sensor keeps while they detect.
 PROPERTY_LIMIT: Final = 16
@@ -190,8 +226,10 @@ HOLD: Final = "binary_sensor.bathroom_radiator_hold"
 # Polled sensors only: the entry has no camera account, hence no events.
 polled = pytest.mark.parametrize("stream_account", [False])
 
-# Topic of the smart detections of Tapo cameras, and the second lens.
+# Topics of the smart detections and of the tampering of Tapo cameras, and the
+# second lens.
 SMART_TOPIC: Final = "tns1:RuleEngine/TPSmartEventDetector/TPSmartEvent"
+TAMPER_TOPIC: Final = "tns1:RuleEngine/CellMotionDetector/Tamper"
 SECOND_LENS: Final = {"VideoSourceConfigurationToken": "vsconf_2"}
 
 
@@ -229,6 +267,23 @@ def stream_account_fixture() -> bool:
     return True
 
 
+def _turn(device: FakeDevice, query: TapoKasaQuery, position: Any) -> None:
+    """Make a camera answer that a detection is in a position."""
+    module, section, setting = POSITIONS[query]
+    sections = as_object(as_object(device.responses[query.method])[module])
+    device.set(
+        query.method,
+        {module: sections | {section: sections[section] | {setting: position}}},
+    )
+
+
+async def _refresh(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Read the camera again, as its next refresh does."""
+    coordinators = entry.runtime_data.coordinators
+    await coordinators[next(iter(coordinators))].async_refresh()
+    await hass.async_block_till_done()
+
+
 async def _async_pulled(
     hass: HomeAssistant, onvif: OnvifWire, entry: MockConfigEntry
 ) -> Pulls:
@@ -246,9 +301,15 @@ async def pulls_fixture(
     entity_registry_enabled_by_default: None,
     no_idle_pause: None,
     onvif: OnvifWire,
+    fake_device: FakeDevice,
     mock_config_entry: MockConfigEntry,
 ) -> Pulls:
-    """Set the entry up, let a first pull succeed, then hold the next one."""
+    """Set the entry up, let a first pull succeed, then hold the next one.
+
+    The camera has every detection turned on.
+    """
+    for query in SWITCHED:
+        _turn(fake_device, query, "on")
     return await _async_pulled(hass, onvif, mock_config_entry)
 
 
@@ -673,6 +734,328 @@ async def test_detections_forgotten_without_subscription(
     assert hass.states.get(LINE_CROSSING).state == STATE_OFF
 
 
+@pytest.mark.parametrize(
+    "platforms", [[Platform.BINARY_SENSOR, Platform.SWITCH]], ids=["with_switches"]
+)
+@pytest.mark.parametrize(
+    ("query", "entity_id"),
+    [pytest.param(*item, id=item[0].key) for item in SWITCHED.items()],
+)
+async def test_follows_its_switch(
+    hass: HomeAssistant,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+    query: TapoKasaQuery,
+    entity_id: str,
+) -> None:
+    """Test that a detection is unknown from the moment its switch is turned off.
+
+    It stays available, since its events are still received, and is followed
+    again as soon as the switch is turned on, without a reload of the entry.
+    """
+    runtime_data = mock_config_entry.runtime_data
+    others = {*SWITCHED.values()} - {entity_id}
+    position = "on"
+
+    def store(params: Any) -> int:
+        """Keep the position the camera is written."""
+        nonlocal position
+        module, section, setting = POSITIONS[query]
+        position = params[module][section][setting]
+        _turn(fake_device, query, position)
+        return 0
+
+    fake_device.set(f"set{query.method.removeprefix('get')}", store)
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+    for service, written, state in (
+        (SERVICE_TURN_OFF, "off", STATE_UNKNOWN),
+        (SERVICE_TURN_ON, "on", STATE_OFF),
+    ):
+        await hass.services.async_call(
+            SWITCH_DOMAIN,
+            service,
+            {ATTR_ENTITY_ID: f"switch.living_room_camera_{query.key}"},
+            blocking=True,
+        )
+        assert position == written
+        assert hass.states.get(entity_id).state == state
+        assert {hass.states.get(other).state for other in others} == {STATE_OFF}
+    assert mock_config_entry.runtime_data is runtime_data
+
+
+@pytest.mark.usefixtures("no_idle_pause")
+@pytest.mark.parametrize(
+    ("position", "state"),
+    [
+        ("on", STATE_OFF),
+        ("off", STATE_UNKNOWN),
+        (True, STATE_OFF),
+        (False, STATE_UNKNOWN),
+        ("auto", STATE_OFF),
+        (0, STATE_OFF),
+        (None, STATE_OFF),
+    ],
+)
+async def test_only_a_position_read_as_off_counts(
+    hass: HomeAssistant,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    position: str | float | None,
+    state: str,
+) -> None:
+    """Test that a position the sensor cannot read hides no detection."""
+    _turn(fake_device, catalog.MOTION_DETECTION, position)
+    await _async_pulled(hass, onvif, mock_config_entry)
+
+    assert hass.states.get(MOTION).state == state
+
+
+async def test_turned_off_while_detecting(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a detection turned off while it detects is forgotten.
+
+    Its end may never come: the sensor is off once the detection is turned
+    on again, and the delay that ends the detection is cancelled.
+    """
+    caplog.set_level(logging.DEBUG, logger=BINARY_SENSOR_LOGGER)
+    await pulls.release(motion("true"), smart_detection("IsVehicle", "true"))
+    assert hass.states.get(MOTION).state == STATE_ON
+    assert hass.states.get(VEHICLE).state == STATE_ON
+
+    for position, state in (("off", STATE_UNKNOWN), ("on", STATE_OFF)):
+        for query in (catalog.MOTION_DETECTION, catalog.VEHICLE_DETECTION):
+            _turn(fake_device, query, position)
+        await _refresh(hass, mock_config_entry)
+        assert hass.states.get(MOTION).state == state
+        assert hass.states.get(VEHICLE).state == state
+        await _idle(hass, freezer, onvif, pulls, 60)
+        assert not _platform_logs(caplog)
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "state"),
+    [
+        pytest.param(59, STATE_ON, id="turned_on_between_two_reads"),
+        pytest.param(60, STATE_OFF, id="sent_before_it_was_turned_off"),
+    ],
+)
+async def test_detection_received_while_turned_off(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+    elapsed: int,
+    state: str,
+) -> None:
+    """Test that a detection received while read as turned off stays hidden.
+
+    It is shown until its end once the setting is read as on soon after, and
+    forgotten when that comes too late, since its end may never come. One
+    still going on is then shown when the camera sends its states again.
+    """
+    caplog.set_level(logging.DEBUG, logger=BINARY_SENSOR_LOGGER)
+    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    await _refresh(hass, mock_config_entry)
+    await pulls.release(motion("true"))
+    await _idle(hass, freezer, onvif, pulls, elapsed)
+    assert hass.states.get(MOTION).state == STATE_UNKNOWN
+
+    _turn(fake_device, catalog.MOTION_DETECTION, "on")
+    await _refresh(hass, mock_config_entry)
+    assert hass.states.get(MOTION).state == state
+    await _idle(hass, freezer, onvif, pulls, 61)
+    assert hass.states.get(MOTION).state == state
+    assert not _platform_logs(caplog)
+
+    await pulls.release(motion("true", operation="Initialized"))
+    assert hass.states.get(MOTION).state == STATE_ON
+
+
+@pytest.mark.parametrize(
+    ("query", "item", "hidden", "shown"),
+    [
+        pytest.param(catalog.VEHICLE_DETECTION, "IsVehicle", 59, 1, id="vehicle"),
+        pytest.param(
+            catalog.LINE_CROSSING_DETECTION, "IsLineCross", 20, 10, id="line_crossing"
+        ),
+    ],
+)
+async def test_hidden_detection_keeps_its_delay(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+    query: TapoKasaQuery,
+    item: str,
+    hidden: int,
+    shown: int,
+) -> None:
+    """Test that the delay of a detection runs while it is hidden.
+
+    Once the setting is read as on, the detection is shown for what is left.
+    """
+    _turn(fake_device, query, "off")
+    await _refresh(hass, mock_config_entry)
+    await pulls.release(smart_detection(item, "true"))
+    await _idle(hass, freezer, onvif, pulls, hidden)
+    assert hass.states.get(SWITCHED[query]).state == STATE_UNKNOWN
+
+    _turn(fake_device, query, "on")
+    await _refresh(hass, mock_config_entry)
+    assert hass.states.get(SWITCHED[query]).state == STATE_ON
+
+    await _idle(hass, freezer, onvif, pulls, shown)
+    assert hass.states.get(SWITCHED[query]).state == STATE_OFF
+
+
+async def test_detection_received_while_the_camera_is_not_read(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+) -> None:
+    """Test that a detection counts while the setting read as off may be outdated.
+
+    The events of a camera arrive without the channel its settings are read
+    through, and the detection may have been turned on meanwhile. One received
+    long before stays hidden.
+    """
+    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    await _refresh(hass, mock_config_entry)
+    await pulls.release(motion("true"))
+    await _idle(hass, freezer, onvif, pulls, 61)
+    camera_wire.fail(*[ClientConnectionError()] * (2 * ATTEMPTS))
+    for _ in range(2):
+        await _refresh(hass, mock_config_entry)
+        assert hass.states.get(MOTION).state == STATE_UNKNOWN
+
+    for value, state in (
+        ("true", STATE_ON),
+        ("false", STATE_UNKNOWN),
+        ("true", STATE_ON),
+    ):
+        await pulls.release(motion(value))
+        assert hass.states.get(MOTION).state == state
+
+    await _refresh(hass, mock_config_entry)
+    assert hass.states.get(MOTION).state == STATE_UNKNOWN
+
+
+async def test_setting_no_longer_read(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a detection is followed again once its setting is given up.
+
+    The camera no longer answers the setting last read as off, which hides
+    the detection until the read is given up.
+    """
+    device = mock_config_entry.runtime_data.device
+    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    await _refresh(hass, mock_config_entry)
+    fake_device.set(catalog.MOTION_DETECTION.method, NO_SUCH_METHOD)
+    for _ in range(MOST_REFRESHES):
+        assert hass.states.get(MOTION).state == STATE_UNKNOWN
+        await _idle(hass, freezer, onvif, pulls, 30)
+        if device.snapshot.get(catalog.MOTION_DETECTION) is None:
+            break
+    assert device.snapshot.get(catalog.MOTION_DETECTION) is None
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+    await pulls.release(motion("true"))
+    assert hass.states.get(MOTION).state == STATE_ON
+
+
+async def test_turned_off_without_subscription(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    fake_device: FakeDevice,
+    pulls: Pulls,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a detection turned off is unavailable while no event is received."""
+    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    await _refresh(hass, mock_config_entry)
+    await pulls.expire()
+    await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+
+    await _advance(hass, freezer, 10)
+    await pulls.wait()
+    await pulls.release()
+    assert hass.states.get(MOTION).state == STATE_UNKNOWN
+    assert hass.states.get(PERSON).state == STATE_OFF
+
+
+@pytest.mark.usefixtures("no_idle_pause")
+@pytest.mark.parametrize(
+    ("refused", "refreshes"),
+    [
+        pytest.param((), 0, id="lenses_listed"),
+        pytest.param((0,), 0, id="listed_later"),
+        pytest.param(range(1, 1000), MOST_REFRESHES, id="no_longer_listed"),
+    ],
+)
+@pytest.mark.parametrize("fixture_name", [DUAL_LENS])
+async def test_detection_of_the_second_lens(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    refused: Container[int],
+    refreshes: int,
+) -> None:
+    """Test that a sensor shows the second lens while the main one is turned off.
+
+    The camera may list its lenses at a refresh only, after it refused to at
+    the connection, or no longer list them once connected.
+    """
+    reads = count()
+    lenses = as_object(fake_device.responses[catalog.LENSES.method])
+    fake_device.set(
+        catalog.LENSES.method,
+        lambda _params: NO_SUCH_METHOD if next(reads) in refused else lenses,
+    )
+    tampers = as_object(fake_device.responses[catalog.TAMPER_DETECTION.method])
+    assert {
+        lens: setting["enabled"]
+        for lens, setting in tampers["tamper_detection"]["tamper_det_chn"].items()
+    } == {"1": "off", "2": "on"}
+    pulls = await _async_pulled(hass, onvif, mock_config_entry)
+    await _idle(hass, freezer, onvif, pulls, 30 * refreshes)
+    snapshot = mock_config_entry.runtime_data.device.snapshot
+    assert (snapshot.get(catalog.LENSES) is None) is (refreshes > 0)
+    assert hass.states.get(DUAL_LENS_TAMPER).state == STATE_OFF
+
+    for value, state in (("true", STATE_ON), ("false", STATE_OFF)):
+        await pulls.release(
+            notification(TAMPER_TOPIC, {"IsTamper": value}, source=SECOND_LENS)
+        )
+        assert hass.states.get(DUAL_LENS_TAMPER).state == state
+
+
 async def test_removed_sensor_cancels_its_delay(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -822,7 +1205,30 @@ def test_disabled_by_default() -> None:
         description.key
         for description in DETECTIONS
         if not description.entity_registry_enabled_default
-    } == {"line_crossing", "intrusion", "tamper", "package_pickup"}
+    } == {"intrusion", "package_pickup"}
+
+
+def test_follows_the_position_of_its_switch() -> None:
+    """Test that the sensors of the detections with a switch are enabled by default.
+
+    The sensor reads the position of the detection where the switch does.
+    """
+    detected = {description.query for description in DETECTIONS}
+    assert (
+        {
+            description.query: description.path
+            for description in SWITCHES
+            if description.query in detected
+        }
+        == {
+            description.query: description.position
+            for description in DETECTIONS
+            if description.entity_registry_enabled_default
+            and description.query is not catalog.DEVICE_INFO
+        }
+        == POSITIONS
+    )
+    assert SWITCHED.keys() == POSITIONS.keys()
 
 
 @polled

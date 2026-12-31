@@ -10,7 +10,7 @@ detection it tells what it does, the component that announces it, the
 requests that read and write its settings with their members, value ranges
 and encodings, its link to the alarm and to the notifications, the models and
 firmware where it exists with their quirks, and the entities the integration
-gives it, with their status in version 0.0.8.
+gives it, with their status in version 0.0.9.
 
 The alarm a detection can set off (siren and light) is described in
 [alarm.md](alarm.md). The tracking of a detected target by the pan and tilt
@@ -149,7 +149,9 @@ more (`TapoKasaWriteEntityDescription.request` and `main_lens` in
 `custom_components/tapo_kasa/entity.py`, `lens_params` and `section_params`
 in `custom_components/tapo_kasa/client/catalog.py`). The detections of the
 second lens are therefore **Partially implemented**: their settings are
-neither shown nor written.
+neither shown nor written. Their events are followed like those of the main
+lens: a detection sensor is on while any lens detects, and shows a state even
+when the detection is turned off on the main lens.
 
 ### Sensitivity
 
@@ -302,7 +304,7 @@ and doorbells paired with a hub.
 | Motion sensitivity level | `select` | `motion_detection_sensitivity` (Motion detection sensitivity) | `motion_detection_sensitivity` of `SELECTS` in `custom_components/tapo_kasa/select.py`; writes the word with 20, 50 or 80 | Implemented |
 | Motion digital sensitivity | `number` | `motion_detection_sensitivity` (Motion detection digital sensitivity) | `motion_detection_digital_sensitivity` (description key, translation key `motion_detection_sensitivity`) of `NUMBERS` in `custom_components/tapo_kasa/number.py`; slider 1 to 100 | Implemented (the device also accepts 0, which the slider does not offer) |
 | Motion detection of the camera entity | `camera` | `motion_detection_enabled`, actions `camera.enable_motion_detection` and `camera.disable_motion_detection` | `TapoKasaCamera` in `custom_components/tapo_kasa/camera.py`, which writes through the `motion_detection` switch description | Implemented |
-| Motion | `binary_sensor` | `motion` (Motion) | `motion` of `BINARY_SENSORS` in `custom_components/tapo_kasa/binary_sensor.py` | Implemented, for mains powered devices with the camera account |
+| Motion | `binary_sensor` | `motion` (Motion) | `motion` of `DETECTIONS` in `custom_components/tapo_kasa/binary_sensor.py` | Implemented, for mains powered devices with the camera account |
 | `people_enabled`, `vehicle_enabled`, `enhanced` | none | none | none | Not implemented |
 
 ### Person detection
@@ -343,7 +345,7 @@ level is chosen on a C500 would tell.
 |---|---|---|---|---|
 | Person detection on or off | `switch` | `person_detection` (Person detection) | `person_detection` of `SWITCHES` (per lens) | Implemented |
 | Person sensitivity level | `select` | `person_detection_sensitivity` (Person detection sensitivity) | `person_detection_sensitivity` of `SELECTS` (thirds of 0 to 100, writes 20, 50 or 80) | Implemented; not created with version 1, which has no sensitivity |
-| Person | `binary_sensor` | `person` (Person) | `person` of `BINARY_SENSORS` | Implemented, for mains powered devices with the camera account |
+| Person | `binary_sensor` | `person` (Person) | `person` of `DETECTIONS` | Implemented, for mains powered devices with the camera account |
 
 ### Vehicle detection
 
@@ -381,7 +383,7 @@ D130, D230, TD21.
 |---|---|---|---|---|
 | Vehicle detection on or off | `switch` | `vehicle_detection` (Vehicle detection) | `vehicle_detection` of `SWITCHES` (per lens) | Implemented |
 | Vehicle sensitivity level | `select` | `vehicle_detection_sensitivity` (Vehicle detection sensitivity) | `vehicle_detection_sensitivity` of `SELECTS` | Implemented |
-| Vehicle | `binary_sensor` | `vehicle` (Vehicle) | `vehicle` of `BINARY_SENSORS` | Implemented, for mains powered devices with the camera account |
+| Vehicle | `binary_sensor` | `vehicle` (Vehicle) | `vehicle` of `DETECTIONS` | Implemented, for mains powered devices with the camera account |
 
 ### Pet detection
 
@@ -415,7 +417,7 @@ recent firmware, 33 (animal).
 |---|---|---|---|---|
 | Pet detection on or off | `switch` | `pet_detection` (Pet detection) | `pet_detection` of `SWITCHES` (per lens) | Implemented |
 | Pet sensitivity level | `select` | `pet_detection_sensitivity` (Pet detection sensitivity) | `pet_detection_sensitivity` of `SELECTS` | Implemented |
-| Pet | `binary_sensor` | `pet` (Pet) | `pet` of `BINARY_SENSORS` | Implemented, for mains powered devices with the camera account |
+| Pet | `binary_sensor` | `pet` (Pet) | `pet` of `DETECTIONS` | Implemented, for mains powered devices with the camera account |
 
 ### Baby cry detection
 
@@ -523,7 +525,7 @@ without the component by the C100, the C210 hardware 2.0 with firmware
 |---|---|---|---|---|
 | Tamper detection on or off | `switch` | `tamper_detection` (Tamper detection) | `tamper_detection` of `SWITCHES` (per lens); the read `TAMPER_DETECTION` of `custom_components/tapo_kasa/client/catalog.py` has no component gate | Implemented |
 | Tamper sensitivity level | `select` | `tamper_detection_sensitivity` (Tamper detection sensitivity) | `tamper_detection_sensitivity` of `SELECTS` (word), disabled by default | Implemented |
-| Tamper | `binary_sensor` | `tamper` (Tamper) | `tamper` of `BINARY_SENSORS`, device class tamper, disabled by default | Implemented, for mains powered devices with the camera account |
+| Tamper | `binary_sensor` | `tamper` (Tamper) | `tamper` of `DETECTIONS`, device class tamper | Implemented, for mains powered devices with the camera account |
 
 ### Line crossing detection
 
@@ -565,7 +567,7 @@ TC65.
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
 | Line crossing detection on or off | `switch` | `line_crossing_detection` (Line crossing detection) | `line_crossing_detection` of `SWITCHES` (per lens) | Implemented |
-| Line crossing | `binary_sensor` | `line_crossing` (Line crossing) | `line_crossing` of `BINARY_SENSORS`, disabled by default, turned off 30 s after the last crossing unless the device reports the end first | Implemented, for mains powered devices with the camera account |
+| Line crossing | `binary_sensor` | `line_crossing` (Line crossing) | `line_crossing` of `DETECTIONS`, turned off 30 s after the last crossing unless the device reports the end first | Implemented, for mains powered devices with the camera account |
 | Line and schedule | none | none | none | Not implemented |
 
 ### Area intrusion detection
@@ -593,7 +595,7 @@ C325WB sends under the `IntrusionDetector` topic it announces.
 
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
-| Intrusion | `binary_sensor` | `intrusion` (Intrusion) | `intrusion` of `BINARY_SENSORS`, device class occupancy, created when the device announces `intrusionDetection`, disabled by default | Implemented, for mains powered devices with the camera account |
+| Intrusion | `binary_sensor` | `intrusion` (Intrusion) | `intrusion` of `DETECTIONS`, device class occupancy, created when the device announces `intrusionDetection`, disabled by default | Implemented, for mains powered devices with the camera account |
 | Settings (on or off, area) | none | none | none | Not implemented |
 
 ### Package detection
@@ -626,8 +628,8 @@ are instants.
 
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
-| Package delivery | `binary_sensor` | `package_delivery` (Package delivery) | `package_delivery` of `BINARY_SENSORS`, created when the device announces `packageDetection`, on for 30 s | Implemented, for mains powered devices with the camera account |
-| Package pickup | `binary_sensor` | `package_pickup` (Package pickup) | `package_pickup` of `BINARY_SENSORS`, disabled by default, on for 30 s | Implemented, same condition |
+| Package delivery | `binary_sensor` | `package_delivery` (Package delivery) | `package_delivery` of `DETECTIONS`, created when the device announces `packageDetection`, on for 30 s | Implemented, for mains powered devices with the camera account |
+| Package pickup | `binary_sensor` | `package_pickup` (Package pickup) | `package_pickup` of `DETECTIONS`, disabled by default, on for 30 s | Implemented, same condition |
 | Package detection on or off and sensitivity | none | none | none | Not implemented |
 
 ### PIR sensor (battery devices)
@@ -754,9 +756,11 @@ exists only for an entry whose device is a mains powered camera or doorbell and
 that has the camera account (`onvif_factory`). The topics and items are mapped
 by `ONVIF_TOPICS` and `TapoKasaOnvifDetection` in
 `custom_components/tapo_kasa/client/onvif.py`.
-Each binary sensor of `BINARY_SENSORS` (`custom_components/tapo_kasa/binary_sensor.py`)
+Each binary sensor of `DETECTIONS` (`custom_components/tapo_kasa/binary_sensor.py`)
 is on while any of the properties of its detection (topic and source items)
-is on, at most 16 of them kept at once; the line crossing and package sensors, whose detections are instants,
+is on, at most 16 of them kept at once, and unknown while the detection is read
+as turned off on a camera with one lens (see
+[events.md](../../protocols/events.md#binary-sensors)); the line crossing and package sensors, whose detections are instants,
 turn off 30 s after the last detection unless the device reports the end
 first, and a resent state never turns them on; the vehicle and pet sensors
 turn off 60 s after the last new detection when the device sends no end, as a
@@ -1002,7 +1006,7 @@ components.
 
 ## Integration summary
 
-Status of each detection feature in version 0.0.8. The entities belong to
+Status of each detection feature in version 0.0.9. The entities belong to
 the device of the camera or doorbell; all the setting entities have the
 `config` entity category. The writes go through `TapoKasaWriteEntity` in
 `custom_components/tapo_kasa/entity.py`, which reads the device again after

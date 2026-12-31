@@ -43,6 +43,23 @@ unavailable while the subscription to these events does not work. The ONVIF
 subscription is held only while at least one detection sensor of the device
 is enabled: disable them all to stop it.
 
+A detection with a switch (*Motion*, *Person*, *Vehicle*, *Pet*, *Line
+crossing* and *Tamper*) shows *Unknown* while its switch is off, or while the
+detection is turned off in the Tapo app: the camera then tells nothing about
+it. The sensor works again as soon as the detection is turned on. A change made
+in the Tapo app shows within about 30 seconds.
+
+A camera with two lenses is an exception. Its sensors follow both lenses, while
+the switches are those of the main one: they never show *Unknown*.
+
+An automation that runs when a detection ends should go from *on* to *off*
+(`from: "on"`, `to: "off"`). Turning the detection on, which changes its sensor
+from *Unknown* to *Clear*, then does not run it.
+
+Turning a detection off while its sensor is on changes it to *Unknown*, and does
+not run that automation either. To run it then as well, for example to turn a
+light off, use `to: ["off", "unknown"]`.
+
 Some cameras give each detection to a single receiver. Disable all these
 sensors as well when another application has to receive the detections of such
 a camera (see [Detections](troubleshooting.md#detections)).
@@ -53,9 +70,9 @@ a camera (see [Detections](troubleshooting.md#detections)).
 | Person | Cameras, doorbells with person detection | Yes | |
 | Vehicle | Cameras, doorbells with vehicle detection | Yes | Turns off when the device reports the end, or 60 seconds after the last new detection when the device reports no end |
 | Pet | Cameras, doorbells with pet detection | Yes | Same as Vehicle |
-| Line crossing | Cameras, doorbells with line crossing detection | No | Turns off 30 seconds after the last crossing, unless the device reports the end first |
+| Line crossing | Cameras, doorbells with line crossing detection | Yes | Turns off 30 seconds after the last crossing, unless the device reports the end first |
 | Intrusion | Cameras with intrusion detection | No | Occupancy |
-| Tamper | Cameras, doorbells with tamper detection | No | |
+| Tamper | Cameras, doorbells with tamper detection | Yes | |
 | Package delivery | Doorbells with package detection | Yes | Turns off 30 seconds after the last detection, unless the device reports the end first |
 | Package pickup | Doorbells with package detection | No | Same as above |
 

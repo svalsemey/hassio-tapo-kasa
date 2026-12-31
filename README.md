@@ -433,6 +433,8 @@ More in [Security and privacy](docs/guide/security-and-privacy.md).
 
 **Detections arrive late, are missed or stay on.** Something else probably receives them too, such as another Home Assistant, an integration or a video recorder. Keep only one of them ([details](docs/guide/troubleshooting.md#detections)).
 
+**A detection sensor shows *Unknown*.** The detection is turned off. Turn on its switch on the page of the device, such as *Motion detection* for the *Motion* sensor.
+
 **Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app, and check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
 
 **A sensor or light switch gives no event.** [Enable](#entities) its event entity, which is disabled by default.

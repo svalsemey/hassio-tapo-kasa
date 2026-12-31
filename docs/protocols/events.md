@@ -924,8 +924,8 @@ has one that only tells the changes. The limits:
 
 ### Binary sensors
 
-`custom_components/tapo_kasa/binary_sensor.py`, `BINARY_SENSORS`,
-`TapoKasaBinarySensor` (`PARALLEL_UPDATES` = 0, nothing is polled):
+`custom_components/tapo_kasa/binary_sensor.py`, `DETECTIONS`,
+`TapoKasaDetectionBinarySensor` (`PARALLEL_UPDATES` = 0, nothing is polled):
 
 | Key and translation key | Device class | Exists when | Enabled by default | Turned off after |
 |---|---|---|---|---|
@@ -933,15 +933,31 @@ has one that only tells the changes. The limits:
 | `person` | motion | `getPersonDetectionConfig` (`people_detection.detection`, component `personDetection`) is answered | Yes | the end |
 | `vehicle` | motion | `getVehicleDetectionConfig` (`vehicle_detection.detection`, component `vehicleDetection`) is answered | Yes | the end, or 60 s after the last new detection without any end (`_SAFETY_END`) |
 | `pet` | motion | `getPetDetectionConfig` (`pet_detection.detection`, component `petDetection`) is answered | Yes | the end, or 60 s after the last new detection without any end |
-| `line_crossing` | motion | `getLinecrossingDetectionConfig` (`linecrossing_detection`, component `linecrossingDetection`) is answered | No | 30 s after the last detection (`_PULSE`), or the end |
+| `line_crossing` | motion | `getLinecrossingDetectionConfig` (`linecrossing_detection`, component `linecrossingDetection`) is answered | Yes | 30 s after the last detection (`_PULSE`), or the end |
 | `intrusion` | occupancy | component `intrusionDetection` is listed | No | the end |
-| `tamper` | tamper | `getTamperDetectionConfig` (`tamper_detection.tamper_det`, no component gate: older firmware answers it without listing the component) is answered | No | the end |
+| `tamper` | tamper | `getTamperDetectionConfig` (`tamper_detection.tamper_det`, no component gate: older firmware answers it without listing the component) is answered | Yes | the end |
 | `package_delivery` | none | component `packageDetection` is listed | Yes | 30 s, or the end |
 | `package_pickup` | none | component `packageDetection` is listed | No | 30 s, or the end |
 
-The read decides whether the sensor exists, not whether the detection is
-turned on: a detection turned off in the Tapo app simply never fires. The
-reads are those of [detection.md](../devices/cameras/detection.md).
+The read decides whether the sensor exists, whether the detection is turned
+on or off. The reads are those of
+[detection.md](../devices/cameras/detection.md).
+
+The same read holds the position of the detection (`enabled`), under the path
+its switch writes (`position` of the description, `MOTION_POSITION` and the
+like of `custom_components/tapo_kasa/client/catalog.py`). While it is off, the device
+sends no event of the detection, and the sensor stays available without a state
+(`None`, unknown). The positions of the intrusion and package detections are not
+read: one of these turned off in the Tapo app never fires, and its sensor stays
+off.
+
+The sensor of a detection that has a switch is enabled by default, so that
+turning the switch on is enough to follow it. The sound detections have a switch
+and no sensor, since the device does not send them over ONVIF. Home Assistant
+applies this default the first time it registers the entity: a sensor registered
+as disabled stays so until the user enables it, even when its device is deleted
+and added again within 30 days, since Home Assistant then restores what the
+entity had.
 
 Behaviour (`_async_handle_update`):
 
@@ -953,6 +969,30 @@ Behaviour (`_async_handle_update`):
   beyond, the one reported the longest ago is forgotten, which is logged
   once at warning level ("%s reports detection %s by more than %s
   properties at once, the oldest forgotten").
+- A detection read as turned off (`_apply`) forgets its properties and cancels
+  its timer, since its end may never come. Only `off` or a JSON `false` counts as
+  turned off (`_setting`): any other value, or a read given up after repeated
+  refusals, leaves the sensor as if the detection was on. A switch written from
+  Home Assistant is followed by a read at once, a change made in the Tapo app
+  shows at the next refresh.
+- A detection received while the last read tells it is turned off is recorded
+  but hidden, and forgotten 60 s after its last report (`_SAFETY_END`, two
+  refreshes), or 30 s for a line crossing: it may have waited on the device since
+  before the detection was turned off, and its end may never come. When a read
+  tells meanwhile that the detection is on, it was turned on between two reads,
+  and the sensor shows it: until its end for a motion, a person or a tampering,
+  for the rest of its delay otherwise. One that was forgotten and still goes on
+  shows when the device tells it again: at the next pull on a device that repeats
+  a detection while it lasts, otherwise at the next renewal on a device that then
+  sends its states again. A vehicle or a pet shows at its next new report.
+- While the device cannot be read (`last_update_success` false), its events can
+  still arrive, and the last position read may be outdated: the sensor stays
+  unknown, but shows a detection recorded as above, until its end or for the same
+  60 s or 30 s. The next read settles whether the detection is on.
+- On a camera with two lenses or more, the position is not used: the sensor
+  follows every lens, and the refresh keeps the settings of the main lens alone.
+  The lenses are those listed at the connection (`lenses` of the device) or,
+  after a refusal, at a refresh (`secondary_lenses`).
 - For a detection that reports its end, each update sets the state of its
   property, `Initialized` included, which also corrects a stuck state at
   renewal on a device that sends its states again. An end by silence (see
@@ -986,9 +1026,9 @@ Behaviour (`_async_handle_update`):
 | Person | Implemented |
 | Vehicle | Implemented |
 | Pet | Implemented |
-| Line crossing | Implemented (disabled by default) |
+| Line crossing | Implemented |
 | Area intrusion | Implemented (disabled by default) |
-| Tamper | Implemented (disabled by default) |
+| Tamper | Implemented |
 | Package delivered | Implemented |
 | Package picked up | Implemented (disabled by default) |
 | Generic smart event (`IsTPSmartEvent`) | Not implemented (ignored) |
@@ -998,6 +1038,7 @@ Behaviour (`_async_handle_update`):
 | Pull point on its announced port, with one try on port 2020 | Implemented |
 | `1` and `0` as the values of a detection item | Implemented |
 | Safety end of the vehicle and pet detections | Implemented |
+| Unknown state while the detection is turned off | Implemented for the detections with a switch, on a camera with one lens |
 | End of a repeated detection whose end was not received | Implemented (see [End by silence](#end-by-silence)) |
 | Report of another client that takes a part of the detections | Implemented: warning, repair issue and diagnostics (see [Another client](#another-client)) |
 

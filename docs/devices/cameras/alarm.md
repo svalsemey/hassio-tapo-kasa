@@ -10,7 +10,7 @@ modes, its sounds (built-in and recorded by the user), its volume, duration
 and light, its triggers and schedule, the manual start and stop, the reading
 of its status, the requests behind each of them with their members and
 values, the models and firmware quirks, and the entities the integration
-gives it, with their status in version 0.0.8.
+gives it, with their status in version 0.0.9.
 
 The detections that set off the alarm are described in
 [detection.md](detection.md); the siren of the hubs themselves in
@@ -540,7 +540,7 @@ keeps the ones answered.
 
 ## Integration summary
 
-Entities of the alarm of a camera or doorbell in version 0.0.8. The setting
+Entities of the alarm of a camera or doorbell in version 0.0.9. The setting
 entities have the `config` entity category; the platforms set
 `PARALLEL_UPDATES` to 1.
 

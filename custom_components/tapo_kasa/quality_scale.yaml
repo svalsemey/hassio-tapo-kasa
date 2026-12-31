@@ -34,7 +34,9 @@ rules:
   config-entry-unloading: done
   docs-configuration-parameters: done
   docs-installation-parameters: done
-  entity-unavailable: done
+  entity-unavailable:
+    status: done
+    comment: An entity is unavailable while its device, or the value it shows, is out of reach. A detection sensor follows the subscription to the events instead, and is unknown while the setting of its detection is read as turned off, since the camera can still be reached.
   integration-owner: done
   log-when-unavailable:
     status: done
@@ -68,7 +70,9 @@ rules:
     comment: A device paired with a hub after setup, a camera or a sub-GHz device, gets its device and entities at the next read of the hub without a reload, and a doorbell paired with a chime gets its entities at the next refresh. A camera or doorbell a hub lists keeps its single device as an entry of its own is added, disabled, enabled or removed, without a reload, and the hub keeps adding to it the entities only its lists provide.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: done
+  entity-disabled-by-default:
+    status: done
+    comment: The entities few people need are disabled by default. The sensor of a detection is enabled when the detection has a switch, so that turning the switch on is enough to follow it.
   entity-translations: done
   exception-translations: done
   icon-translations: done

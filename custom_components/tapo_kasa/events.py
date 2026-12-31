@@ -25,31 +25,35 @@ that device may take the same camera account, and what it detects would show
 under the name of this one. The subscription given up then is not cancelled,
 and a new one is created once the device answers again.
 
-A pull the device closes without answering, which some firmware does to a
-pull held for long, is sent again after a short pause: it is no failure, and
-it does not tell that the events work. A pull or a renewal that times out or
-loses its connection is tried again on the same subscription after a pause,
-a few times, so that a short outage keeps it. Any other failure, or one more
-such failure, gives the subscription up: a new one is created, with a client
+A pull the device closes without answering, which some firmware does to a pull
+held for long, is sent again after a short pause: it is no failure, and it
+does not tell that the events work. A pull or a renewal that times out or
+loses its connection is followed, after a pause, by a renewal, which tells
+whether the device still serves the subscription. Such failures give the
+subscription up when they go on for more than a minute, and so do many pulls
+the device leaves without an answer although it renews the subscription. Any
+other failure does at once. A new subscription is then created, with a client
 whose clock offset is read again, after a delay that grows with each failure
-in a row, up to ten minutes. The subscription given up is not cancelled,
-since some cameras then cancel the subscriptions of every client, the
-webhook of another integration included: the device drops it once its
-lifetime is spent. A pull point that refused the connection on the port the
-device announced, and answered on the port of the client, is reached on that
-port by the clients that follow.
+in a row, up to ten minutes. The subscription given up is not cancelled, since
+some cameras then cancel the subscriptions of every client, the webhook of
+another integration included: the device drops it once its lifetime is spent.
+A pull point that refused the connection on the port the device announced, and
+answered on the port of the client, is reached on that port by the clients
+that follow.
 
-Some devices give each message to one of their live subscriptions only, and
-close the pulls of the others at once in the meantime. Another client then
-takes a part of the detections, starts and ends alike. Runs of refused pulls
-between held ones tell it, once they keep coming for ten minutes: a warning
-and a repair issue then report it once, and the issue is deleted once ten
-minutes passed without any refusal. One or two refusals in a row, those of a
-device that never holds a pull, and those a subscription the entry itself
-left behind brings, which expires before the report, are not taken for
-another client. The sensors stay available meanwhile: a part of the
-detections still reaches them, and since every client meets the same
-refusals, giving up would leave all of them without any detection.
+Some devices give each message to one of their live subscriptions only. In the
+meantime they close the pulls of the others at once, or accept them and never
+answer. Another client then takes a part of the detections, starts and ends
+alike. A run of refused pulls, or a pull never answered, is a sign of it when
+it follows a pull the device let wait. Many signs within a quarter of an hour
+are reported once, by a warning and a repair issue, which is deleted once far
+fewer come. One or two refusals in a row, those of a device that never holds a
+pull, and the few pulls a network loses are not taken for another client. Nor
+are the signs met until a subscription the entry itself left behind has
+expired. While the client is reported, no pull needs to wait before a sign,
+since none does while a detection lasts. The sensors stay available meanwhile:
+a part of the detections still reaches them, and since every client meets the
+same signs, giving up would leave all of them without any detection.
 
 The end of a detection that went to another client is lost, and some devices
 give it back at no request. A device that repeats a detection at every pull
@@ -62,9 +66,11 @@ they end them.
 
 The device dates the tokens it accepts by its own clock, which moves when
 Home Assistant or its own time server sets it: the tokens of a client that
-read the clock before are then refused. The first refusal since the events
-last flowed is therefore not reported, and a new client, which reads the
-clock again, subscribes at once.
+read the clock before are then refused. A device also loses the subscription
+when it restarts, or, on some firmware, when another client cancels its own.
+The first refusal or loss since a subscription served for a while is
+therefore not reported, and a new client, which reads the clock again,
+subscribes at once.
 
 The detections are only known while the subscription works, which the
 manager tells its listeners once a pull succeeded on it. The messages of
@@ -95,10 +101,10 @@ delayed it, while a detection that starts during the pull is dated later.
 """
 
 import asyncio
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
 import logging
@@ -124,6 +130,7 @@ from .client import (
     TapoKasaOnvifDetection,
     TapoKasaOnvifEvent,
     TapoKasaOnvifSubscriptionError,
+    TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
 )
 from .const import CONF_STREAM_PASSWORD, CONF_STREAM_USERNAME, DOMAIN
@@ -178,30 +185,47 @@ _REPEATS: Final = 3
 _SILENT_PULLS: Final = 5
 
 # Longest wait in seconds of these pulls, so that their number does not delay
-# the end for long; still long enough for each to count as held.
+# the end for long; still long enough for each to count as held, and as one the
+# device let wait.
 _SILENT_TIMEOUT: Final = 5.0
 
-# Seconds from which a held pull shows that the device holds the pulls it does
-# not refuse, under the shortest wait asked. A shorter one may be an answer the
-# network delayed, from a device that closes every idle pull at once.
+# Seconds from which a pull that brought no message shows that the device holds
+# the pulls it does not refuse, under the shortest wait asked. A shorter one may
+# be an answer the network delayed, from a device that closes every idle pull at
+# once.
 _WAITED: Final = 4.0
 
-# Refusals in a row that tell another client: some firmware turns one or two
-# pulls away after each answer.
+# Refusals in a row that tell another client: the network may cut one or two
+# pulls short, while a device that shares its messages out often refuses more.
 _REFUSALS: Final = 3
 
-# Seconds the refusals must keep coming for another client to be reported,
-# unless the device grants a longer lifetime, and seconds without any refusal
-# after which it is gone. A subscription the entry left behind lives for a
-# fifth of that on a device that grants what is asked.
-_SHARED_DELAY: Final = 600.0
+# Signs of another client that are reported once they come within that many
+# seconds, and number of them under which the client is gone. A network that
+# loses one pull out of ten brings four within as long, and a camera seen leaving
+# one without an answer every two or three minutes, for a reason not known, brings
+# six. A client that waits for a minute brings eleven or twelve.
+_SIGNS: Final = 10
+_FEW_SIGNS: Final = 8
+_SIGNS_PERIOD: Final = 900.0
 
-# Failures of the connection in a row that a subscription is kept through,
-# and seconds to wait before each new try. A camera that restarts refuses
-# the connection for longer, and once back no longer serves the
-# subscription, so that a new one is then created.
-_CONNECTION_RETRIES: Final = 2
+# Seconds the connection may keep failing, without a renewal or a pull the
+# device answered in between, before a subscription is given up, and seconds
+# to wait before each new try. Some firmware refuses every connection for a
+# minute while several clients pull, then serves their subscriptions again.
+_CONNECTION_DELAY: Final = 75.0
 _CONNECTION_PAUSE: Final = 5.0
+
+# Failures since the device last ended a pull, answered or closed, those without
+# a renewal in between counted once, from which a subscription is given up
+# although the device renews it: no detection comes through it. Beside another
+# client, only the one that waits longer was seen missing as many in a row.
+_UNSERVED_PULLS: Final = 10
+
+# Seconds a subscription has to serve for the next loss of one, or the next
+# refusal of the camera account, to be followed by a new subscription at once. A
+# device that drops each of them after its first answer would otherwise be asked
+# for new ones without a pause, and nothing would tell it.
+_SETTLED: Final = 30.0
 
 # Time after the last creation, renewal or synchronization point of the
 # subscription within which a message marked Initialized repeats a state:
@@ -256,12 +280,14 @@ class TapoKasaEventState:
     # Whether a pull succeeded on the subscription, and failures in a row.
     available: bool
     failures: int
-    # Messages received and pulls refused since the setup of the entry.
+    # Messages received, pulls refused, and pulls and renewals never answered
+    # since the setup of the entry.
     messages: int
     refusals: int
-    # Whether refusals in a row are going on, and whether they are reported as
-    # another client.
-    refusing: bool
+    unanswered: int
+    # Signs of another client met lately, up to the number that is reported, and
+    # whether that client is reported.
+    signs: int
     shared: bool
     # Detections the device is known to repeat while they last, and number of
     # those ended because it no longer repeated them.
@@ -270,22 +296,23 @@ class TapoKasaEventState:
 
 
 @dataclass(slots=True, kw_only=True)
-class _Refusals:
-    """Refusals met on one subscription, forgotten with it."""
+class _Contention:
+    """Signs of another client met since the events work."""
 
-    # Time of the last refusal that tells another client, or of the creation
-    # of the subscription.
-    last: float
-    # Seconds they must keep coming for another client to be reported: no less
-    # than the lifetime granted, which a subscription the entry left behind may
-    # still have ahead of it.
-    delay: float = _SHARED_DELAY
-    # Time of the first one, None while there is none.
-    since: float | None = None
+    # Time from which signs count, the end of the lifetime granted: until then, a
+    # subscription the entry left behind may be alive and bring the same signs.
+    since: float = 0
+    # Times of the latest signs met since.
+    signs: deque[float] = field(default_factory=lambda: deque(maxlen=_SIGNS))
     # Refusals in a row since the device let a pull wait, None until it does
-    # and once they told another client. The refusals of a device that closes
-    # every idle pull at once thus tell nothing.
+    # and once a sign was counted. The refusals of a device that closes every
+    # idle pull at once, or never answers one, thus tell nothing.
     row: int | None = None
+
+    @property
+    def recent(self) -> int:
+        """Return the number of signs met lately."""
+        return sum(monotonic() - sign < _SIGNS_PERIOD for sign in self.signs)
 
 
 # Function called with each update of the detection it listens for.
@@ -419,12 +446,12 @@ class TapoKasaEventManager:
         self._started = False
         # Task that holds the subscription, None while none is held.
         self._task: asyncio.Task[None] | None = None
-        # Whether a pull succeeded on the subscription, which stays so while a
-        # refusal of the camera account is retried at once.
+        # Whether a pull succeeded on the subscription, which stays so while
+        # another one is created at once.
         self._available = False
         self._failures = 0
-        # Whether a refusal of the camera account was retried at once since
-        # the last pull that succeeded.
+        # Whether another subscription was created at once since one served for
+        # a while.
         self._retried = False
         self._listeners: dict[
             TapoKasaOnvifDetection, set[TapoKasaDetectionListener]
@@ -440,7 +467,7 @@ class TapoKasaEventManager:
         # Detections whose end may have been lost with a pull refused or never
         # answered, each with the pulls held since without a word about it.
         self._silent: dict[_Property, int] = {}
-        self._refusals = _Refusals(last=monotonic())
+        self._contention = _Contention()
         # Whether another client is reported.
         self._shared = False
         # Counts of the diagnostics.
@@ -459,7 +486,8 @@ class TapoKasaEventManager:
             failures=self._failures,
             messages=self._counts["messages"],
             refusals=self._counts["refusals"],
-            refusing=self._refusals.since is not None,
+            unanswered=self._counts["unanswered"],
+            signs=self._contention.recent,
             shared=self._shared,
             repeated=tuple(sorted({detection for detection, _ in self._repeated})),
             silent_ends=self._counts["silent_ends"],
@@ -558,13 +586,13 @@ class TapoKasaEventManager:
     async def _async_serve(self, client: TapoKasaOnvifClient) -> Never:
         """Subscribe, then pull and renew until a failure raises.
 
-        A subscription whose lifetime is spent raises at once. A failure of
-        the connection is tried again after a pause, up to a few times in a
-        row, and a pull closed without an answer is sent again. The
-        messages of a pull are handed over before the events are told to work
-        again. A pull that neither starts nor ends a detection is followed by
-        a pause. The lifetime granted sets when the subscription is renewed, and
-        how long refusals must last to tell another client.
+        A subscription whose lifetime is spent raises at once. A failure of the
+        connection is followed by a pause then a renewal, for a little more than a
+        minute, and up to ten times while the device renews the subscription. A pull
+        closed without an answer is sent again. The messages of a pull are handed over
+        before the events are told to work again. A pull that neither starts nor ends a
+        detection is followed by a pause. The lifetime granted sets when the
+        subscription is renewed, and from when the signs of another client count.
         """
         await client.async_subscribe()
         created = client.synchronized
@@ -574,19 +602,26 @@ class TapoKasaEventManager:
             _RENEW_MARGIN,
             max(granted * _RENEW_PART, PULL_TIMEOUT + 2 * _IDLE_PAUSE),
         )
-        self._refusals = _Refusals(last=monotonic(), delay=max(_SHARED_DELAY, granted))
+        subscribed = monotonic()
+        self._contention = _Contention(
+            since=subscribed + granted, signs=self._contention.signs
+        )
         # Detections going on at the last renewal and not told since, which the
         # device may send again.
         renewed: set[_Property] = set()
-        failures = 0
+        # Time from which the connection keeps failing, None while the device
+        # answers, and number of such times since it last ended a pull.
+        failing: float | None = None
+        unserved = 0
         while True:
             now = dt_util.utcnow()
             if (expires := client.expires) is None or expires <= now:
                 raise TapoKasaOnvifSubscriptionError
             try:
-                if (expires - now).total_seconds() <= margin:
+                if failing is not None or (expires - now).total_seconds() <= margin:
                     await client.async_renew()
                     renewed = set(self._repeats)
+                    failing = None
                 timeout = (
                     _SILENT_TIMEOUT
                     if self._repeated & self._silent.keys()
@@ -597,8 +632,16 @@ class TapoKasaEventManager:
             except TapoKasaConnectionError as err:
                 self._repeats = dict.fromkeys(self._repeats, 0)
                 self._async_doubt()
-                if (failures := failures + 1) > _CONNECTION_RETRIES:
+                if isinstance(err, TapoKasaTimeoutError):
+                    self._counts["unanswered"] += 1
+                    self._async_follow(unanswered=True)
+                if failing is None:
+                    failing = monotonic()
+                    unserved += 1
+                if monotonic() - failing >= _CONNECTION_DELAY:
                     raise
+                if unserved >= _UNSERVED_PULLS:
+                    raise TapoKasaOnvifSubscriptionError from err
                 _LOGGER.debug(
                     "Events of %s not pulled, trying again on the same subscription:"
                     " %s",
@@ -607,17 +650,17 @@ class TapoKasaEventManager:
                 )
                 await asyncio.sleep(_CONNECTION_PAUSE)
                 continue
-            failures = 0
+            unserved = 0
             detecting = set(self._repeats)
             lasted = monotonic() - sent
             held = lasted >= _HELD
             self._async_follow(
                 refused=events is None and not held,
                 held=held,
-                waited=lasted >= _WAITED,
+                waited=lasted >= _WAITED and not events,
             )
             if events is not None:
-                self._retried = False
+                self._retried &= monotonic() - subscribed < _SETTLED
                 self._async_dispatch(
                     events,
                     created=created,
@@ -635,42 +678,51 @@ class TapoKasaEventManager:
         """Count the pulls held from now on against the detections going on.
 
         Their end may have been lost with a pull refused, whose message went to
-        another client, with one never answered, or with one whose camera account
-        was refused.
+        another client, with one never answered, or with a subscription that was
+        lost or whose camera account was refused.
         """
         self._silent = dict.fromkeys(self._repeats, 0) | self._silent
 
     @callback
-    def _async_follow(self, *, refused: bool, held: bool, waited: bool) -> None:
+    def _async_follow(
+        self,
+        *,
+        refused: bool = False,
+        unanswered: bool = False,
+        held: bool = False,
+        waited: bool = False,
+    ) -> None:
         """Record how the device served a pull, before its messages.
 
         A held pull tells that the device repeats no detection at the moment.
-        Refusals in a row tell another client, once for each pull the device
-        let wait before them, and the client is reported once they keep coming;
-        any refusal then counts, since their number depends on the turns that
-        client takes.
+        Refusals in a row, or a request never answered, are a sign of another
+        client, once for each pull the device let wait before them. The client
+        is reported once there are many, until there are few. No pull needs to
+        wait any more meanwhile, since none does while a detection lasts. A new
+        subscription only tells that the client is gone once it lived long
+        enough to meet as many signs.
         """
         now = monotonic()
-        refusals = self._refusals
+        contention = self._contention
         if held:
             self._repeats = dict.fromkeys(self._repeats, 0)
             self._silent = {key: pulls + 1 for key, pulls in self._silent.items()}
         if waited:
-            refusals.row = 0
-        elif refusals.row is not None:
-            refusals.row = refusals.row + 1 if refused else 0
+            contention.row = 0
+        elif self._shared or contention.row is not None:
+            contention.row = (
+                _REFUSALS if unanswered else (contention.row or 0) + 1 if refused else 0
+            )
         if refused:
             self._counts["refusals"] += 1
             self._async_doubt()
-        if refused and (self._shared or (refusals.row or 0) >= _REFUSALS):
-            refusals.last = now
-            refusals.row = None
-            if refusals.since is None:
-                refusals.since = now
-            if now - refusals.since >= refusals.delay:
-                self._async_set_shared(True)
-        elif now - refusals.last >= _SHARED_DELAY:
-            refusals.since = None
+        if (contention.row or 0) >= _REFUSALS:
+            contention.row = None
+            if now >= contention.since:
+                contention.signs.append(now)
+        if contention.recent >= _SIGNS:
+            self._async_set_shared(True)
+        elif contention.recent < _FEW_SIGNS and now - contention.since >= _SIGNS_PERIOD:
             self._async_set_shared(False)
 
     @callback
@@ -777,7 +829,7 @@ class TapoKasaEventManager:
         if not available:
             self._repeats.clear()
             self._silent.clear()
-            self._refusals = _Refusals(last=monotonic())
+            self._contention = _Contention()
         if self._available is available:
             return
         self._available = available
@@ -834,18 +886,22 @@ class TapoKasaEventManager:
     def _async_handle_failure(self, err: TapoKasaError) -> float:
         """Report a failure of the subscription; return the delay before a new one.
 
-        The first refusal of the camera account since the last pull that
-        succeeded is retried at once without being reported, since it most
-        often comes from a clock the device no longer has. The detections are
-        kept, and in doubt. Other failures are counted, and raise the repair
-        issue when they last.
+        The first refusal of the camera account, or first loss of the
+        subscription, since one served for a while is followed by a new
+        subscription at once without being reported: it most often comes from
+        a clock the device no longer has, from its restart, or from another
+        client that left. The detections are kept, and in doubt. Other failures
+        are counted, and raise the repair issue when they last.
         """
-        if isinstance(err, TapoKasaAuthError) and not self._retried:
+        if not self._retried and isinstance(
+            err, (TapoKasaAuthError, TapoKasaOnvifSubscriptionError)
+        ):
             self._retried = True
             self._async_doubt()
             _LOGGER.debug(
-                "Camera account refused by %s, subscribing again at once",
+                "Subscribing to the events of %s again at once: %s",
                 self.entry.title,
+                err,
             )
             return 0
         self._async_set_available(False)

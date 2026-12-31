@@ -34,10 +34,11 @@ are the keys the registry knows the devices by.
 
 An entry that follows the detections of its device tells whether they are
 received, the failures in a row otherwise, how many messages it received, how
-many pulls the device refused and whether it still does, whether another client
-is reported for it, which detections the device repeats while they last and how
-many of them ended because it no longer repeated them. The sources of the
-detections, which name the lenses and the rules of the device, are left out.
+many pulls the device refused, how many pulls and renewals it never answered,
+how many signs of another client it met lately and whether that client is
+reported, which detections the device repeats while they last and how many of
+them ended because it no longer repeated them. The sources of the detections,
+which name the lenses and the rules of the device, are left out.
 
 An entry that relays the live video of its device tells, for each stream played
 since its setup, how many readers it has now, how many sessions the relay

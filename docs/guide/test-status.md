@@ -97,13 +97,25 @@ C260 with firmware 1.4.3, with test programs and somebody walking by:
 
 | What | Result |
 |---|---|
-| One receiver | No request turned away |
+| One receiver | No request turned away. For some minutes, a part of them ended early, without any effect |
 | Two receivers, two passes | Each message went to one of them only. One learned of the first pass about 10 seconds late and missed the start of the second one. Each missed the end of a detection, which stayed on for it |
 | A second receiver that registers and asks for nothing | Requests of the first one turned away, until the registration of the second one ran out |
+| A second receiver that asks as well | Some requests of each turned away, and some never answered |
+| A receiver that leaves | The next request of the other one refused. Its requests are then served again, or it has to register again |
 | A detection that lasts | Told again at every request, then its end once |
 
-How the sensors of Home Assistant behave beside another receiver was checked
-against a simulated camera that does the same, not on a real camera yet.
+The sensors of Home Assistant were then followed on the same camera, beside a
+second receiver that waits for a minute at each request, with nobody walking
+by:
+
+| What | Result |
+|---|---|
+| The second receiver comes | Warning and repair after 13 minutes. The sensors stay available |
+| It leaves, after 20 minutes | Home Assistant registers again at once. The sensors stay available |
+| Home Assistant is alone again | The repair goes 17 minutes after the departure |
+
+How a detection ends beside another receiver was only checked against a
+simulated camera.
 
 ## Behaviours not confirmed on real devices
 
@@ -142,7 +154,7 @@ details.
   detection to a single receiver, and repeats a detection while it lasts. The
   `events` block of the diagnostics of the camera, downloaded after somebody
   walked by, would tell: `repeated` names the detections it repeats, and
-  `refusing` is true while something else receives them.
+  `signs` grows to 10 within 10 to 20 minutes while something else receives them.
   Details: [behaviour and quirks](../protocols/events.md#behaviour-and-quirks).
 - Unconfirmed: how the detection sensors behave on a real camera while another
   Home Assistant or a video recorder receives its detections: how late the end

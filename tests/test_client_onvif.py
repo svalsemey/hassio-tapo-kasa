@@ -67,6 +67,7 @@ import pytest
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from yarl import URL
 
+from .test_client_http import serve_once_per_connection
 from .wire_onvif import (
     ANNOUNCED_HOST,
     DEVICE_TIME,
@@ -1211,6 +1212,70 @@ async def test_pull_closed_without_answer(
     (event,) = await client.async_pull()
     assert event.state is True
     assert wire.operations()[-2:] == ["PullMessages", "PullMessages"]
+
+
+async def test_wire_kept_connections_never_used_again(socket_enabled: None) -> None:
+    """Test a camera that drops a kept connection at the next request.
+
+    It announces that it keeps each connection, then closes it without an
+    answer when another request comes on it. Each request goes out on a
+    connection of its own, so that no pull looks refused and no renewal looks
+    lost.
+    """
+    replies: list[bytes] = []
+    async with (
+        ClientSession() as session,
+        serve_once_per_connection(replies) as (url, received),
+    ):
+        address = f"{url}{SUBSCRIPTION_PATH}"
+        times = (
+            "CurrentTime>2026-12-20T12:00:00Z</{0}:CurrentTime><{0}:TerminationTime>"
+            "2026-12-20T12:02:00Z</{0}:TerminationTime>"
+        )
+        pull = envelope(
+            f"<tev:PullMessagesResponse><tev:{times.format('tev')}"
+            "</tev:PullMessagesResponse>"
+        )
+        replies += [
+            envelope(
+                "<tds:GetSystemDateAndTimeResponse><tds:SystemDateAndTime>"
+                "<tt:UTCDateTime><tt:Time><tt:Hour>12</tt:Hour><tt:Minute>0</tt:Minute>"
+                "<tt:Second>0</tt:Second></tt:Time><tt:Date><tt:Year>2026</tt:Year>"
+                "<tt:Month>12</tt:Month><tt:Day>20</tt:Day></tt:Date></tt:UTCDateTime>"
+                "</tds:SystemDateAndTime></tds:GetSystemDateAndTimeResponse>"
+            ),
+            envelope(
+                "<tds:GetCapabilitiesResponse><tds:Capabilities><tt:Events>"
+                f"<tt:XAddr>{url}/onvif/service</tt:XAddr></tt:Events>"
+                "</tds:Capabilities></tds:GetCapabilitiesResponse>"
+            ),
+            envelope(
+                "<tev:CreatePullPointSubscriptionResponse><tev:SubscriptionReference>"
+                f"<wsa5:Address>{address}</wsa5:Address></tev:SubscriptionReference>"
+                f"<wsnt:{times.format('wsnt')}"
+                "</tev:CreatePullPointSubscriptionResponse>"
+            ),
+            envelope("<tev:SetSynchronizationPointResponse/>"),
+            pull,
+            pull,
+            envelope(
+                f"<wsnt:RenewResponse><wsnt:{times.format('wsnt')}</wsnt:RenewResponse>"
+            ),
+            pull,
+            envelope("<wsnt:UnsubscribeResponse/>"),
+        ]
+        client = TapoKasaOnvifClient(
+            session, "127.0.0.1", CREDENTIALS, port=URL(url).port or 0
+        )
+
+        await client.async_subscribe()
+        pulls = [await client.async_pull(), await client.async_pull()]
+        await client.async_renew()
+        pulls.append(await client.async_pull())
+        await client.async_unsubscribe()
+
+    assert pulls == [[], [], []]
+    assert [number for number, _ in received] == list(range(len(replies)))
 
 
 async def test_synchronization_point(

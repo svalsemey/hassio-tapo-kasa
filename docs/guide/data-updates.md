@@ -127,7 +127,7 @@ and [one device per product](../devices/camera-hubs.md#one-device-per-product).
 - While a detection lasts, a camera that keeps repeating it is asked about once
   a second.
 - Some cameras give each detection to a single receiver. When something else
-  takes a part of them for about 10 minutes, a repair issue tells it. Some
+  takes a part of them for 10 to 20 minutes, a repair issue tells it. Some
   detections then arrive late or are missed, and the end of one can show late
   (see [Detections](troubleshooting.md#detections)).
 - Doorbell rings are announced by the doorbell, or by the hub it is paired

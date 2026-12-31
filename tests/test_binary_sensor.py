@@ -621,8 +621,7 @@ async def test_vehicle_sent_again_at_a_subscription(
 ) -> None:
     """Test that a vehicle still there is shown again with a new subscription."""
     await pulls.release(smart_detection("IsVehicle", "true"))
-    onvif.expire()
-    await pulls.release(wait=False)
+    await pulls.expire()
     await until(partial(state_is, hass, VEHICLE, STATE_UNAVAILABLE))
     await _advance(hass, freezer, 10)
     await pulls.wait()
@@ -661,9 +660,7 @@ async def test_detections_forgotten_without_subscription(
     reported end is cancelled.
     """
     await pulls.release(motion("true"), line_crossing("true"))
-    onvif.expire()
-
-    await pulls.release(wait=False)
+    await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     assert hass.states.get(LINE_CROSSING).state == STATE_UNAVAILABLE
 

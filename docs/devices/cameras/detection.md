@@ -728,7 +728,8 @@ topics, the item deciding the detection. The
 sound detections (baby cry, dog bark, cat meow, glass break) are not
 published over ONVIF. An end message comes once: a client that misses it, as
 when the camera gives it to another client, which a C260 does, sees the item
-`true` until the next message about it or the next subscription. On a camera
+`true` until the next message about it, which a new subscription brings on
+firmware that then sends its states again. On a camera
 that repeats a detection while it lasts, the end shows in another way, the
 repeats having stopped (see
 [end by silence](../../protocols/events.md#end-by-silence)). The details of the
@@ -744,10 +745,10 @@ retries a failed subscription after 10, 20, 40, 80, 160, 320 and then every
 600 s (`_RETRY_DELAYS`). After 5 failures in a row it raises the repair issue
 `onvif_unavailable_<entry_id>`, with a cause among `onvif_auth`,
 `onvif_unsupported`, `onvif_unreachable` and `onvif_failed`, and deletes it
-once the subscription works. When the camera has refused pulls again and again
-for 600 s because another client takes a part of the detections, it raises
-`onvif_shared_<entry_id>`, deleted after 600 s without any refusal, and the
-sensors stay available (see
+once the subscription works. When the camera has often refused pulls, or left
+them without an answer, within 900 s because another client takes a part of the
+detections, it raises `onvif_shared_<entry_id>`, deleted once this has become
+rare over the last 900 s, and the sensors stay available (see
 [another client](../../protocols/events.md#another-client)). The event manager
 exists only for an entry whose device is a mains powered camera or doorbell and
 that has the camera account (`onvif_factory`). The topics and items are mapped
@@ -771,9 +772,11 @@ camera told again at three pulls ends without its end message when, after a
 pull the camera refused or never answered, five pulls are held without a word
 about it (see [end by silence](../../protocols/events.md#end-by-silence)). A
 pull the camera closes without answering is sent again after 1 s, and a timeout
-or a lost connection is tried again on the same subscription, twice, after 5 s,
-before a new subscription is created. A sensor is
-unavailable while the subscription fails. A sensor exists when the device
+or a lost connection is followed after 5 s by a renewal of the same
+subscription, then by another pull, for 75 s or until its lifetime ends before
+the subscription is given up (see [how the integration subscribes](../../protocols/events.md#how-the-integration-subscribes)).
+A sensor is unavailable while the subscription fails, but not when a lost
+subscription is replaced at once. A sensor exists when the device
 reports the settings read of its detection (motion, person, vehicle, pet,
 tamper, line crossing) or announces its component (intrusion, package).
 Status: **Implemented**.
@@ -989,9 +992,10 @@ components.
   batch; the integration holds it back for 30 s times the number of refusals
   and drops it after 10 refusals (`custom_components/tapo_kasa/client/device.py`).
 - The ONVIF detections of a device can stay on when an end message is lost,
-  or given to another client: until the next message or subscription on a
-  camera that does not repeat its detections, or for the time of a few pulls on
-  one that does, as a C260 (firmware 1.4.3).
+  or given to another client: until the next message about them, or until the
+  events stop working, on a camera that does not repeat its detections, and for
+  the time of a few pulls on one that does, as a C260 (firmware 1.4.3). A
+  subscription replaced at once keeps them.
 - Battery devices are read every 600 s, which lets them sleep between two
   reads (`BATTERY_UPDATE_INTERVAL` in `custom_components/tapo_kasa/const.py`):
   a change made in the Tapo app shows up to 10 minutes later.

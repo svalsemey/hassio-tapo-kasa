@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
+from itertools import cycle
 import logging
 from operator import contains
 from typing import Final
@@ -77,9 +78,20 @@ ONVIF_LOGGER: Final = "custom_components.tapo_kasa.client.onvif"
 # same subscription.
 CONNECTION_PAUSE: Final = 5
 
+# Seconds the connection may keep failing before the subscription is given up.
+CONNECTION_DELAY: Final = 75
+
 # Debug record of a failure of the connection tried again.
 RETRIED: Final = (
     "Events of Living room camera not pulled, trying again on the same subscription"
+)
+
+# Seconds a subscription has to serve for its loss to be made up for at once.
+SETTLED: Final = 30
+
+# Debug record of a subscription replaced at once.
+SUBSCRIBED_AGAIN: Final = (
+    "Subscribing to the events of Living room camera again at once"
 )
 
 # Identifier of the repair issue of the test entry.
@@ -91,9 +103,30 @@ SHARED_ID: Final = f"onvif_shared_{ENTRY_ID}"
 # Seconds the simulated camera holds a pull that brings nothing.
 HELD: Final = 20
 
-# Seconds of refusals after which another client is reported, and seconds
-# without any after which it is gone.
-SHARED_DELAY: Final = 600
+# Seconds the client leaves the camera to answer once the wait of a pull ended.
+TIME_LIMIT: Final = 10
+
+# Signs of another client that are reported once they come within that many
+# seconds, and number of them under which it is gone.
+SIGNS: Final = 10
+FEW_SIGNS: Final = 8
+SIGNS_PERIOD: Final = 900
+
+# How a C260 served the pulls of a client while another subscription was alive,
+# one letter for each as in _replay: beside a client that waits as long, with
+# somebody walking by then with nobody, twice beside one that waits for a minute,
+# beside one that never pulls, and beside one whose pulls are not known.
+BESIDE_ANOTHER_CLIENT: Final = {
+    "somebody": "HRTRHRRRTTCTTHCHTHTMMMMMMMMMMMMMMMMTMMMMMMMMMMMMMMHTTHTHTHTHT",
+    "nobody": "H" + "R" * 46 + "TH" * 11,
+    "long waits": "TRRRRCRCRRRRRRRHRRRRRRRRRRRRRRRRRHHTH",
+    "long waits, few refusals": "H" + "R" * 66 + "HHH" + "THHTHTHHTHHTHHTHHT" * 9,
+    "no pull": "RRRRRRRRRRRRRRRCRRRRHRRRRRRRRRHRHRRRRRRRRRCRTH",
+    "not known": (
+        "RRRHRRRRRRRRRRRRRRRRRTRHRRRCRHRRRRRRHRCRRHRRRRRTHRRRRRRRRHHR"
+        "RRHRRRRRRRRRRTRRRRRRRRCH"
+    ),
+}
 
 # Time of a message by the clock of the camera, long after the subscription.
 LATER: Final = "2026-12-20T13:00:00Z"
@@ -177,6 +210,12 @@ class Pulls:
         self._served += 1
         gate.set()
         await (self.wait() if wait else until(self._answered))
+
+    async def expire(self) -> None:
+        """Drop the subscription, then the one that replaces it at once."""
+        for wait in (True, False):
+            self._wire.expire()
+            await self.release(wait=wait)
 
     def _answered(self) -> bool:
         """Tell whether the camera answered every pull released so far."""
@@ -308,13 +347,15 @@ async def _lose(
     caplog: pytest.LogCaptureFixture,
     onvif: OnvifWire,
     pulls: Pulls,
+    fault: OnvifFault | None = None,
 ) -> None:
-    """Let the camera never answer a pull, which the manager then sends again.
+    """Let the camera never answer a pull, or fail it with a fault.
 
-    The debug records of the manager must be captured.
+    The manager then renews its subscription and pulls again. Its debug records
+    must be captured.
     """
     count = caplog.text.count(RETRIED) + 1
-    onvif.fail("PullMessages", TimeoutError())
+    onvif.fail("PullMessages", fault or TimeoutError())
     await pulls.release(wait=False)
     await until(lambda: caplog.text.count(RETRIED) == count)
     await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
@@ -327,11 +368,62 @@ async def _share(
     pulls: Pulls,
     seconds: float,
 ) -> None:
-    """Let another client take turns with the manager for a time."""
+    """Let another client take turns with the manager for a time.
+
+    Each turn is a sign of it, counted once the first lifetime is spent.
+    """
     await _hold(freezer, onvif, pulls)
     for _ in range(round(seconds / HELD)):
         await _refuse(onvif, pulls)
         await _hold(freezer, onvif, pulls)
+
+
+async def _share_until_reported(
+    freezer: FrozenDateTimeFactory, onvif: OnvifWire, pulls: Pulls
+) -> None:
+    """Let another client take turns with the manager until it is reported."""
+    await _share(
+        freezer, onvif, pulls, SUBSCRIPTION_LIFETIME + (SIGNS - 1) * HELD - HELD
+    )
+    await _refuse(onvif, pulls)
+
+
+async def _replay(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    outcomes: str,
+) -> None:
+    """Serve the pulls of the manager as a camera did, one letter for each.
+
+    A pull is held until the end of its wait (H), closed before it (C), refused
+    (R), never answered (T), or answered with a motion that lasts, after a time
+    (L) or at once (M). The debug records of the manager must be captured.
+    """
+    for outcome in outcomes:
+        match outcome:
+            case "H":
+                await _hold(freezer, onvif, pulls)
+            case "C":
+                await _close(freezer, onvif, pulls, count=1, seconds=11)
+            case "R":
+                freezer.tick(1)
+                onvif.now += timedelta(seconds=1)
+                await _refuse(onvif, pulls, 1)
+            case "T":
+                freezer.tick(HELD + TIME_LIMIT)
+                onvif.now += timedelta(seconds=HELD + TIME_LIMIT)
+                await _lose(hass, freezer, caplog, onvif, pulls)
+            case "L":
+                freezer.tick(8)
+                onvif.now += timedelta(seconds=8)
+                await _repeat(pulls, 1)
+            case _:
+                freezer.tick(1)
+                onvif.now += timedelta(seconds=1)
+                await _repeat(pulls, 1)
 
 
 async def _repeat(pulls: Pulls, count: int = 4) -> None:
@@ -527,24 +619,25 @@ async def test_state(
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
     await pulls.wait()
     await pulls.release(motion("true"), motion("false"))
-    await _share(freezer, onvif, pulls, 100)
+    await _share(freezer, onvif, pulls, SUBSCRIPTION_LIFETIME + HELD)
     received = TapoKasaEventState(
         available=True,
         failures=0,
         messages=2,
-        refusals=15,
-        refusing=True,
+        refusals=21,
+        unanswered=0,
+        signs=2,
         shared=False,
         repeated=(),
         silent_ends=0,
     )
     assert state(init_integration) == received
 
-    onvif.expire()
     onvif.refused = {onvif.port}
+    onvif.expire()
     await pulls.release(wait=False)
     await until(partial(failed, caplog, 1))
-    lost = replace(received, available=False, failures=1, refusing=False)
+    lost = replace(received, available=False, failures=1, signs=0)
     assert state(init_integration) == lost
 
     await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
@@ -593,7 +686,7 @@ async def test_lost_subscription(
     pulls: Pulls,
     init_integration: MockConfigEntry,
 ) -> None:
-    """Test that a subscription the camera dropped is replaced after a delay.
+    """Test that a subscription dropped twice in a row is replaced after a delay.
 
     The detections of the sensors are forgotten meanwhile, and the camera
     sends them again with the new subscription: a detection still going on
@@ -604,9 +697,8 @@ async def test_lost_subscription(
     await pulls.release(motion("true"))
     assert hass.states.get(MOTION).state == STATE_ON
 
-    onvif.expire()
     caplog.set_level(logging.INFO, logger=EVENTS_LOGGER)
-    await pulls.release(wait=False)
+    await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     assert failures(caplog) == [logging.WARNING]
 
@@ -651,7 +743,7 @@ async def test_device_clock_moved(
 
     await pulls.release(motion("true", operation="Initialized"))
     assert not failures(caplog)
-    assert "Camera account refused by Living room camera" in caplog.text
+    assert SUBSCRIBED_AGAIN in caplog.text
     assert hass.states.get(MOTION).state == STATE_ON
     assert not states
 
@@ -665,7 +757,7 @@ async def test_refused_account_retried_once(
 ) -> None:
     """Test that the camera account refused twice in a row is a failure.
 
-    Only the first refusal since the events last flowed is retried at once.
+    Only the first refusal since a subscription last served is retried at once.
     """
     onvif.password = "another-camera-password"
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
@@ -966,13 +1058,12 @@ async def test_synchronization_point(
     await pulls.release()
     assert states == [STATE_ON]
 
-    onvif.expire()
-    await pulls.release(wait=False)
+    await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     await _advance(hass, freezer, RETRY_DELAYS[0])
     await pulls.wait()
     assert onvif.operations()[-4:] == SUBSCRIBE
-    assert onvif.operations().count("SetSynchronizationPoint") == 2
+    assert onvif.operations().count("SetSynchronizationPoint") == 3
 
     await pulls.release()
     assert states == [STATE_ON, STATE_UNAVAILABLE, STATE_ON]
@@ -1127,25 +1218,159 @@ async def test_connection_failures_retried(
 ) -> None:
     """Test that pulls losing their connection are tried again on the same subscription.
 
-    The sensors keep their state, no failure is reported and nothing is
-    cancelled.
+    A renewal tells first whether the camera still serves it. The sensors keep
+    their state, no failure is reported and nothing is cancelled.
     """
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
     await pulls.wait()
     await pulls.release(motion("true"))
     states = track_states(hass, MOTION)
 
-    onvif.fail("PullMessages", fault, fault)
-    for count in (1, 2):
-        await pulls.release(wait=False)
-        await until(lambda count=count: caplog.text.count(RETRIED) == count)
-        await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
-        await pulls.wait()
+    for _ in range(9):
+        await _lose(hass, freezer, caplog, onvif, pulls, fault)
+    assert not states
     await pulls.release(motion("false"))
 
     assert states == [STATE_OFF]
+    assert state(init_integration).unanswered == 9 * isinstance(fault, TimeoutError)
     assert not failures(caplog)
-    assert onvif.operations() == [*SUBSCRIBE, *("PullMessages" for _ in range(4))]
+    assert onvif.operations() == [
+        *SUBSCRIBE,
+        "PullMessages",
+        *("PullMessages", "Renew") * 9,
+        "PullMessages",
+    ]
+
+
+@pytest.mark.parametrize("fault", [ClientConnectionError(), TimeoutError()])
+async def test_pulls_never_served(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    fault: OnvifFault,
+) -> None:
+    """Test that a subscription through which no pull is served is given up.
+
+    The camera renews it all along, which hides from the user that no detection
+    comes. A pull the camera ended in between, even without an answer, starts
+    the count again. The subscription that replaces it at once and is not served
+    either is a failure, told as a subscription the camera does not serve rather
+    than as a camera out of reach.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await pulls.release()
+    for _ in range(2):
+        for _ in range(9):
+            await _lose(hass, freezer, caplog, onvif, pulls, fault)
+        await _refuse(onvif, pulls, 1)
+    for _ in range(9):
+        await _lose(hass, freezer, caplog, onvif, pulls, fault)
+    assert onvif.operations().count("CreatePullPointSubscription") == 1
+
+    onvif.fail("PullMessages", fault)
+    await pulls.release()
+    assert onvif.operations().count("CreatePullPointSubscription") == 2
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert not failures(caplog)
+
+    for _ in range(9):
+        await _lose(hass, freezer, caplog, onvif, pulls, fault)
+    onvif.fail("PullMessages", fault)
+    await pulls.release(wait=False)
+    await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+    assert failures(caplog) == [logging.WARNING]
+    assert (
+        "are not received: Event subscription not served by the device" in caplog.text
+    )
+
+
+async def test_pause_after_a_connection_failure(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the renewal that follows a lost connection waits for the pause.
+
+    Such a loss tells no other client: it is not a refusal.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls)
+    for count in range(1, 5):
+        onvif.fail("PullMessages", ClientConnectionError())
+        await pulls.release(wait=False)
+        await until(lambda count=count: caplog.text.count(RETRIED) == count)
+        await _settle()
+        await _pause(hass, freezer, onvif, CONNECTION_PAUSE - 1)
+        await _settle()
+        assert onvif.operations().count("Renew") == count - 1
+
+        await _pause(hass, freezer, onvif, 1)
+        await pulls.wait()
+        assert onvif.operations().count("Renew") == count
+
+    told = state(init_integration)
+    assert (told.refusals, told.unanswered, told.signs) == (0, 0, 0)
+    assert set(timeouts(onvif)) == {"PT20S"}
+
+
+async def test_state_sent_again_after_a_connection_failure(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the renewal that follows a failure makes the camera send its states.
+
+    The first message about a detection that was going on is one of them, not a
+    new detection.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    updates: list[TapoKasaDetectionUpdate] = []
+    init_integration.runtime_data.events.async_listen(
+        TapoKasaOnvifDetection.MOTION, updates.append
+    )
+    await pulls.wait()
+    await pulls.release(motion("true", time=LATER))
+    freezer.tick(30)
+    onvif.now += timedelta(seconds=30)
+    await _lose(hass, freezer, caplog, onvif, pulls)
+    await pulls.release(motion("true", operation="Initialized", time=zulu(onvif.now)))
+
+    assert [update.resent for update in updates] == [False, True]
+
+
+async def test_renewal_never_answered(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a renewal the camera never answers is a sign of another client."""
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls, count=8)
+    onvif.fail("Renew", TimeoutError())
+    freezer.tick(HELD)
+    onvif.now += timedelta(seconds=HELD)
+    await pulls.release(wait=False)
+    await until(lambda: RETRIED in caplog.text)
+
+    told = state(init_integration)
+    assert (told.unanswered, told.signs) == (1, 1)
+    await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
+    await pulls.wait()
 
 
 async def test_renewal_failure_retried(
@@ -1181,6 +1406,42 @@ async def test_renewal_failure_retried(
     assert not failures(caplog)
 
 
+async def test_connections_refused_for_a_minute(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a subscription is kept while connections are refused for a minute.
+
+    The tries of that minute count as one failure: the subscription would
+    otherwise be given up like one whose pulls are never served.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await pulls.release(motion("true"))
+    states = track_states(hass, MOTION)
+
+    tries = 60 // CONNECTION_PAUSE
+    onvif.fail("PullMessages", ConnectionRefusedError())
+    onvif.fail("Renew", *(ConnectionRefusedError() for _ in range(tries)))
+    await pulls.release(wait=False)
+    for count in range(1, tries + 2):
+        await until(lambda count=count: caplog.text.count(RETRIED) == count)
+        await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
+    await pulls.wait()
+
+    assert not states
+    assert not failures(caplog)
+    assert onvif.operations() == [
+        *SUBSCRIBE,
+        *("PullMessages" for _ in range(2)),
+        *("Renew" for _ in range(tries + 1)),
+    ]
+
+
 async def test_connection_failures_given_up(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -1191,22 +1452,22 @@ async def test_connection_failures_given_up(
 ) -> None:
     """Test that a subscription whose connection keeps failing is given up.
 
-    The third failure in a row is reported, the sensors become unavailable,
-    and a new subscription follows the delay of a failure, without the one
-    given up being cancelled.
+    Failures in a row for more than a minute, renewals included, are reported,
+    the sensors become unavailable, and a new subscription follows the delay of
+    a failure, without the one given up being cancelled.
     """
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
     await pulls.wait()
     await pulls.release(motion("true"))
 
-    onvif.fail("PullMessages", *(ClientConnectionError() for _ in range(3)))
-    for count in (1, 2):
-        await pulls.release(wait=False)
-        await until(lambda count=count: caplog.text.count(RETRIED) == count)
-        await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
-        await pulls.wait()
-    assert hass.states.get(MOTION).state == STATE_ON
+    tries = CONNECTION_DELAY // CONNECTION_PAUSE
+    onvif.fail("PullMessages", ClientConnectionError())
+    onvif.fail("Renew", *(ClientConnectionError() for _ in range(tries)))
     await pulls.release(wait=False)
+    for count in range(1, tries + 1):
+        await until(lambda count=count: caplog.text.count(RETRIED) == count)
+        assert hass.states.get(MOTION).state == STATE_ON
+        await _pause(hass, freezer, onvif, CONNECTION_PAUSE)
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     assert failures(caplog) == [logging.WARNING]
 
@@ -1214,7 +1475,9 @@ async def test_connection_failures_given_up(
     await pulls.wait()
     assert onvif.operations() == [
         *SUBSCRIBE,
-        *("PullMessages" for _ in range(4)),
+        "PullMessages",
+        "PullMessages",
+        *("Renew" for _ in range(tries)),
         *SUBSCRIBE,
     ]
     await pulls.release()
@@ -1224,7 +1487,7 @@ async def test_connection_failures_given_up(
 @pytest.mark.parametrize(
     "fault", [500, (400, UNKNOWN_SUBSCRIPTION), (500, b"<html/>"), (404, NOT_SUPPORTED)]
 )
-async def test_subscription_lost_at_once(
+async def test_subscription_replaced_at_once(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
@@ -1233,28 +1496,78 @@ async def test_subscription_lost_at_once(
     init_integration: MockConfigEntry,
     fault: OnvifFault,
 ) -> None:
-    """Test that a fault or an error status gives the subscription up at once.
+    """Test that a fault or an error status replaces the subscription at once.
 
-    The pull is not tried again on the same subscription, and the one given
-    up is not cancelled.
+    It is neither renewed first nor cancelled, and the sensors keep their
+    state. Only the first loss since a subscription served for a while is made up
+    for so: the next one is a failure.
     """
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
     await pulls.wait()
-    await pulls.release()
-    onvif.fail("PullMessages", fault)
-    await pulls.release(wait=False)
-    await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+    await pulls.release(motion("true"))
+    states = track_states(hass, MOTION)
+    for _ in range(2):
+        onvif.fail("PullMessages", fault)
+        await pulls.release()
+        freezer.tick(SETTLED + 1)
+        await pulls.release()
 
-    assert failures(caplog) == [logging.WARNING]
+    assert not states
+    assert not failures(caplog)
     assert RETRIED not in caplog.text
-    await _advance(hass, freezer, RETRY_DELAYS[0])
-    await pulls.wait()
+    assert caplog.text.count(SUBSCRIBED_AGAIN) == 2
     assert onvif.operations() == [
         *SUBSCRIBE,
         "PullMessages",
-        "PullMessages",
-        *SUBSCRIBE,
+        *("PullMessages", *SUBSCRIBE, "PullMessages") * 2,
     ]
+
+    onvif.fail("PullMessages", fault, fault)
+    await pulls.release()
+    await pulls.release(wait=False)
+    await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
+    assert failures(caplog) == [logging.WARNING]
+    await _advance(hass, freezer, RETRY_DELAYS[0])
+    await pulls.wait()
+    assert onvif.operations()[-5:] == ["PullMessages", *SUBSCRIBE]
+
+
+async def test_subscriptions_dropped_soon(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test a camera that drops each subscription soon after it served a pull.
+
+    It is not asked for new ones without a pause, and the user is told. A
+    subscription that serves for longer is replaced at once again.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    onvif.expire()
+    await pulls.release()
+    for count in range(1, 3):
+        freezer.tick(SETTLED - 1)
+        await pulls.release()
+        onvif.expire()
+        await pulls.release(wait=False)
+        await until(partial(failed, caplog, count))
+        assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
+        await _advance(hass, freezer, RETRY_DELAYS[0])
+        await pulls.wait()
+    assert failures(caplog) == [logging.WARNING] * 2
+    assert caplog.text.count(SUBSCRIBED_AGAIN) == 1
+
+    freezer.tick(SETTLED + 1)
+    await pulls.release()
+    onvif.expire()
+    await pulls.release()
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert len(failures(caplog)) == 2
+    assert caplog.text.count(SUBSCRIBED_AGAIN) == 2
 
 
 async def test_expired_subscription(
@@ -1265,18 +1578,18 @@ async def test_expired_subscription(
     pulls: Pulls,
     init_integration: MockConfigEntry,
 ) -> None:
-    """Test that a subscription whose lifetime is spent is given up at once.
+    """Test that a subscription whose lifetime is spent is replaced at once.
 
     Neither a renewal nor a pull is sent to it any more.
     """
     caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
     await pulls.wait()
     freezer.tick(SUBSCRIPTION_LIFETIME)
-    await pulls.release(wait=False)
-    await until(partial(failed, caplog, 1))
+    await pulls.release()
 
-    assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
-    assert onvif.operations() == [*SUBSCRIBE, "PullMessages"]
+    assert not failures(caplog)
+    assert SUBSCRIBED_AGAIN in caplog.text
+    assert onvif.operations() == [*SUBSCRIBE, "PullMessages", *SUBSCRIBE]
 
 
 async def test_pull_point_port_kept_for_the_entry(
@@ -1298,8 +1611,7 @@ async def test_pull_point_port_kept_for_the_entry(
     await pulls.wait()
     await pulls.release()
 
-    onvif.expire()
-    await pulls.release(wait=False)
+    await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     await _advance(hass, freezer, RETRY_DELAYS[0])
     await pulls.wait()
@@ -1311,7 +1623,7 @@ async def test_pull_point_port_kept_for_the_entry(
         for call in onvif.calls
         if call.port != 2020
     ] == [("SetSynchronizationPoint", 1024, 0)]
-    assert onvif.calls[-1].path == "/event-1025_1025"
+    assert onvif.calls[-1].path == "/event-1026_1026"
     assert caplog.text.count("ONVIF pull points refused") == 1
 
 
@@ -1326,13 +1638,14 @@ async def test_another_client_reported(
 ) -> None:
     """Test that another client that stays is reported once, until it leaves.
 
-    Any refusal then keeps it reported. The sensors stay available meanwhile.
+    Fewer signs than the report took are enough to keep it. The sensors stay
+    available meanwhile.
     """
     caplog.set_level(logging.INFO, logger=EVENTS_LOGGER)
     await pulls.wait()
-    await _share(freezer, onvif, pulls, SHARED_DELAY)
+    await _share(freezer, onvif, pulls, SUBSCRIPTION_LIFETIME + (SIGNS - 2) * HELD)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
-    assert state(init_integration).refusing
+    assert state(init_integration).signs == SIGNS - 1
     assert not state(init_integration).shared
 
     await _refuse(onvif, pulls)
@@ -1344,14 +1657,14 @@ async def test_another_client_reported(
     assert state(init_integration).shared
     assert hass.states.get(MOTION).state == STATE_OFF
 
-    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD - 1)
-    await _refuse(onvif, pulls, 1)
-    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD - 1)
+    await _hold(freezer, onvif, pulls, count=SIGNS_PERIOD // HELD - (FEW_SIGNS - 1) - 1)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+    assert state(init_integration).signs == FEW_SIGNS
 
     await _hold(freezer, onvif, pulls)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
-    assert not state(init_integration).refusing
+    assert state(init_integration).signs == FEW_SIGNS - 1
+    assert set(timeouts(onvif)) == {"PT20S"}
     assert [
         (record.levelno, record.message)
         for record in caplog.records
@@ -1366,6 +1679,145 @@ async def test_another_client_reported(
     ]
 
 
+async def test_another_client_leaves_pulls_unanswered(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that pulls never answered tell another client as well."""
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _replay(hass, freezer, caplog, onvif, pulls, "HT" * 11)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+    await _replay(hass, freezer, caplog, onvif, pulls, "HT")
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+    assert state(init_integration).unanswered == 12
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert set(timeouts(onvif)) == {"PT20S"}
+    assert not failures(caplog)
+
+
+async def test_signs_needed_for_the_report(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that ten signs in a quarter of an hour tell another client, not nine."""
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls, count=round(SUBSCRIPTION_LIFETIME / HELD))
+    await _refuse(onvif, pulls)
+    await _hold(freezer, onvif, pulls, count=22)
+    for _ in range(SIGNS - 1):
+        await _refuse(onvif, pulls)
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+        await _hold(freezer, onvif, pulls, count=3)
+
+    await _refuse(onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+
+async def test_rare_signs_after_the_report(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a pull lost every two or three minutes does not keep the report.
+
+    A C260 did so for half an hour with no other known client. It does not raise
+    the report again either.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _share_until_reported(freezer, onvif, pulls)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    await _replay(hass, freezer, caplog, onvif, pulls, ("H" * 6 + "T") * 6)
+    for _ in range(12):
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+        assert 0 < state(init_integration).signs < FEW_SIGNS
+        await _replay(hass, freezer, caplog, onvif, pulls, "H" * 6 + "T")
+
+
+@pytest.mark.parametrize("trial", BESIDE_ANOTHER_CLIENT)
+async def test_another_client_as_measured(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    trial: str,
+) -> None:
+    """Test that a camera that serves two clients as a real one did tells it.
+
+    The report comes within twenty minutes, then stays for as long as the other
+    client. The subscription is kept all along.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    start = freezer()
+    outcomes = cycle(BESIDE_ANOTHER_CLIENT[trial])
+    while issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None:
+        await _replay(hass, freezer, caplog, onvif, pulls, next(outcomes))
+        assert freezer() - start < timedelta(minutes=20)
+
+    start = freezer()
+    while freezer() - start < timedelta(minutes=30):
+        await _replay(hass, freezer, caplog, onvif, pulls, next(outcomes))
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+    assert onvif.operations().count("CreatePullPointSubscription") == 1
+    assert not failures(caplog)
+
+
+@pytest.mark.parametrize(
+    "outcomes",
+    [
+        pytest.param("H" * 5 + "T", id="poor network"),
+        pytest.param("HT" * 6 + "H" * 24, id="poor network, losses together"),
+        pytest.param(
+            ("H" * 6 + "T") * 4 + "HHTHHHT" * 2, id="a few more losses than usual"
+        ),
+        pytest.param("MMMTTT", id="idle pulls never answered"),
+        pytest.param("LTT", id="idle pulls never answered, late messages"),
+    ],
+)
+async def test_unanswered_pulls_without_another_client(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    outcomes: str,
+) -> None:
+    """Test that pulls never answered for another reason tell no other client.
+
+    A poor network loses one now and then, here one out of six, not always
+    evenly. A camera that only answers a pull with a message, however late,
+    answers none of the others.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    for _ in range(20):
+        await _replay(hass, freezer, caplog, onvif, pulls, outcomes)
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+    assert hass.states.get(MOTION).state != STATE_UNAVAILABLE
+
+
 async def test_another_client_gone(
     freezer: FrozenDateTimeFactory,
     issue_registry: ir.IssueRegistry,
@@ -1375,11 +1827,10 @@ async def test_another_client_gone(
 ) -> None:
     """Test that the pulls closed at the end of their wait are no refusals."""
     await pulls.wait()
-    await _share(freezer, onvif, pulls, SHARED_DELAY)
-    await _refuse(onvif, pulls)
+    await _share_until_reported(freezer, onvif, pulls)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
 
-    await _close(freezer, onvif, pulls, count=SHARED_DELAY // HELD)
+    await _close(freezer, onvif, pulls, count=SIGNS_PERIOD // HELD)
 
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
@@ -1394,20 +1845,19 @@ async def test_subscription_left_behind(
 ) -> None:
     """Test that the subscriptions an entry leaves behind are no other client.
 
-    Each is refused no pull once its lifetime is spent, and what a
-    subscription met is forgotten with it.
+    Each is refused no pull once its lifetime is spent: the signs met until then
+    do not count, and those met later are forgotten when the events stop working.
     """
     await pulls.wait()
-    for _ in range(SHARED_DELAY // 100):
+    for _ in range(2 * SIGNS):
         await _share(freezer, onvif, pulls, SUBSCRIPTION_LIFETIME)
-        onvif.expire()
-        await pulls.release(wait=False)
+        await pulls.expire()
         await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
         await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
         await pulls.wait()
         assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
-    assert not state(init_integration).refusing
+    assert state(init_integration).signs == 0
 
 
 async def test_long_lived_subscription_left_behind(
@@ -1420,19 +1870,19 @@ async def test_long_lived_subscription_left_behind(
     """Test that another client is reported later by a camera that grants an hour.
 
     The subscription the entry left behind may be alive for as long. The client
-    is gone after ten minutes without any refusal all the same.
+    is gone as soon as with a shorter lifetime.
     """
     onvif.granted = 3600
     pulls = Pulls(onvif)
     await setup_integration(hass, mock_config_entry)
     await pulls.wait()
-    await _share(freezer, onvif, pulls, onvif.granted)
+    await _share(freezer, onvif, pulls, onvif.granted + (SIGNS - 2) * HELD)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
     await _refuse(onvif, pulls)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
 
-    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD)
+    await _hold(freezer, onvif, pulls, count=SIGNS_PERIOD // HELD)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
 
@@ -1453,7 +1903,7 @@ async def test_another_client_between_closed_pulls(
     refuse, even when a message comes before the refusals.
     """
     await pulls.wait()
-    for turn in range(SHARED_DELAY // seconds + 1):
+    for turn in range(round(SUBSCRIPTION_LIFETIME / seconds) + SIGNS - 1):
         assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
         await _close(freezer, onvif, pulls, count=1, seconds=seconds)
         if told:
@@ -1473,7 +1923,7 @@ async def test_another_client_while_somebody_stays(
     """Test that the short pulls of a detection in doubt tell another client too."""
     await pulls.wait()
     await _repeat(pulls)
-    for _ in range(SHARED_DELAY // 15 + 1):
+    for _ in range(round(SUBSCRIPTION_LIFETIME / 15) + SIGNS - 1):
         await _refuse(onvif, pulls)
         await _hold(freezer, onvif, pulls, count=3, seconds=5)
         await _repeat(pulls, 1)
@@ -1492,15 +1942,15 @@ async def test_pulls_turned_away_after_each_answer(
 ) -> None:
     """Test that a camera that turns two pulls away after each answer has no other client."""
     await pulls.wait()
-    for _ in range(2 * SHARED_DELAY // HELD):
+    for _ in range(2 * SIGNS_PERIOD // HELD):
         await _hold(freezer, onvif, pulls)
         await _refuse(onvif, pulls, 2)
         await pulls.release()
         await _refuse(onvif, pulls, 2)
         assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
-    assert not state(init_integration).refusing
-    assert state(init_integration).refusals == 8 * SHARED_DELAY // HELD
+    assert state(init_integration).signs == 0
+    assert state(init_integration).refusals == 8 * SIGNS_PERIOD // HELD
 
 
 async def test_pulls_never_held(
@@ -1512,13 +1962,13 @@ async def test_pulls_never_held(
 ) -> None:
     """Test that a camera that never holds a pull is not said to have another client."""
     await pulls.wait()
-    for value in ("true", "false", "true"):
-        await _refuse(onvif, pulls, 10)
+    for turn in range(SIGNS_PERIOD // 16):
+        await _close(freezer, onvif, pulls, count=10, seconds=1.5)
         freezer.tick(1)
         onvif.now += timedelta(seconds=1)
-        await pulls.release(motion(value))
+        await pulls.release(motion("false" if turn % 2 else "true"))
 
-    assert not state(init_integration).refusing
+    assert state(init_integration).signs == 0
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
 
@@ -1545,12 +1995,12 @@ async def test_idle_pulls_closed_at_once(
     """
     await pulls.wait()
     await _hold(freezer, onvif, pulls, seconds=first)
-    for _ in range(SHARED_DELAY // 10):
+    for _ in range(SIGNS_PERIOD // 15):
         await _hold(freezer, onvif, pulls, seconds=seconds)
         await _close(freezer, onvif, pulls, count=9, seconds=1.5)
         assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
 
-    assert not state(init_integration).refusing
+    assert state(init_integration).signs == 0
 
 
 async def test_another_client_through_a_new_subscription(
@@ -1563,25 +2013,100 @@ async def test_another_client_through_a_new_subscription(
 ) -> None:
     """Test that another client stays reported until a new subscription is served.
 
-    The first refusals the new subscription meets do not clear the report.
+    The report is kept for as long as the new subscription needs to meet as many
+    signs.
     """
     await pulls.wait()
-    await _share(freezer, onvif, pulls, SHARED_DELAY)
-    await _refuse(onvif, pulls)
-    onvif.expire()
-    await pulls.release(wait=False)
+    await _share_until_reported(freezer, onvif, pulls)
+    await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
     await pulls.wait()
 
-    await _share(freezer, onvif, pulls, 2 * HELD)
-    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
-
-    await _hold(freezer, onvif, pulls, count=SHARED_DELAY // HELD - 2)
+    await _hold(
+        freezer,
+        onvif,
+        pulls,
+        count=round((SUBSCRIPTION_LIFETIME + SIGNS_PERIOD) / HELD) - 1,
+    )
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
 
     await _hold(freezer, onvif, pulls)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
+
+
+async def test_another_client_while_a_detection_lasts(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that another client stays reported while no pull waits.
+
+    The camera answers each pull it serves at once for as long as somebody moves.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _share_until_reported(freezer, onvif, pulls)
+    for outcomes in ("M" * 30 + "T", "M" * 30 + "RRR"):
+        for _ in range(2 * SIGNS_PERIOD // 30):
+            await _replay(hass, freezer, caplog, onvif, pulls, outcomes)
+            assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+
+@pytest.mark.parametrize("granted", [SUBSCRIPTION_LIFETIME, 3600])
+async def test_another_client_that_takes_the_subscription_along(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+    granted: float,
+) -> None:
+    """Test that another client that subscribes again stays reported.
+
+    It ends the subscription of the entry as well, which is replaced at once.
+    """
+    onvif.granted = round(granted)
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await pulls.wait()
+    await _share(freezer, onvif, pulls, granted + (SIGNS - 1) * HELD)
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+    onvif.expire()
+    await pulls.release()
+    assert onvif.operations().count("CreatePullPointSubscription") == 2
+    for _ in range(round((granted + 2 * SIGNS_PERIOD) / HELD)):
+        await _refuse(onvif, pulls)
+        await _hold(freezer, onvif, pulls)
+        assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+
+
+async def test_another_client_that_often_subscribes_again(
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that another client that keeps ending the subscription is reported.
+
+    The signs met on one subscription add to those of the one that replaces it
+    at once.
+    """
+    await pulls.wait()
+    for signs in (6, SIGNS):
+        await _share(freezer, onvif, pulls, SUBSCRIPTION_LIFETIME + 5 * HELD)
+        assert state(init_integration).signs == signs
+        onvif.expire()
+        await pulls.release()
+
+    assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
+    assert onvif.operations().count("CreatePullPointSubscription") == 3
 
 
 async def test_another_client_forgotten_with_the_sensors(
@@ -1594,8 +2119,7 @@ async def test_another_client_forgotten_with_the_sensors(
 ) -> None:
     """Test that the issue of another client goes with the subscription."""
     await pulls.wait()
-    await _share(freezer, onvif, pulls, SHARED_DELAY)
-    await _refuse(onvif, pulls)
+    await _share_until_reported(freezer, onvif, pulls)
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is not None
 
     events = init_integration.runtime_data.events
@@ -1604,7 +2128,7 @@ async def test_another_client_forgotten_with_the_sensors(
 
     assert issue_registry.async_get_issue(DOMAIN, SHARED_ID) is None
     assert not events.state.shared
-    assert not events.state.refusing
+    assert events.state.signs == 0
 
 
 @pytest.mark.parametrize("missed", ["refused", "lost", "account refused"])
@@ -1638,7 +2162,8 @@ async def test_end_not_received(
             case _:
                 onvif.fail("PullMessages", (400, NOT_AUTHORIZED))
                 await pulls.release()
-        await _hold(freezer, onvif, pulls, count=4, seconds=5)
+        # Long enough for the next refusal to be made up for at once as well.
+        await _hold(freezer, onvif, pulls, count=4, seconds=SETTLED / 4)
         assert states == [STATE_ON]
     assert state(init_integration).repeated == (TapoKasaOnvifDetection.MOTION,)
 
@@ -1789,8 +2314,7 @@ async def test_silence_after_a_lost_subscription(
     await pulls.wait()
     await _repeat(pulls)
     await _refuse(onvif, pulls)
-    onvif.expire()
-    await pulls.release(wait=False)
+    await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))
     await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
     await pulls.wait()

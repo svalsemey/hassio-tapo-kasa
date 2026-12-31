@@ -9,6 +9,11 @@ and sent through the HTTP helper of the client on the session handed in;
 answers are parsed with defusedxml, with document type declarations refused,
 because they come from the network.
 
+Each request goes out on a connection of its own. A camera may close the
+connection it announced to keep as soon as another request comes on it: a
+pull would then look refused, as when another client is served, and a
+renewal would look lost.
+
 Every request except the clock reading carries a WS-Security UsernameToken
 with a password digest. The device refuses a token whose creation time is far
 from its own clock, which on these cameras often drifts or sits in another
@@ -1233,6 +1238,7 @@ class TapoKasaOnvifClient:
                     hdrs.CONTENT_TYPE: f'{_CONTENT_TYPE}; action="{operation.action}"'
                 },
                 timeout=self._timeout if timeout is None else timeout,
+                pooled=False,
             )
         except TapoKasaConnectionError as err:
             if not (

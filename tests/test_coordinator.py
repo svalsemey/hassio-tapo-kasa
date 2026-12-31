@@ -208,9 +208,9 @@ from .wire_tpap import REGISTER, TpapWire
 INTEGRATION: Final = Path(__file__).parents[1] / "custom_components" / DOMAIN
 
 # Texts of the translated exceptions, by translation key.
-MESSAGES: Final = loads((INTEGRATION / "strings.json").read_text(encoding="utf-8"))[
-    "exceptions"
-]
+MESSAGES: Final = loads(
+    (INTEGRATION / "translations" / "en.json").read_text(encoding="utf-8")
+)["exceptions"]
 
 # Modules of the Home Assistant layer the scan of the uses of the reads leaves
 # out, and the declarations of the coordinator it leaves out: the diagnostics

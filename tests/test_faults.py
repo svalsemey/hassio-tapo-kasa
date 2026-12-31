@@ -550,7 +550,11 @@ EXPECTED_ERRORS: Final = (
 EXCEPTIONS: Final = frozenset(
     json.loads(
         (
-            Path(__file__).parents[1] / "custom_components" / DOMAIN / "strings.json"
+            Path(__file__).parents[1]
+            / "custom_components"
+            / DOMAIN
+            / "translations"
+            / "en.json"
         ).read_text(encoding="utf-8")
     )["exceptions"]
 )

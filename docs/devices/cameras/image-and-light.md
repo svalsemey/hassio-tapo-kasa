@@ -13,7 +13,7 @@ and the three lamps a camera may carry: the white lamp (shown as a spotlight),
 the floodlight and the night light. For each setting it gives the requests,
 their members with type, range and enumeration, the models and firmware
 differences, the known quirks, and what the integration does with it in
-version 0.0.6.
+version 0.0.7.
 
 Pan, tilt, presets, patrols and tracking are in [ptz.md](ptz.md). Detections
 are in [detection.md](detection.md), the siren and light alarm in
@@ -1036,7 +1036,7 @@ errors is in `custom_components/tapo_kasa/failures.py`
 ## Integration summary
 
 Every entity below belongs to the device of its camera, has a translated name
-(`strings.json`, shown in brackets) and an icon from `icons.json`. "Child"
+(`translations/en.json`, shown in brackets) and an icon from `icons.json`. "Child"
 says whether a camera paired with a hub can get it.
 
 | Platform and key | Name | Category | Read (query → path) | Write | Exists when | Unavailable when | Child |

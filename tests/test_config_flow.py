@@ -139,7 +139,10 @@ pytestmark = pytest.mark.usefixtures("mock_setup_entry", "stream_check")
 # Texts of the integration, in which every step, error and abort of a flow
 # must have its entry.
 STRINGS: Final = loads(
-    Path(config_flow.__file__).with_name("strings.json").read_text(encoding="utf-8")
+    Path(config_flow.__file__)
+    .with_name("translations")
+    .joinpath("en.json")
+    .read_text(encoding="utf-8")
 )
 
 # Directory of the integrations of Home Assistant, one of which words the

@@ -197,7 +197,11 @@ GARDEN_CAMERA: Final = (DOMAIN, identifier_of(GENERAL_HUB, GARDEN_APART)[1])
 # Texts of the translated exceptions, by translation key.
 MESSAGES: Final = json.loads(
     (
-        Path(__file__).parents[1] / "custom_components" / DOMAIN / "strings.json"
+        Path(__file__).parents[1]
+        / "custom_components"
+        / DOMAIN
+        / "translations"
+        / "en.json"
     ).read_text(encoding="utf-8")
 )["exceptions"]
 

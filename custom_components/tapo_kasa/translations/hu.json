@@ -1131,6 +1131,10 @@
       "title": "{name} észlelései nem érkeznek meg",
       "description": "{name} továbbra is elutasítja az észleléseire való feliratkozást. Indítsa újra az eszközt. A Home Assistant tovább próbálkozik, és ez a probléma eltűnik, amint az észlelések ismét megérkeznek."
     },
+    "onvif_shared": {
+      "title": "{name} egyes észlelései elveszhetnek",
+      "description": "Úgy tűnik, hogy valami más is fogadja {name} észleléseit. Mindegyik csak egyetlen fogadóhoz jut el, ezért itt egyesek késve érkeznek meg, elvesznek vagy túl sokáig aktívak maradnak.\n\n1. Keressen egy másik Home Assistant rendszert, egy másik integrációt, egy videórögzítőt vagy egy megfigyelő alkalmazást, amely a(z) {name} eszközhöz csatlakozik.\n2. Csak az egyiket tartsa meg. Ha a másikat szeretné megtartani, itt tiltsa le a(z) {name} eszköz észlelési érzékelőit.\n3. Ha semmit sem talál, indítsa újra az eszközt.\n\nEz a probléma ezután általában húsz percen belül megszűnik."
+    },
     "login_scheme": {
       "title": "{name} megváltoztatta a bejelentkezési módját",
       "description": "{name} megváltoztatta, hogyan fogadja a bejelentkezéseket, például egy firmware-frissítés után, és a Home Assistant nem tudott bejelentkezni az új móddal. Frissítse az integrációt, konfigurálja újra, hogy megbizonyosodjon arról, hogy az eszköz címe továbbra is helyes, és ellenőrizze a TP-Link fiókját a Tapo alkalmazásban. Ez a probléma a következő sikeres bejelentkezéskor megszűnik."

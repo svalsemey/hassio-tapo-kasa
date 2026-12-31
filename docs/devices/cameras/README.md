@@ -128,7 +128,7 @@ its capabilities are only known at run time, from the components it lists
 (see [capability detection](#capability-detection)). The integration never
 relies on the model name: two models with the same name but different
 hardware or firmware can differ, and the same feature is detected the same
-way on every model. The status is the one of the integration, version 0.0.5.
+way on every model. The status is the one of the integration, version 0.0.6.
 
 ### Cameras
 
@@ -1317,7 +1317,7 @@ them:
 
 ## How the integration models a camera
 
-This section describes version 0.0.5 of the integration. The code organisation
+This section describes version 0.0.6 of the integration. The code organisation
 and the map of every entity to its read and write are in
 [architecture.md](../../integration/architecture.md).
 

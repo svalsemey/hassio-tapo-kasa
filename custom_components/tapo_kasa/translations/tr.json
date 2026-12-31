@@ -1131,6 +1131,10 @@
       "title": "{name} cihazının algılamaları alınmıyor",
       "description": "{name} algılamalarına aboneliği reddetmeye devam ediyor. Cihazı yeniden başlatın. Home Assistant denemeye devam eder ve algılamalar yeniden alınmaya başladığında bu sorun kaybolur."
     },
+    "onvif_shared": {
+      "title": "{name} cihazının bazı algılamaları kaçırılabilir",
+      "description": "Görünüşe göre {name} cihazının algılamalarını başka bir şey de alıyor. Her algılama yalnızca tek bir alıcıya gider, bu nedenle burada bazıları geç geliyor, kaçırılıyor veya çok uzun süre etkin kalıyor.\n\n1. {name} cihazına bağlanan başka bir Home Assistant, entegrasyon, video kayıt cihazı veya izleme uygulaması arayın.\n2. Yalnızca birini tutun. Diğerini tutmak istiyorsanız {name} cihazının algılama sensörlerini burada devre dışı bırakın.\n3. Hiçbirini bulamazsanız cihazı yeniden başlatın.\n\nBu sorun daha sonra genellikle yirmi dakika içinde ortadan kalkar."
+    },
     "login_scheme": {
       "title": "{name} oturum açma yöntemini değiştirdi",
       "description": "{name}, örneğin bir donanım yazılımı güncellemesinden sonra oturum açma isteklerini kabul etme biçimini değiştirdi ve Home Assistant yeni yöntemle oturum açamadı. Entegrasyonu güncelleyin, cihazın adresinin hâlâ doğru olduğundan emin olmak için yeniden yapılandırın ve Tapo uygulamasında TP-Link hesabınızı kontrol edin. Bu sorun bir sonraki başarılı oturum açmada ortadan kalkar."

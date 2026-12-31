@@ -1131,6 +1131,10 @@
       "title": "Zaznave naprave {name} ne prihajajo",
       "description": "Naprava {name} še naprej zavrača naročnino na svoje zaznave. Znova zaženite napravo. Home Assistant poskuša znova in ta težava izgine, ko zaznave spet začnejo prihajati."
     },
+    "onvif_shared": {
+      "title": "Nekatere zaznave naprave {name} se lahko izgubijo",
+      "description": "Zdi se, da zaznave naprave {name} prejema še nekaj drugega. Vsaka prispe le do enega prejemnika, zato tukaj nekatere prispejo pozno, se izgubijo ali predolgo ostanejo aktivne.\n\n1. Poiščite drug Home Assistant, drugo integracijo, videosnemalnik ali nadzorno aplikacijo, ki se povezuje z napravo {name}.\n2. Obdržite samo enega od njih. Če želite obdržati drugega, tukaj onemogočite senzorje zaznavanja naprave {name}.\n3. Če ne najdete ničesar, znova zaženite napravo.\n\nTa težava nato običajno izgine v dvajsetih minutah."
+    },
     "login_scheme": {
       "title": "Naprava {name} je spremenila način prijave",
       "description": "Naprava {name} je spremenila način sprejemanja prijav, na primer po posodobitvi vdelane programske opreme, in Home Assistant se z novim načinom ni mogel prijaviti. Posodobite integracijo, jo znova konfigurirajte, da se prepričate, da je naslov naprave še vedno pravilen, in preverite svoj račun TP-Link v aplikaciji Tapo. Ta težava izgine ob naslednji uspešni prijavi."

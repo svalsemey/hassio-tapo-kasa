@@ -39,7 +39,7 @@ crossed or a package, are turned off after a delay unless the device reports
 their end first, and the state the device resends at each subscription or
 renewal never counts as a new one. The end of a vehicle or a pet is never
 reported by some firmware: those sensors turn off once a minute has passed
-since the last detection without any end, which is logged, unless the
+since the last new detection without any end, which is logged, unless the
 device reports the end first. A detection sensor is unavailable while the
 subscription does not work, and its detections are forgotten meanwhile,
 since the device sends them again with the next subscription, before the
@@ -534,10 +534,20 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         An instantaneous detection turns on at each new detection, which
         restarts its delay, and the state resent at a subscription or a
         renewal does not turn it on. A detection whose end may never come
-        restarts its timeout at each detection, the resent state included.
+        restarts its timeout at each detection. A resent state turns it on
+        when the subscription had not told that detection yet, and changes
+        nothing otherwise: a device that never ends the detection sends it
+        again at each renewal.
         """
         description = self.entity_description
-        if update.detected and update.resent and description.off_delay is not None:
+        if (
+            update.detected
+            and update.resent
+            and (
+                description.off_delay is not None
+                or (description.end_timeout is not None and update.known)
+            )
+        ):
             return
         self._async_record(update)
         if update.detected and (

@@ -172,8 +172,12 @@ codes of the devices, the Matter setup codes of the hubs, the names given to
 devices, lenses, presets and messages, the Wi-Fi network, the time zone and
 location settings, and the night period of the status LED of a hub, which
 follows sunset and sunrise at its place. They never hold the content of the
-trigger logs, only how they are read. Of the live video, they tell how many
-readers and sessions it has, the format of its tracks and the kind of its last
-trouble, never its address nor its key. Review the file before you share it.
+trigger logs, only how they are read. Of the detections of a camera, they tell
+whether they are received, how many messages came, how many requests the camera
+turned away, and which kinds of detections it repeats. They also hold the time
+and the kind of the last alarm of a camera or a doorbell. Of the live video,
+they tell how many readers and sessions it has, the format of its tracks and the
+kind of its last trouble, never its address nor its key. Review the file before
+you share it.
 
 Details: [diagnostics of the integration](../integration/architecture.md#diagnostics).

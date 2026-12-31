@@ -19,7 +19,7 @@ integration can be fixed or rebuilt from it alone.
 | [guide/data-updates.md](guide/data-updates.md) | How often devices are read, devices paired with a hub, events, detections and rings, failures and retries, what a change or a new firmware brings, refreshing on your own schedule |
 | [guide/limitations.md](guide/limitations.md) | Known limitations of cameras, doorbells, hubs and their devices, and the features the integration does not offer |
 | [guide/troubleshooting.md](guide/troubleshooting.md) | Messages, repair issues and symptoms, what they mean and what to do, a camera that is not offered, the warnings in the log, debug logs and reporting a problem |
-| [guide/test-status.md](guide/test-status.md) | How the integration is tested, the live video on real cameras, the device behaviours not confirmed on real devices yet, and how to help confirm them |
+| [guide/test-status.md](guide/test-status.md) | How the integration is tested, what was tried on real cameras (live video, firmware installation, detections with two receivers), the device behaviours not confirmed on real devices yet, and how to help confirm them |
 | [guide/security-and-privacy.md](guide/security-and-privacy.md) | What stays on the local network, the credentials stored, encryption, the local address of the live video, logs, the doorbell ring listener, recordings and diagnostics |
 
 ## Technical reference
@@ -47,7 +47,7 @@ Home Assistant entities and actions.
 
 - **Status.** A device type is *Supported* or *Not supported*; a feature is
   *Implemented*, *Partially implemented* (with what is missing) or *Not
-  implemented*. Statuses describe version 0.0.5 of the integration.
+  implemented*. Statuses describe version 0.0.6 of the integration.
 - **Untested.** The user guide and the README show a model as *Supported*,
   *Untested* or *Not yet supported*. An *Untested* model is a *Supported*
   model whose dialogue with the integration no capture of a real device and

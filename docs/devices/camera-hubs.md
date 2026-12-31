@@ -301,7 +301,7 @@ Base64, `type` `SMART.TAPOSENSOR`, `status` `online`), while its
 `child_num` was 3 with three cameras recording on it. Unconfirmed: whether
 an H500 can hold cameras in its child list at all.
 
-Integration (version 0.0.5): an H500 is identified and driven like an H200.
+Integration (version 0.0.6): an H500 is identified and driven like an H200.
 Its child reads answered without their list member give no list read in
 full (see [Answers without a list](#answers-without-a-list)): its first
 connection succeeds with no child, the children already known are kept as
@@ -530,7 +530,7 @@ therefore holds to these rules:
 - A missing member is read as no entries wherever the list or the
   components are walked; it never fails a read.
 
-Integration (version 0.0.5): a page without its list member ends the list
+Integration (version 0.0.6): a page without its list member ends the list
 as incomplete, after one request (`TapoKasaProtocol._async_pages` in
 `custom_components/tapo_kasa/client/protocol.py`), and
 `TapoKasaDevice.async_read_children` in
@@ -577,7 +577,7 @@ of children: a list holding fewer entries than `child_num` is not
 incomplete for that, and an empty list is neither believed nor doubted
 because of it.
 
-Integration (version 0.0.5): `child_num` is read nowhere; no rule compares
+Integration (version 0.0.6): `child_num` is read nowhere; no rule compares
 it with the lists and no mismatch is reported.
 
 ### Malformed entries
@@ -597,7 +597,7 @@ reads each entry on its own, so that one entry it cannot read costs that
 device for that list, never the list or the hub, and never shows a value of
 the wrong type as the state of the device.
 
-Integration (version 0.0.5), in
+Integration (version 0.0.6), in
 `custom_components/tapo_kasa/client/device.py`, for the child list and the
 list of cameras listed apart alike:
 
@@ -762,7 +762,7 @@ for other cameras or on other firmware.
   below 1.6, and whether an H500 keeps the counters; the answer of a hub
   with cameras bound, on each of those firmware, would confirm them.
 
-Integration (version 0.0.5), **Partially implemented**: the cameras and
+Integration (version 0.0.6), **Partially implemented**: the cameras and
 doorbells of the list are devices of Home Assistant with three settings
 each, owned by the entry of the hub or by the own entry of the camera (see
 [One device per product](#one-device-per-product)), and the recordings the
@@ -1252,6 +1252,10 @@ confirm both.
   are only known from the detection list of their recordings, read through
   the hub, whose codes are in [H500](#h500); no faster source answers on
   the LAN. The integration reads no event of these cameras through the hub.
+  An H500 is no client of the ONVIF events of its cameras, as measured with a
+  C260 on firmware 1.4.3: it takes none of the detections the camera gives to
+  Home Assistant (see
+  [events.md](../protocols/events.md#behaviour-and-quirks)).
 - **Rings.** Unconfirmed: when a paired doorbell is pressed, an H200 sends
   a datagram to UDP port 20005 (see [events.md](../protocols/events.md)),
   and an H500 does the same. The datagram tells that one of the hub's doorbells
@@ -1264,7 +1268,7 @@ confirm both.
 
 ## How the integration models a camera hub
 
-This section describes version 0.0.5 of the integration.
+This section describes version 0.0.6 of the integration.
 
 ### One entry for the hub and its children
 

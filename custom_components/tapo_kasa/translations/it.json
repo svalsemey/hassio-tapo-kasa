@@ -1131,6 +1131,10 @@
       "title": "I rilevamenti di {name} non vengono ricevuti",
       "description": "{name} continua a rifiutare l'iscrizione ai suoi rilevamenti. Riavvia il dispositivo. Home Assistant continua a riprovare e questo problema scompare non appena i rilevamenti vengono di nuovo ricevuti."
     },
+    "onvif_shared": {
+      "title": "Alcuni rilevamenti di {name} potrebbero mancare",
+      "description": "Sembra che anche qualcos'altro riceva i rilevamenti di {name}. Ognuno arriva a un solo destinatario, quindi qui alcuni arrivano in ritardo, vanno persi o restano attivi troppo a lungo.\n\n1. Cerca un altro Home Assistant, un'altra integrazione, un videoregistratore o un'app di sorveglianza che si collega a {name}.\n2. Tienine solo uno. Per tenere l'altro, disattiva qui i sensori di rilevamento di {name}.\n3. Se non ne trovi nessuno, riavvia il dispositivo.\n\nQuesto problema scompare poi di solito entro venti minuti."
+    },
     "login_scheme": {
       "title": "{name} ha cambiato metodo di accesso",
       "description": "{name} ha cambiato il modo in cui accetta gli accessi, ad esempio dopo un aggiornamento del firmware, e Home Assistant non è riuscito ad accedere con il nuovo metodo. Aggiorna l'integrazione, riconfigurala per assicurarti che l'indirizzo del dispositivo sia ancora corretto e verifica il tuo account TP-Link nell'app Tapo. Questo problema scompare al prossimo accesso riuscito."

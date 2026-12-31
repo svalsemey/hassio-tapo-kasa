@@ -138,7 +138,8 @@ elsewhere).
   H200 answered every exchange that way, and almost none on pooled
   connections. The integration sends every request of the camera dialect
   (the camera channel, its logins and TPAP frames of cameras and camera
-  hubs) on a connection of its own, with `Connection: close`, and closes
+  hubs) and every ONVIF request on a connection of its own, with
+  `Connection: close`, and closes
   that connection once the answer is read whatever the answer announces;
   the SMART dialect keeps its connections open for the next request (see
   [HTTP exchanges](#http-exchanges)).
@@ -1246,7 +1247,7 @@ Assistant, created without certificate verification).
 | Time limit | `asyncio.timeout(timeout)` around the whole exchange, body included; the HTTP stack limits are off (`_NO_LIMITS`) |
 | Size | The answer is read completely, up to `_MAX_BODY` = 4 MiB, beyond which `TapoKasaResponseError` is raised |
 | Redirects | Not followed |
-| Connection | With `pooled=True`, the request takes a connection the session kept from an earlier answer and leaves its own to the session. With `pooled=False`, the request carries `Connection: close` and goes through a middleware of its own (`_unpooled`) whose answer class, `_ClosingResponse`, marks the connection to be closed before the head of the answer is read, so that it is closed once the answer is read even when the device announces `Connection: keep-alive`; the other middlewares of the session are left out for that request. Every transport and login request of the camera dialect, TPAP frames of cameras and camera hubs included, is sent with `pooled=False` (`TapoKasaTransport._pooled`); the SMART dialect pools |
+| Connection | With `pooled=True`, the request takes a connection the session kept from an earlier answer and leaves its own to the session. With `pooled=False`, the request carries `Connection: close` and goes through a middleware of its own (`_unpooled`) whose answer class, `_ClosingResponse`, marks the connection to be closed before the head of the answer is read, so that it is closed once the answer is read even when the device announces `Connection: keep-alive`; the other middlewares of the session are left out for that request. Every transport and login request of the camera dialect, TPAP frames of cameras and camera hubs included, is sent with `pooled=False` (`TapoKasaTransport._pooled`), and so is every ONVIF request; the SMART dialect pools |
 | Status | Never a failure here; returned in `TapoKasaHttpResponse.status` |
 | Failures | Timeout: `TapoKasaTimeoutError`; connection the host refused to open (`ConnectionRefusedError`, alone or as the `os_error` of a `ClientConnectorError`): `TapoKasaRefusedError`; any other connection failure, unusable URL or header: `TapoKasaConnectionError`, both chaining the error of the HTTP client as their cause; malformed answer: `TapoKasaResponseError` (when the HTTP stack reports a bad answer, its error, whose text quotes the address and therefore a session token, is not chained) |
 | Logging | One debug record per answer: host, first path segment cut at its first `=`, status and duration. No path, body or cookie is ever logged |

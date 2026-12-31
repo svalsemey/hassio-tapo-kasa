@@ -364,6 +364,7 @@ class OnvifWire:
                 ConnectionKey(self._host, port, False, True, None, None, None, None),
                 ConnectionRefusedError(111, "Connection refused"),
             )
+        received = self.now
         if (event := self._holds.pop(operation, None)) is not None:
             self.waiting.add(operation)
             try:
@@ -403,19 +404,23 @@ class OnvifWire:
         elif isinstance(planned, tuple):
             status, answer = planned
         else:
-            status, answer = self._answer(call(0))
+            status, answer = self._answer(call(0), received)
         self.calls.append(call(status))
         return AiohttpClientMockResponse(method, url, status=status, response=answer)
 
-    def _answer(self, call: OnvifCall) -> tuple[int, bytes]:
-        """Return the status and body the device answers to a call."""
+    def _answer(self, call: OnvifCall, received: datetime) -> tuple[int, bytes]:
+        """Return the status and body the device answers to a call.
+
+        The token is checked against the clock of the device when the call was
+        received, however long its answer is held.
+        """
         operation, path, port, content_type, token, _, _, body, _ = call
         if content_type != (
             f'application/soap+xml; charset=utf-8; action="{ACTIONS.get(operation)}"'
         ):
             return HTTPStatus.BAD_REQUEST, INVALID
         if (operation != "GetSystemDateAndTime" or self.secure_clock) and (
-            not self._authorized(token)
+            not self._authorized(token, received)
         ):
             return HTTPStatus.BAD_REQUEST, NOT_AUTHORIZED
         if operation in ADDRESSED_OPERATIONS and not self._addressed(call):
@@ -453,14 +458,14 @@ class OnvifWire:
                 return self._subscribe(body)
         return HTTPStatus.INTERNAL_SERVER_ERROR, NOT_SUPPORTED
 
-    def _authorized(self, token: dict[str, str]) -> bool:
+    def _authorized(self, token: dict[str, str], received: datetime) -> bool:
         """Tell whether a token names the account, is fresh and matches."""
         try:
             created = datetime.fromisoformat(token["Created"])
             nonce = token["Nonce"]
             accepted = (
                 token["Username"] == self.username
-                and abs((created - self.now).total_seconds()) <= TOLERANCE
+                and abs((created - received).total_seconds()) <= TOLERANCE
                 and nonce not in self._nonces
                 and token["Password"] == self.digest(b64decode(nonce), token["Created"])
             )

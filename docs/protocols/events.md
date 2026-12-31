@@ -57,7 +57,7 @@ the pull-point mode.
 | Transport | Plain HTTP, no TLS |
 | Device service | `/onvif/device_service` (`_DEVICE_PATH`) |
 | Event service | Announced by the device; `/onvif/service` on Tapo cameras |
-| Pull points | Announced at creation; on Tapo cameras `http://<host>:<port>/event-<port>_<port>`, on a port of its own from 1024 up, a new one for each subscription (1024, 1025 and 1026 for successive subscriptions of a C200) |
+| Pull points | Announced at creation; on Tapo cameras `http://<host>:<port>/event-<port>_<port>`, on a port of its own from 1024 up, a new one for each subscription on some firmware (1024, 1025 and 1026 for successive subscriptions of a C200), the same one for every client on other firmware (`/event-1024_1024` on a C260 with 1.4.3) |
 | Envelope | SOAP 1.2, `Content-Type: application/soap+xml; charset=utf-8; action="<action URI>"` |
 | Credentials | The camera account created in the Tapo app (the RTSP account), as a WS-Security UsernameToken with a password digest |
 | Devices | Mains powered cameras and doorbells reached directly. Battery cameras and doorbells (C410, C425, C460, D210, D230) have no ONVIF. Cameras and doorbells paired with a hub have no address of their own on the LAN, and the integration opens no ONVIF session to them. Unconfirmed: whether a hub serves their detections over ONVIF (see [camera hubs](../devices/camera-hubs.md#events)). A D235 on firmware 1.2.3 could not be reached by an ONVIF client either. Unconfirmed: the D235 serves no ONVIF in any power mode |
@@ -171,7 +171,7 @@ address), followed by the reference parameters of the subscription
 
 ```xml
 <tev:CreatePullPointSubscription>
-  <tev:InitialTerminationTime>PT600S</tev:InitialTerminationTime>
+  <tev:InitialTerminationTime>PT120S</tev:InitialTerminationTime>
 </tev:CreatePullPointSubscription>
 ```
 
@@ -184,7 +184,7 @@ The answer:
     <wsa5:Address>http://192.0.2.40:1024/event-1024_1024</wsa5:Address>
   </tev:SubscriptionReference>
   <wsnt:CurrentTime>2026-12-20T12:00:00Z</wsnt:CurrentTime>
-  <wsnt:TerminationTime>2026-12-20T12:10:00Z</wsnt:TerminationTime>
+  <wsnt:TerminationTime>2026-12-20T12:02:00Z</wsnt:TerminationTime>
 </tev:CreatePullPointSubscriptionResponse>
 ```
 
@@ -197,19 +197,27 @@ The answer:
   a TC55 has no `ReferenceParameters`.
 - `TerminationTime − CurrentTime` is the time granted. A grant beyond a day
   is not believed; without both times the lifetime asked is assumed
-  (`parse_lifetime`). A TC55 grants the 600 s asked.
+  (`parse_lifetime`). A TC55 asked for 600 s grants them, and a C260
+  (firmware 1.4.3) asked for 60 s drops the subscription after them.
+  Unconfirmed: what each model grants when 120 s are asked; the debug line
+  "ONVIF subscription created for %s s" tells it.
 
-The integration asks for 600 s (`SUBSCRIPTION_LIFETIME`): a camera has only
-a few subscription slots (the diagnostic log of a C200 reports "the amount
-of MD threads is up to limit :3" on a `CreatePullPointSubscription`), ONVIF
-offers no way to list them, and a short lifetime frees a slot that was never
-cancelled.
+The integration asks for 120 s (`SUBSCRIPTION_LIFETIME`). A subscription that
+was never cancelled, as after a power cut, lives on until its termination
+time, and ONVIF offers no way to list it. Meanwhile it takes one of the few
+slots of the camera (the diagnostic log of a C200 reports "the amount of MD
+threads is up to limit :3" on a `CreatePullPointSubscription`), and on
+firmware that shares the messages out between the live subscriptions, it has
+the pulls of every other client refused or left without an answer (see
+[Behaviour and quirks](#behaviour-and-quirks)). A short lifetime ends both
+within two minutes. It still leaves 60 s to renew the subscription, twice what
+a pull the camera never answers takes (20 s of wait and 10 s of time limit).
 
 **Relative or absolute termination times.** Some firmware mishandles a
-relative `PT600S` and grants far less, even nothing. When the time granted
-is less than half the time asked, the integration switches that client to
-absolute times written by the device clock (`2026-12-20T12:10:00Z`) and
-renews at once (`_absolute`, `_termination`).
+relative time such as `PT120S` and grants far less, even nothing. When the
+time granted is less than half the time asked, the integration switches that
+client to absolute times written by the device clock
+(`2026-12-20T12:02:00Z`) and renews at once (`_absolute`, `_termination`).
 
 **Pull.**
 
@@ -221,21 +229,24 @@ renews at once (`_absolute`, `_termination`).
 ```
 
 Action `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/PullMessagesRequest`.
-The device holds the answer until a message arrives or the timeout ends,
-then answers `PullMessagesResponse` with `CurrentTime`, `TerminationTime`
-and zero or more `wsnt:NotificationMessage`. The integration asks for 20 s
+The device holds the answer until a message arrives or the timeout ends, then
+answers `PullMessagesResponse` with `CurrentTime`, `TerminationTime` and zero
+or more `wsnt:NotificationMessage`. The integration asks for 20 s
 (`PULL_TIMEOUT` = 20, `PULL_LIMIT` = 100), under the 25 s or so after which
-some firmware closes a connection that carries nothing (see
-[Behaviour and quirks](#behaviour-and-quirks)), and gives the HTTP exchange
-the pull timeout plus its own 10 s. A pull the device closes without
-answering (the server disconnects before any response) is returned as no
-answer at all, which leaves the subscription as it was (`async_pull`
-returns `None`).
+some firmware closes a connection that carries nothing (see [Behaviour and
+quirks](#behaviour-and-quirks)), or for 5 s (`_SILENT_TIMEOUT` in
+`custom_components/tapo_kasa/events.py`) while the end of a repeated detection
+may have been lost (see [End by silence](#end-by-silence)), and gives the HTTP
+exchange the pull timeout plus its own 10 s. A pull the device closes without
+answering (the server disconnects before any response) is returned as no answer
+at all, which leaves the subscription as it was (`async_pull` returns `None`).
+The time it lasted tells the two cases apart: closed in less than 2 s
+(`_HELD`), the pull was refused; later, it was held and brought nothing.
 
 **Renew.**
 
 ```xml
-<wsnt:Renew><wsnt:TerminationTime>PT600S</wsnt:TerminationTime></wsnt:Renew>
+<wsnt:Renew><wsnt:TerminationTime>PT120S</wsnt:TerminationTime></wsnt:Renew>
 ```
 
 Action `http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager/RenewRequest`;
@@ -258,7 +269,18 @@ subscription given up after a failure is left to expire, not cancelled (see
 some firmware is reported to cancel on an `Unsubscribe` every subscription
 it holds, those of other clients included. Unconfirmed: which firmware does
 so (a C200 hardware 1.0 with 1.3.6 is suspected); a pull of a second
-subscription after the cancellation of a first would tell.
+subscription after the cancellation of a first would tell. A C260 (firmware
+1.4.3) gives every client the same address, and an `Unsubscribe` ends one
+subscription only, not always that of the client that sends it. Three
+`Unsubscribe` in a row left the one another client had abandoned in place, so
+that a leftover only goes at its termination time. The first request that
+follows an `Unsubscribe`, even 5 s later and whoever sends it, gets the
+`ter:InvalidArgVal` fault of a lost subscription all the same. The ones after are
+served, or get the same fault: the subscription that ended may be that of the
+client that stayed, whose pulls are then closed after 11 s until it renews. The
+integration does not try the same subscription again: it creates another one at
+once, and the sensors stay available (see
+[How the integration subscribes](#how-the-integration-subscribes)).
 
 **Synchronisation point.**
 
@@ -269,7 +291,10 @@ subscription after the cancellation of a first would tell.
 Action `http://www.onvif.org/ver10/events/wsdl/PullPointSubscription/SetSynchronizationPointRequest`.
 Sent to the pull point, it asks the device to send the current state of
 every property again, as `Initialized` messages. A C200 with firmware 1.3.4
-answers it without a fault. The integration sends it right after each
+answers it without a fault. A C260 with firmware 1.4.3 answers it with HTTP
+200, on a new subscription or an existing one, but sends no state while
+nothing moves: on this camera, no request gives back the end of a detection
+that was lost. The integration sends it right after each
 creation, once the termination time is settled (`_async_synchronize`), so
 that a detection in progress when the subscription is created is reported
 at once. The request is optional: a fault, an error status, a timeout or a
@@ -289,9 +314,12 @@ states the device only sends again (see
 |---|---|---|
 | HTTP 401 | Refused credentials | `TapoKasaAuthError` |
 | SOAP fault whose code, subcode or reason contains `auth`, `invalidsecurity` or `failedcheck` (`ter:NotAuthorized`, `wsse:FailedAuthentication`, `wsse:InvalidSecurity`, `wsse:FailedCheck`, "Sender not Authorized") | Refused token: wrong account, or a `Created` too far from the device clock | `TapoKasaAuthError` |
-| Fault or error status on a pull, renewal or unsubscription (`wsrf-rw:ResourceUnknownFault` "Subscription not found"; an HTTP 400 with `ter:InvalidArgVal` from a TC55 asked to renew a subscription it lost at a restart) | The subscription expired, the device restarted, or the slot was reclaimed | `TapoKasaOnvifSubscriptionError`; the subscription is forgotten |
+| Fault or error status on a pull or a renewal (`wsrf-rw:ResourceUnknownFault` "Subscription not found"; an HTTP 400 with `ter:InvalidArgVal` from a TC55 asked to renew a subscription it lost at a restart) | The subscription expired, the device restarted, or the slot was reclaimed; on a C260, another client cancelled its own subscription just before | `TapoKasaOnvifSubscriptionError`; the subscription is forgotten |
+| Fault or error status on an unsubscription | Same causes | Logged at debug level, not sent again: the device drops the subscription when its lifetime is spent |
 | Fault or error status on a synchronization point | Refused request; the subscription still works | `TapoKasaResponseError`, logged at debug level; the subscription is kept |
-| No answer: the device closes the connection of a held pull without a response | A pull held for long, cut by the firmware | No error: the pull is sent again |
+| No answer to a pull, the device closing the connection without a response in less than 2 s | Refused pull: another subscription is alive on a device that shares its messages out, or a connection the network cut | No error: the pull is sent again after 1 s. Runs of refusals that last are reported (see [Another client](#another-client)) |
+| No answer to a pull at all, 10 s after the end of its wait | Another subscription is alive on a device that shares its messages out, or an answer the network lost | `TapoKasaTimeoutError`: the subscription is renewed after 5 s, then pulled again. Those that keep coming are reported like the refusals |
+| No answer to a pull, the device closing the connection without a response after 2 s or more | A held pull that brought nothing, cut by the firmware | No error: the pull is sent again after 1 s |
 | Fault on another request (`ter:ActionNotSupported`, `ter:InvalidArgVal`) | Refused request | `TapoKasaResponseError` |
 | Body that is not a SOAP envelope, or not the expected response element | Unexpected | `TapoKasaResponseError` |
 
@@ -301,7 +329,7 @@ Answers are parsed with document type declarations refused.
 ### Notification messages
 
 Each `wsnt:NotificationMessage` of a pull answer is one change of one
-property of the device:
+property of the device, or its state told again:
 
 ```xml
 <wsnt:NotificationMessage>
@@ -324,7 +352,7 @@ property of the device:
 | Element or attribute | Meaning |
 |---|---|
 | `Topic` | Kind of event, a path of the ONVIF topic namespace `tns1`; written with or without a trailing `/` (sometimes followed by `.`) |
-| `Message@UtcTime` | Time of the change, UTC |
+| `Message@UtcTime` | Time of the change, UTC; time of the message for a detection a C260 tells again while it lasts |
 | `Message@PropertyOperation` | `Initialized`: the current state, sent for every property when a subscription is created and again at renewals, and on some firmware for live changes too (see [Behaviour and quirks](#behaviour-and-quirks)); `Changed`: a change; `Deleted`: the property no longer exists |
 | `Source/SimpleItem` | Which property: video source, analytics configuration, rule. They tell apart the lenses and the rules of one device |
 | `Data/SimpleItem` | The state: one or more named boolean items, `true` or `false` in every Tapo message seen; the XML boolean type also allows `1` and `0` |
@@ -443,21 +471,35 @@ confirm them.
 - **State at subscription and renewal.** The device sends the current state
   of every property with `PropertyOperation="Initialized"` when the
   subscription is created, and again at renewals and after a
-  synchronization point. Such a message is a state, not a new detection. A
+  synchronization point; a C260 (firmware 1.4.3) sends none of them while
+  nothing moves. Such a message is a state, not a new detection. A
   TC55 labels live changes `Initialized` as well (a motion start at
   03:55:30 and its end one second later, both `Initialized`, 53 s after the
   creation whose `CurrentTime` is 03:54:37), and a C325WB sends a vehicle
-  detection twice with the same time, `Initialized` then `Changed`: the
+  detection twice with the same time, `Initialized` then `Changed`; a C260
+  labels what it tells of a detection `Initialized`, its end included: the
   label alone does not tell a resent state. The integration takes an
   `Initialized` message for a resent state only when it carries no
   `UtcTime`, or a `UtcTime` no later than 5 s (`_RESENT_MARGIN`, the device
   writes the time by the second and the time of the synchronization point
-  is estimated) after the device time of the last creation, renewal or
-  synchronization point of the subscription; any later one is a live
-  change (`_resent` in `custom_components/tapo_kasa/events.py`).
+  is estimated) after the device time of the creation of the subscription,
+  its synchronization point included. After a renewal, the same 5 s apply
+  to the first message about a detection that was going on then: the device
+  sends each state again once, and one that repeats a detection goes on telling
+  it (see [End by silence](#end-by-silence)). When a held pull brings the
+  message, it must be dated no later than the renewal itself: the network
+  delayed it, while a detection that starts during the pull is dated later.
+  Every other message is a live change (`_resent` and `_async_dispatch` in
+  `custom_components/tapo_kasa/events.py`). A line crossing, a vehicle or a
+  pet that the device never ends, and labels `Initialized` only, is thus
+  missed when it happens again within the few seconds that follow a renewal.
+  Unconfirmed: whether any device does both; the C325WB, which leaves
+  vehicles without their end, tells them with a `Changed` message as well,
+  which is never missed.
   Unconfirmed: that every firmware resends the state at a renewal and not
-  only at the creation; a pull right after a creation and after a renewal
-  would show it.
+  only at the creation, and that it does so without waiting: a state sent and
+  dated a few seconds later would pass for a new detection. A pull right after
+  a creation and after a renewal would show it.
 - **Most detections report their end.** Motion, person, vehicle, pet,
   intrusion and tamper go `true` at the start and `false` at the end. Line
   crossing and packages are instantaneous by nature and may never be
@@ -467,14 +509,104 @@ confirm them.
 - **Held pulls cut short.** A C210 and other cameras close a held pull
   without answering (the client sees the server disconnect without a
   response), some after about 25 to 27 s; the next pull on the same
-  subscription works. The integration pulls again (see
+  subscription works. A C260 (firmware 1.4.3) that serves one client only
+  answers every idle pull at the end of its wait, with no message in it (26
+  out of 26 in 13 min); beside another client, it closes some of them about
+  11 s after the request, whether 5, 20 or 60 s were asked. The integration
+  pulls again (see
   [How the integration subscribes](#how-the-integration-subscribes)).
-  Unconfirmed: the models other than the C210 that do so.
-- **Duplicates.** A device may repeat `true` without a `false` in between.
+  Unconfirmed: the models other than the C210 and the C260 that do so.
+- **One request per connection.** A C260 (firmware 1.4.3) answers every
+  request with `Connection: keep-alive`, does not close the connection, then
+  closes it without an answer, in 0.03 to 0.08 s, as soon as another request
+  comes on it. After a pull held until its end, all 3 requests sent on the
+  kept connection were lost that way, and none of the 9 sent on a new one. A
+  renewal is lost like a pull, so a client that keeps its connections takes
+  the camera for one that refuses its pulls. The integration sends every
+  ONVIF request on a connection of its own, which it closes once the answer
+  is read (`async_post` with `pooled=False`, see
+  [HTTP exchanges](transports.md#http-exchanges)). Unconfirmed: which other
+  models do so.
+- **Repeated detections.** A device may repeat `true` without a `false` in
+  between. While a detection lasts, a C260 (firmware 1.4.3) answers every
+  pull at once, in 0.02 to 0.1 s, with one message that tells the detection
+  again, labelled `Initialized` and dated now: a client that pulls again
+  without a pause asks it 10 to 30 times per second for as long as somebody
+  moves. The message is about one detection at a time, the most precise one
+  (person rather than motion), which hides the others for a while. The end
+  comes once, labelled and dated the same way, and within one pass a
+  detection may go `true`, `false` and `true` again in a second or two. Some
+  firmware only tells the changes. Unconfirmed: which models other than the
+  C260 repeat a detection; `repeated` in the `events` block of the
+  diagnostics tells the detections the integration saw repeated.
+- **Messages shared out between the subscriptions.** On a C260 (firmware
+  1.4.3), every client is given the same pull point, and each message goes to
+  one live subscription only, whichever is served at that moment:
+  - Of two clients that both pull while somebody walks by twice, one got the
+    starts of the first pass about 10 s late and none of its ends, then both
+    ends of the second pass but not its start. The other got every start, both
+    ends of the first pass and none of the second. Each kept a detection `true`
+    that was over.
+  - As soon as a second subscription is alive, some pulls are refused, closed
+    without an answer in 0.02 to 1 s, some are accepted and never answered, and
+    some are closed after about 11 s, between pulls that are served as usual.
+    Both clients meet the same. How many of each varies from one trial to the
+    next, here for one of the two clients:
+
+    | Trial | Wait asked | Wait of the other client | Refused | Never answered | Closed after 11 s | Served without a message |
+    |---|---|---|---|---|---|---|
+    | 13 min, somebody walking by | 20 s | 20 s | 5 | 14 | 2 | 11 |
+    | 11 min | 20 s | 20 s | 46 | 11 | 0 | 10 |
+    | 3 min | 20 s | 60 s | 29 | 2 | 2 | 4 |
+    | 20 min | 20 s | 60 s | 66 | 13 | 0 | 31 |
+    | 20 min | 20 s | 60 s | 46 | 15 | 2 | 27 |
+    | 3 min | 20 s | never pulls | 39 | 1 | 2 | 4 |
+    | 7 min | 20 s | not known | 68 | 3 | 3 | 10 |
+    | 2 min | 5 s | 60 s | 1 | 2 | 0 | 12 |
+    | 5 min | 5 s | 20 s | 73 | 7 | 0 | 12 |
+
+    Refusals come in runs of 1 to 66, one per second. The client whose counts
+    are given had no more than three pulls in a row left without an answer. The
+    other one had up to 6 in a row when it waited longer, and all of its 15
+    pulls in each trial of 20 min. Beside a client that waits for a minute, a
+    short wait hides most of the refusals. Renewals are served all along, but
+    for the minutes described below.
+  - The camera may even refuse every connection on port 2020, from both
+    clients, for a minute: twice in 5 min while one client waited for 5 s and
+    the other for 60 s. Both subscriptions were served again afterwards. This
+    was only met while a client waited for 5 s.
+  - The second subscription is enough, even if its owner never pulls. All this
+    stops when it expires or is cancelled: with one live subscription, none of
+    the pulls sent in 13 min was refused, closed or left without an answer. A
+    client killed without an `Unsubscribe` thus takes a part of the messages of
+    every other one, its own after a restart included, until the lifetime it had
+    asked for is spent.
+  - At another time, one pull was left without an answer every 157 s on average
+    for half an hour, whether 5 or 20 s were asked, and still during the last
+    eight minutes, when no pull was refused any more. It was over a quarter of
+    an hour later. Unconfirmed: what asked something of the camera at that
+    pace; the log of the other programs that know it would tell.
+  - At another time still, with no other client known, 23 of the 59 pulls sent
+    in 18 min were closed after about 11 s. None was refused or left without an
+    answer, and it stopped by itself. Such a pull is sent again after a second,
+    and is no sign of another client. Unconfirmed: what brings it.
+  - The H500 hub the camera is paired with takes no part in it: with a single
+    client, no pull was refused in 285 s during which somebody walked by and
+    the hub restarted.
+
+  Unconfirmed: which other models share their messages out, and how the
+  camera gives the turns; two clients that pull the same camera while
+  somebody walks by would tell.
 - **Stuck detections.** Some cameras (a C530WS, a D130) leave a detection
   `true` for 10 minutes to 15 hours, then flap at the next real event; on
-  one D130, 30 of 396 detections in 10 days. The state resent at renewal or
-  after a synchronisation point is the only correction a client gets.
+  one D130, 30 of 396 detections in 10 days. Unconfirmed: whether their ends
+  went to another client. A client learns that such a detection is over from
+  the state sent again at a renewal or after a synchronisation point, on
+  firmware that sends it, or because a device that repeated the detection no
+  longer does (see [End by silence](#end-by-silence)). A device that neither
+  sends its states again nor repeats its detections gives no clue: the
+  detection lasts until the next one ends or the events stop working, which a
+  subscription replaced at once does not count as.
 - **Sound detections.** Baby cry, dog bark, cat meow and glass break are
   not seen over ONVIF; they only appear in the recordings and the detection
   list of the memory card (types 7, 11, 12 and 13, see
@@ -484,13 +616,16 @@ confirm them.
   [Doorbell rings](#doorbell-rings)).
 - **Subscription slots.** A camera holds a few subscriptions (three on a
   C200, see [Subscription lifecycle](#subscription-lifecycle)); one never
-  cancelled keeps its slot until its termination time.
+  cancelled keeps its slot until its termination time, two minutes at most
+  after the last renewal for one of the integration.
 - **Devices without ONVIF** (battery devices, D235) time out on port 2020.
   Unconfirmed: that a camera hub does the same (see
   [camera hubs](../devices/camera-hubs.md#events)); its paired cameras have
   no address of their own to be asked.
 - **Timing.** A message is available to the pending pull as soon as the
   device raises it, so a held pull returns within moments of the detection.
+  One raised during the pause of the integration between two pulls comes with
+  the next pull, up to 1 s later.
   A TC55 ended a motion one second after its start, and a C575D reported a
   person within about 10 s of a person walking past. Unconfirmed: the delay
   between the start of a detection and its message, and how long a
@@ -519,8 +654,8 @@ reaches all of them. It runs as a background task of the entry
 Assistant. Disabling every detection sensor of the entry cancels it. None is
 held either while another device answers at the address of the entry: the one
 held is given up without being cancelled, since that device is sent nothing,
-its failures and its repair issue are forgotten, and a new one is created once
-the device itself answers.
+its failures, the signs of another client and their repair issues are forgotten,
+and a new one is created once the device itself answers.
 
 **Loop** (`_async_serve`):
 
@@ -528,34 +663,74 @@ the device itself answers.
    then set its synchronization point.
 2. Before each pull, a subscription whose lifetime is spent raises
    `TapoKasaOnvifSubscriptionError` without any traffic; otherwise it is
-   renewed when 300 s or less are left (`_RENEW_MARGIN`, half the
-   lifetime).
-3. Pull (20 s, 100 messages), hand the events to the listeners, then mark
-   the events as working.
-4. After a pull that brought nothing, wait 1 s (`_IDLE_PAUSE`), for devices
-   that answer at once instead of holding the pull.
-5. A pull the device closed without answering is no failure and does not
-   tell that the events work: the manager waits 1 s and pulls again.
-6. A renewal or a pull that times out or loses its connection
-   (`TapoKasaConnectionError`) is tried again on the same subscription after
-   5 s (`_CONNECTION_PAUSE`), logged at debug level ("Events of %s not
-   pulled, trying again on the same subscription: %s"), up to 2 times in a
-   row (`_CONNECTION_RETRIES`); a third failure in a row gives the
-   subscription up, as a camera that restarts refuses the connection for
-   longer and no longer serves the subscription once back. A success resets
-   the count.
+   renewed when 60 s or less are left (`_RENEW_MARGIN`, half the
+   lifetime asked), which is about once a minute. When the device grants less
+   than 80 s, it is renewed when three quarters of the time granted are left
+   (`_RENEW_PART`), which is 15 s after the last renewal at the earliest for a
+   lifetime of 60 s: with a renewal before every pull, whatever the device
+   tells would look like a state sent again. The renewal is due with 22 s left at
+   the latest, the time a pull that brings nothing and its pause take, since the
+   subscription could be over before the next pull. A failure of the connection is
+   followed by a renewal as well (step 6).
+3. Pull (20 s, or 5 s while the end of a repeated detection may have been lost;
+   100 messages). How long the pull lasted and how it ended tell what the device
+   did with it:
+
+   | Pull | Definition | What it shows |
+   |---|---|---|
+   | Refused | Closed without an answer in less than 2 s (`_HELD`) | A message may have gone to another client |
+   | Held | Lasted 2 s or more, whatever ended it | The device repeats no detection at the moment |
+   | Answered at once | Answered in less than 2 s | A message was waiting, or the device does not hold the pulls |
+   | Failed | Timed out or lost its connection (step 6) | A message may be lost |
+
+4. Hand the events of an answer to the listeners, then mark the events as
+   working. A pull the device closed without answering is no failure and
+   does not tell that the events work.
+5. Wait 1 s (`_IDLE_PAUSE`) before the next pull, unless this one started or
+   ended a detection. A device that answers at once instead of holding the
+   pull, that refuses it, or that repeats a detection for as long as it
+   lasts, is so asked about once per second. What happens during the pause
+   comes with the next pull.
+6. After a renewal or a pull that times out or loses its connection
+   (`TapoKasaConnectionError`), logged at debug level ("Events of %s not
+   pulled, trying again on the same subscription: %s"), the subscription is
+   renewed after 5 s (`_CONNECTION_PAUSE`), which tells whether the device
+   still serves it, then pulled again. Failures that go on for 75 s
+   (`_CONNECTION_DELAY`), without a renewal served in between, give the
+   subscription up, and so does the end of its lifetime, which often comes
+   sooner: a camera may refuse every connection for a minute beside
+   another client, then serve its subscriptions again (see
+   [Behaviour and quirks](#behaviour-and-quirks)). A camera that restarted
+   no longer serves the subscription once back, and a new one is created.
+   Ten failures (`_UNSERVED_PULLS`, those without a renewal served in between
+   counting for one) since the device last ended a pull, whether it answered it
+   or closed it, raise `TapoKasaOnvifSubscriptionError` although the device
+   renews the subscription: no detection comes through it. Beside another
+   client, only the one that waits longer was seen missing as many in a row
+   (see [Behaviour and quirks](#behaviour-and-quirks)).
 
 **Failures** (`_async_handle_failure`):
 
-- The first refusal of the camera account since the last successful pull
-  is retried at once, with a new client that reads the device clock again,
-  and is not reported: it most often comes from a device clock that moved.
+- The first refusal of the camera account, or loss of the subscription
+  (`TapoKasaOnvifSubscriptionError`: a fault or an error status, a spent
+  lifetime, or the ten failures of step 6), since a pull was last answered on a
+  subscription that was 30 s old at least (`_SETTLED`) is followed at once by a
+  new subscription, with a new client that reads the device clock again. It is
+  logged at debug level only ("Subscribing to the events of %s again at once:
+  %s"): it most often comes from a device clock that moved, from a restart of
+  the device or from another client that left. The sensors stay available, and
+  the detections going on are kept, in doubt (see
+  [End by silence](#end-by-silence)). A device that drops every subscription
+  sooner gets a new one after 10 s each time, with a warning.
 - Any other failure marks the events as not working, is logged as a warning
   the first time and at debug level while it lasts, and is retried with a
   new client after 10, 20, 40, 80, 160, 320, then 600 s for every later
-  attempt (`_RETRY_DELAYS`). A fault, an error status or a spent
-  subscription gives the subscription up at once; a timeout or a lost
-  connection does so only after the retries of step 6 above.
+  attempt (`_RETRY_DELAYS`). A timeout or a lost connection is one at once while
+  a subscription is created, and only after the 75 s of step 6 above once it is.
+  When the lifetime ends before, a new subscription is tried at once, and it is
+  the failure of that one that counts. A device that refused every renewal would so get a
+  new subscription about once a minute, its sensors staying available.
+  Unconfirmed: whether any does.
 - The subscription given up is not cancelled: the device drops it once its
   lifetime is spent (see the `Unsubscribe` request in
   [Subscription lifecycle](#subscription-lifecycle)).
@@ -567,14 +742,18 @@ the device itself answers.
   `onvif_unavailable_<entry_id>` is raised (warning, not fixable), with the
   translation key that explains the last failure: `onvif_auth` (refused
   camera account), `onvif_unsupported` (no event service),
-  `onvif_unreachable` (connection failure), `onvif_failed` (anything else).
+  `onvif_unreachable` (connection failure), `onvif_failed` (anything else, a
+  device that renews the subscription and answers no pull included).
   It is deleted when a pull succeeds again, when no sensor listens any more,
-  when the entry no longer has a camera account, and when the entry is
-  removed.
+  while another device answers at the address of the entry, when the entry no
+  longer has a camera account, and when the entry is removed.
 
 **Stopping.** When the task ends, the subscription is cancelled within 3 s
 (`_STOP_TIMEOUT`), so that neither the unload nor the stop of Home Assistant
-waits on a device that does not answer.
+waits on a device that does not answer. A task of its own sends the request
+(`_async_unsubscribe`): the first one is cancelled when the last sensor goes,
+then once more by the unload of the entry when another platform takes longer,
+as a camera whose live video is playing does.
 
 **Dispatch** (`_async_dispatch`). Each event with a detection key and a
 boolean value becomes a `TapoKasaDetectionUpdate`:
@@ -583,16 +762,165 @@ boolean value becomes a `TapoKasaDetectionUpdate`:
 |---|---|
 | `source` | `(topic, frozenset(source items))`: the property, which keeps lenses and rules apart |
 | `detected` | The boolean value, and false for a `Deleted` property |
-| `resent` | True for an `Initialized` message that only repeats a state: not dated, dated no later than 5 s after the device time of the last creation, renewal or synchronization point, or received while no such time is known (see [Behaviour and quirks](#behaviour-and-quirks)) |
+| `resent` | True for an `Initialized` message that only repeats a state: not dated, dated no later than 5 s after the device time of the creation of the subscription (synchronization point included) or, for the first message since about a detection that was going on then, of its last renewal (no later than the renewal itself when a held pull brings it), or received while no such time is known (see [Behaviour and quirks](#behaviour-and-quirks)) |
+| `known` | Whether the property was already detecting: told so on the subscription, without its end since |
 
-It is handed to the listeners of its detection. Other events are ignored;
-the first 32 ignored topics are each logged once at debug level
-(`_IGNORED_LIMIT`).
+It is handed to the listeners of its detection (`_async_hand`), and so is an
+end by silence, with `detected` and `resent` false and `known` true. Other
+events are ignored; the first 32 ignored topics are each logged once at debug
+level (`_NAMES_LIMIT`).
 
-**Availability.** The events count as working once a pull succeeded on the
-current subscription (`available`); the listeners are told of each change.
+**Availability.** The events count as working once a pull succeeded
+(`available`), and go on doing so while a lost subscription is replaced at once;
+the listeners are told of each change.
 The messages of that pull are handed over before availability turns on, so
-that the state resent at subscription does not look like a new detection.
+that the state resent at subscription does not look like a new detection. A
+device shared with another client stays available (see
+[Another client](#another-client)).
+
+**State** (`state`, `TapoKasaEventState`). The diagnostics of the entry show it
+as their `events` block: whether the events work, the failures in a row, the
+messages received, the pulls refused and the pulls and renewals never answered
+since the setup of the entry, the signs of another client met within the last
+900 s, up to ten (forgotten when the events stop working), and whether that
+client is reported, the detections the device is known to repeat and the number
+of ends by silence (see
+[diagnostics](../integration/architecture.md#diagnostics)).
+
+#### Another client
+
+A device that shares its messages out refuses pulls, or leaves them without an
+answer, for as long as another subscription is alive, and part of the
+detections, starts and ends alike, go to it. The manager tells it from these
+signs (`_async_follow`, `_async_set_shared`, `_Contention`):
+
+- A pull or a renewal never answered is a sign, and so is a run of refusals
+  from the third in a row (`_REFUSALS`), since the network may cut one or two
+  pulls short. A pull sent on a connection the camera no longer serves would
+  look refused as well, which is why none is (see
+  [Behaviour and quirks](#behaviour-and-quirks)).
+- One sign counts for each pull the device let wait before it without a
+  message, for 4 s at least (`_WAITED`), which is less than the shortest wait
+  asked. The refusals of a device that closes every idle pull at once tell
+  nothing, even when the network delays an answer by two or three seconds now
+  and then, and nor do the unanswered pulls of a device that only answers with
+  a message, however late it comes.
+- Before the report, no sign counts while a detection lasts on a device that
+  repeats it, since no pull waits then. Once the client is reported, every pull
+  never answered and every run of three refusals counts, so that somebody who
+  stays in view does not withdraw the report.
+- The signs only count once the lifetime the device granted is spent since the
+  creation of the subscription. A subscription the entry left behind itself, by
+  a power cut for example, brings the same signs until it expires, and lives for
+  no longer. One exception: a device whose clock is set back while such a
+  subscription is alive, and that ends it by that clock, keeps it for longer.
+- Once ten signs (`_SIGNS`) came within 900 s (`_SIGNS_PERIOD`), the manager
+  logs one warning ("Events of %s are shared with another client: some
+  detections arrive late or never") and raises the repair issue
+  `onvif_shared_<entry_id>` (warning, not fixable, translation key
+  `onvif_shared`). The trials above reach that number 8 to 14 min after the
+  other client came, seldom more than 17 min when they are replayed from any
+  moment.
+- Once fewer than eight signs (`_FEW_SIGNS`) came within the last 900 s, the
+  issue is deleted and "Events of %s are no longer shared" is logged at info
+  level: 6 to 15 min after the other client left when every pull is then served,
+  since it depends on how close together its last signs came, and 11 to 15 min on
+  a camera that still leaves one without an answer every 157 s.
+- The issue also needs a subscription on which signs have counted for 900 s, that
+  is one created 17 min before when the device grants 120 s. A client that
+  leaves a C260 with an `Unsubscribe` ends the subscription of the integration,
+  and the issue goes 17 min later.
+- The two numbers leave room for the losses of a client that is alone. A camera
+  that leaves a pull without an answer every 157 s brings six signs in 900 s,
+  and a network that loses one pull out of ten brings four. A client that waits
+  for a minute brings eleven or twelve. Replayed over 40 days with losses at
+  random, one pull out of twenty never raises the issue, one out of ten does so
+  once, and one out of eight every other day.
+- The pulls still ask for 20 s once the client is reported, but for those of a
+  detection in doubt (see [End by silence](#end-by-silence)). With a short wait,
+  the refusals nearly vanish beside a client that waits for a minute, and the
+  camera was seen refusing every connection for a minute, during which no sign
+  comes: the issue could come and go.
+- The signs met are kept by a subscription that replaces another one at once,
+  since a client that often subscribes again ends the one of the integration each
+  time. They are forgotten when the events stop working, the issue already raised
+  staying as above.
+- The issue is also deleted, without a log line, when no sensor listens any
+  more, while another device answers at the address of the entry, when the
+  entry no longer has a camera account, and when the entry is removed. It is
+  independent of `onvif_unavailable_<entry_id>`: both may show together.
+- A camera that shows fewer than ten signs in a quarter of an hour is not
+  reported, and nor is one that refuses every pull for as long as the other
+  client is there, since no pull waits then (the longest run measured is 66). One
+  that repeats a detection meanwhile is reported later, for the same reason: when
+  somebody stays in view for an hour, the report only comes after that hour. A
+  client that ends the subscription of the integration every three or four
+  minutes, or more often, is not reported either, since the signs only count once
+  the lifetime granted to the new one is spent. Unconfirmed: whether any does.
+
+The sensors stay available meanwhile. This is a degraded mode, told by the
+warning, the issue and the diagnostics: a part of the detections still arrives,
+and since every client of the device meets the same signs, two instances of
+Home Assistant that gave up would both be left without any detection. Nothing
+the device answers tells who the other client is, and nothing brings back a
+start it took: a detection then shows late, or not at all.
+
+#### End by silence
+
+An end that went to another client, or that was lost with a pull never
+answered, only comes again as a state sent again, on firmware that sends its
+states again (see [Behaviour and quirks](#behaviour-and-quirks)). A device that
+repeats a detection at every pull while it lasts tells it another way, by no
+longer repeating it (`_async_doubt`, `_async_end_silent`):
+
+1. The manager follows the detections going on, up to 32 properties at once
+   (`_NAMES_LIMIT`), and counts the pulls that tell each one again: once per
+   pull, for a pull answered at once, a state sent again left out. A pull
+   held, and a pull or a renewal that failed, take these counts back to zero.
+   At 3 (`_REPEATS`), the device is known to repeat that detection, until the
+   entry is set up again. One or two show nothing, since some firmware sends a
+   start twice.
+2. A pull refused, a pull or a renewal that failed, or a subscription replaced
+   at once, puts every detection going on in doubt.
+   Without any, no end can have been lost, and nothing below applies.
+3. Each pull held from then on, whatever ends it, counts against the
+   detections in doubt. An answer that comes at once does not, since the
+   message of one detection hides the others. A message about the detection
+   lifts the doubt, or ends the detection. Refusals in between change nothing.
+4. After 5 held pulls (`_SILENT_PULLS`) without a word about it, a detection
+   the device is known to repeat is over: its end is handed over like one of
+   the device, and "%s no longer repeats detection %s, whose end was not
+   received" is logged at debug level. A single held pull would show nothing,
+   the device possibly telling the detection to the other client meanwhile.
+
+While a detection the device is known to repeat is in doubt, the pulls ask for
+5 s (`_SILENT_TIMEOUT`) instead of 20 s, so that the end comes about 30 s after
+the device serves this client again. The detections going on and what was
+counted about them are forgotten when the events stop working, as the sensors
+forget their detections.
+
+A device that serves every pull never has a detection ended this way, and nor
+has one that only tells the changes. The limits:
+
+- A detection the device was not seen repeating yet, as the first one after a
+  restart, stays on until the end of the next one when its own went to another
+  client.
+- The same goes for every detection of a device that shares its messages out
+  without repeating its detections. When it does not send its states again
+  either, the repair issue is the only help.
+- A device that never ends a detection, but tells several of them at pulls in a
+  row, looks like one that repeats it. A pull refused or lost then has it ended
+  by silence, and the state sent again at the next renewal turns it on once
+  more. Unconfirmed: whether any device leaves a detection without its end and
+  sends it again at renewals.
+- A device that holds five pulls in a row while it tells the detection to the
+  other client has it ended early; the next message about it turns it on again.
+  Unconfirmed: whether any does.
+- A vehicle or a pet that stays in view beside another client turns off for a
+  moment when nothing tells it for 60 s, because the other client takes the
+  turns or another detection hides it (see
+  [Binary sensors](#binary-sensors)); the next message about it turns it on
+  again.
 
 ### Binary sensors
 
@@ -603,8 +931,8 @@ that the state resent at subscription does not look like a new detection.
 |---|---|---|---|---|
 | `motion` | motion | `getDetectionConfig` (`motion_detection.motion_det`, component `detection`) is answered | Yes | the device reports the end |
 | `person` | motion | `getPersonDetectionConfig` (`people_detection.detection`, component `personDetection`) is answered | Yes | the end |
-| `vehicle` | motion | `getVehicleDetectionConfig` (`vehicle_detection.detection`, component `vehicleDetection`) is answered | Yes | the end, or 60 s after the last detection without any end (`_SAFETY_END`) |
-| `pet` | motion | `getPetDetectionConfig` (`pet_detection.detection`, component `petDetection`) is answered | Yes | the end, or 60 s after the last detection without any end |
+| `vehicle` | motion | `getVehicleDetectionConfig` (`vehicle_detection.detection`, component `vehicleDetection`) is answered | Yes | the end, or 60 s after the last new detection without any end (`_SAFETY_END`) |
+| `pet` | motion | `getPetDetectionConfig` (`pet_detection.detection`, component `petDetection`) is answered | Yes | the end, or 60 s after the last new detection without any end |
 | `line_crossing` | motion | `getLinecrossingDetectionConfig` (`linecrossing_detection`, component `linecrossingDetection`) is answered | No | 30 s after the last detection (`_PULSE`), or the end |
 | `intrusion` | occupancy | component `intrusionDetection` is listed | No | the end |
 | `tamper` | tamper | `getTamperDetectionConfig` (`tamper_detection.tamper_det`, no component gate: older firmware answers it without listing the component) is answered | No | the end |
@@ -627,23 +955,28 @@ Behaviour (`_async_handle_update`):
   properties at once, the oldest forgotten").
 - For a detection that reports its end, each update sets the state of its
   property, `Initialized` included, which also corrects a stuck state at
-  renewal.
+  renewal on a device that sends its states again. An end by silence (see
+  [End by silence](#end-by-silence)) counts as one of the device.
 - For an instantaneous detection (line crossing, packages), a `true` that
   is not a resent state turns the property on and restarts the 30 s timer,
   a live change labelled `Initialized` included; a resent `true` is
   ignored; a `false` turns the property off. When the timer fires, every
   property of the sensor is cleared.
 - The vehicle and pet sensors end by the device, or by a safety timer: each
-  `true`, a resent one included, restarts a 60 s timer (`_SAFETY_END`,
+  `true` that is not a resent state restarts a 60 s timer (`_SAFETY_END`,
   longer than a vehicle or a pet usually stays in view), and when it fires
   every property of the sensor is cleared and "%s reported no end of
-  detection %s, turning it off" is logged at debug level. A camera that
-  never ends a vehicle detection (see
-  [Behaviour and quirks](#behaviour-and-quirks)) thus shows it for 60 s
-  after its last report.
-- The sensor is available only while the events work; on a loss, its
-  properties are forgotten, since the device sends them again at the next
-  subscription.
+  detection %s, turning it off" is logged at debug level. A resent `true`
+  turns the sensor on, and starts the timer, only for a property that was not
+  detecting yet (`known` false), as at a new subscription, whichever pull
+  brings it. Any other one is ignored: a camera that never ends a vehicle
+  detection (see [Behaviour and quirks](#behaviour-and-quirks)) sends it again
+  at each renewal, and thus shows the vehicle for 60 s after its last new
+  report.
+- The sensor is available only while the events work, a subscription replaced at
+  once included. When they stop working, its properties are forgotten, since the
+  device tells those that still last again with the next subscription. It stays available while another client takes a
+  part of the detections (see [Another client](#another-client)).
 
 ### ONVIF status per detection
 
@@ -665,6 +998,8 @@ Behaviour (`_async_handle_update`):
 | Pull point on its announced port, with one try on port 2020 | Implemented |
 | `1` and `0` as the values of a detection item | Implemented |
 | Safety end of the vehicle and pet detections | Implemented |
+| End of a repeated detection whose end was not received | Implemented (see [End by silence](#end-by-silence)) |
+| Report of another client that takes a part of the detections | Implemented: warning, repair issue and diagnostics (see [Another client](#another-client)) |
 
 ## Doorbell rings
 
@@ -1051,8 +1386,8 @@ WS-Security password digest (`password_digest`):
 |---|---|---|---|
 | `camera-password` | `00 01 … 0f` (`AAECAwQFBgcICQoLDA0ODw==`) | `2026-01-01T00:00:00Z` | `E6BcjiVO8/5X6awq9I6FGp48jHQ=` |
 
-Durations and times: `duration(600)` is `PT600S`; `zulu` writes
-`2026-12-20T12:10:00Z`.
+Durations and times: `duration(120)` is `PT120S`; `zulu` writes
+`2026-12-20T12:02:00Z`.
 
 ## Unconfirmed points
 
@@ -1084,5 +1419,13 @@ Durations and times: `duration(600)` is `PT600S`; `zulu` writes
 - The names of the comfort alerts of the temperature and humidity sensors
   other than `tooDry`.
 - Which firmware other than that of the C325WB leaves a vehicle or pet
-  detection without its end, and which models other than the C210 close a
-  held pull without answering.
+  detection without its end, and which models other than the C210 and the
+  C260 close a held pull without answering.
+- Which models other than the C260 give each message to one subscription
+  only, or repeat a detection while it lasts, and how a camera gives the
+  turns to its subscriptions.
+- Whether a camera can hold a pull without a word while it tells a detection
+  that lasts to another client.
+- The time each model grants to a subscription of 120 s, and whether any
+  refuses to renew it.
+- How a line crossing or a package ends on a C260, and how it is labelled.

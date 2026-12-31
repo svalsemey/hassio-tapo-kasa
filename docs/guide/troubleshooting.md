@@ -219,8 +219,9 @@ card, format or replace it. The repair disappears once the storage is healthy
 again.
 
 The repair *… suspended logins* is described under
-[Credentials and logins](#credentials-and-logins), and the repair
-*Detections of … are not received* under [Detections](#detections).
+[Credentials and logins](#credentials-and-logins), and the repairs
+*Detections of … are not received* and *Some detections of … may be missed*
+under [Detections](#detections).
 
 Details: [third-party compatibility of a camera](../protocols/camera-channel.md#third-party-compatibility-in-the-tapo-app),
 [third-party compatibility of a smart hub](../devices/hubs.md#third-party-compatibility),
@@ -348,7 +349,46 @@ description gives the reason:
   and connected, and that port 2020 is not blocked;
 - the device keeps refusing the subscription: restart the device.
 
-Details: [how the integration subscribes to detections](../protocols/events.md#how-the-integration-subscribes)
+Repair *Some detections of … may be missed*: something else seems to receive
+the detections of the device too. Some cameras, such as a C260, give each
+detection to a single receiver. Here, some then arrive late, are missed or stay
+on too long.
+
+1. Look for another Home Assistant, another integration, a video recorder or a
+   monitoring app connected to the device. A test installation, or an old one
+   still running, counts too.
+2. Keep only one of them. To keep the other one, disable all the detection
+   sensors of the device in Home Assistant.
+3. If you find none, restart the device.
+
+- The repair comes 10 to 20 minutes after something else started to receive the
+  detections: the device then keeps turning requests of Home Assistant away, or
+  leaving them without an answer. It does not come when this only happens now
+  and then, as on a poor network. A restart of Home Assistant, even after a
+  power cut, does not raise it.
+- It disappears by itself 10 to 20 minutes after the other receiver has gone. A
+  receiver that was stopped abruptly can still count for several minutes before
+  that.
+- The hub the camera is paired with does not count as another receiver, as
+  measured on an H500 with a C260.
+- The sensors stay available meanwhile, since a part of the detections still
+  arrives. Do not rely on them for an alarm until the repair has gone.
+
+A detection sensor stays on after everybody left:
+
+- The camera gave the end of the detection to something else, or a request was
+  lost on the network. With a camera that keeps repeating a detection while it
+  lasts, as a C260 does, the sensor turns off by itself: usually within a
+  minute, or later while something else receives its detections.
+- With another camera, or for the first detection after a restart, the sensor
+  can stay on until the end of the next detection. To turn it off at once,
+  reload the entry (**⋮ → Reload**).
+- If it happens again, look for another receiver as above, even without the
+  repair.
+
+Details: [how the integration subscribes to detections](../protocols/events.md#how-the-integration-subscribes),
+[another client](../protocols/events.md#another-client),
+[end by silence](../protocols/events.md#end-by-silence)
 and [faults and errors of the ONVIF service](../protocols/events.md#faults-and-errors).
 
 ## Doorbell rings
@@ -632,6 +672,7 @@ the clock or the recordings, are described in its section above.
 | *… is also set up in the … integration, with which it shares the few sessions of the device* | Two integrations drive the same device, which accepts only a few connections at a time | Remove the device from the other integration (see [Moving a device from another integration](configuration.md#moving-a-device-from-another-integration)) |
 | *A device suspended its logins without telling for how long, no login is sent to it for 30 minutes* | The device locked its login after a few refused attempts | Wait, and see [Credentials and logins](#credentials-and-logins) |
 | *Events of … are not received: …* | A first attempt to receive the detections of a camera failed. It is repeated by itself | Nothing, unless the repair *Detections of … are not received* follows: see [Detections](#detections) |
+| *Events of … are shared with another client: some detections arrive late or never* | Something else has received a part of the detections of the camera for 10 to 20 minutes. The repair *Some detections of … may be missed* comes with it | Keep a single receiver: see [Detections](#detections) |
 | *Live video … of … is not received: …* | The live video stopped, or did not open, twice in a row, or the camera account was refused. The reason follows. Each reason is told once until the entry is set up again | Look up the reason in the list of [Camera account and streams](#camera-account-and-streams) |
 | *Pairing with … failed: …* | The search started with *Pair new device* stopped, for the reason given | Check that the hub is available, put the device in pairing mode again, then press the button again |
 | *Batches refused by the device, given up for … queries or … seconds*, or the same about *Batches relayed to a child* or *Batches of relays to several children* | The device refused several requests sent at once: they are sent one by one for a while, which is slower | Nothing |
@@ -684,9 +725,9 @@ logger:
   capabilities, how its refreshes fare, and its answers to the last refresh,
   with the sensitive values masked (see
   [Diagnostics](security-and-privacy.md#diagnostics)); for a camera or doorbell
-  with a camera account, how its live video fares; for a hub, also the
-  state of the list of its paired devices and of the list of the cameras on
-  your Wi-Fi, with whether it refused that list for good, the devices it lists
+  with a camera account, how its detections and its live video fare; for a hub,
+  also the state of the list of its paired devices and of the list of the cameras
+  on your Wi-Fi, with whether it refused that list for good, the devices it lists
   that the integration leaves out, for each device it lists whether it is
   shown, held by another entry, left to another hub or waiting, how the search
   of the cameras it lists fares, and how its trigger logs are read.

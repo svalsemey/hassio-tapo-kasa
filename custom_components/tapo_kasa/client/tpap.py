@@ -552,7 +552,7 @@ class TapoKasaTpapTransport(TapoKasaTransport):
         # Account name in the hash form the device expects, once it is known.
         self._username: str | None = None
         # Index of the passcode form the device accepted, once one was.
-        self._passcode_form: int | None = None
+        self._accepted_form: int | None = None
 
     @override
     async def async_send(self, request: JsonObject) -> JsonObject:
@@ -634,7 +634,7 @@ class TapoKasaTpapTransport(TapoKasaTransport):
         """
         return (
             None
-            if self._passcode_form is None or self._smart
+            if self._accepted_form is None or self._smart
             else sha256_hex(self._credentials.password, upper=True)
         )
 
@@ -678,7 +678,7 @@ class TapoKasaTpapTransport(TapoKasaTransport):
                     self._username = md5_hex(_USERNAME)
         for attempt, form in enumerate(
             range(len(self._forms))
-            if (known := self._passcode_form) is None
+            if (known := self._accepted_form) is None
             else (known, known)
         ):
             if attempt and known is not None:
@@ -687,7 +687,7 @@ class TapoKasaTpapTransport(TapoKasaTransport):
                 outcome := await self._async_handshake(self._forms[form]),
                 TapoKasaAuthError,
             ):
-                self._passcode_form = form
+                self._accepted_form = form
                 return outcome
             refusal = outcome
             _LOGGER.debug("Proof of passcode form %s refused by the device", form)

@@ -10,7 +10,7 @@ a sub-GHz sensor hub with a siren, like the H100: that side is described in
 [hub-children.md](hub-children.md).
 
 **Status: Supported as a sensor hub; the infrared functions are Not
-implemented.** Version 0.0.5 of the integration drives the H110 as it
+implemented.** Version 0.0.6 of the integration drives the H110 as it
 drives the H100 (siren, LED, firmware, pairing, trigger logs and the
 sub-GHz devices paired with it) and leaves its infrared remotes to the hub
 (see [What the integration does today](#what-the-integration-does-today)).
@@ -392,7 +392,7 @@ particular the component that stands for the IR functions.
 
 ## Entities a Home Assistant implementation would expose
 
-None of the remote entities exists in version 0.0.5: the integration has no
+None of the remote entities exists in version 0.0.6: the integration has no
 `remote` platform, and its `climate` platform drives the thermostatic
 valves of [hub-children.md](hub-children.md) only. The translation keys are
 proposals. Each remote would be a device of its own, attached to the hub

@@ -10,7 +10,7 @@ strip, paging of long lists with `start_index`, the answer envelopes, the
 complete error code table with the meaning of each code and the reaction of
 the integration, time limits and concurrency, and the redaction of secrets.
 It then describes how the integration (`custom_components/tapo_kasa`,
-version 0.0.5) builds, batches, splits, relays and retries requests
+version 0.0.6) builds, batches, splits, relays and retries requests
 (`client/protocol.py`, `client/catalog.py`, `client/device.py`).
 
 The transports that carry these requests are described in

@@ -1037,7 +1037,7 @@ def onvif_fixture(
 
 @pytest.fixture
 def no_idle_pause() -> Generator[None]:
-    """Let the event manager pull again at once after a pull that brought nothing."""
+    """Let the event manager pull again at once, whatever the last pull brought."""
     with patch.object(events, "_IDLE_PAUSE", 0):
         yield
 

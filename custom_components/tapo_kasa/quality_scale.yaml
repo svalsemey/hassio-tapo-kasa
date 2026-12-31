@@ -49,7 +49,7 @@ rules:
     comment: "One device per product, whichever entry reaches it: owned by the entry of the device once it has connected and while it is enabled, except a camera or doorbell that a hub relays, which the hub holds while that entry is in setup retry or setup error; else by the hub that lists it. Moved between them with what the user set on it; linked to the hub while the hub lists it."
   diagnostics:
     status: done
-    comment: "Whether each device is held by another entry, linked to a hub, and keyed by its address or by its hub, never the key; for a hub, the search of the cameras it lists: how many it waits for, how many cameras and other devices it offered, when it last ran, whether it swept the network of the hub and which listed cameras it offered; for a camera or doorbell with a camera account, the state of each stream played (readers, sessions, codecs, kind of the last trouble), never its local address nor its key; registry identifiers, connections and addresses redacted."
+    comment: "Whether each device is held by another entry, linked to a hub, and keyed by its address or by its hub, never the key; for a hub, the search of the cameras it lists: how many it waits for, how many cameras and other devices it offered, when it last ran, whether it swept the network of the hub and which listed cameras it offered; for a camera or doorbell with a camera account, how its detections are received (messages, pulls refused or never answered, another client, detections it repeats), never their source nor their time, and the state of each stream played (readers, sessions, codecs, kind of the last trouble), never its local address nor its key; registry identifiers, connections and addresses redacted."
   discovery-update-info:
     status: done
     comment: DHCP discovery and the search of the cameras a hub lists bring the address of an entry up to date and reload it.
@@ -75,7 +75,7 @@ rules:
   reconfiguration-flow: done
   repair-issues:
     status: done
-    comment: Issues for undelivered detections, a device that turns local applications away, a changed login scheme, suspended logins, a device unreachable for hours and a memory card or built-in disk that needs attention, each deleted once the problem is gone, and with the device it concerns, however that device leaves the entry.
+    comment: Issues for detections that are not received or are shared with another client, a device that turns local applications away, a changed login scheme, suspended logins, a device unreachable for hours and a memory card or built-in disk that needs attention, each deleted once the problem is gone, and with the device it concerns, however that device leaves the entry.
   stale-devices:
     status: done
     comment: "A sub-GHz device missing from three complete child lists of its hub in a row, or unpaired from Home Assistant, is removed with its entities; a camera or doorbell the hub stops listing keeps its device, without entities, since it may live on the network: it can be deleted from its page, or is taken up again by an entry of its own or by a hub that lists it again. A list cut short removes nothing. Deleting a device a hub still lists, read in full, is refused with a translated error naming the hub and what to do in the Tapo app, and so is deleting the device of an entry, with the hub's name while a hub lists it."

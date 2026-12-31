@@ -1131,6 +1131,10 @@
       "title": "Les détections de {name} ne sont pas reçues",
       "description": "{name} refuse de façon répétée l'abonnement à ses détections. Redémarrez l'appareil. Home Assistant continue d'essayer et ce problème disparaît dès que les détections sont de nouveau reçues."
     },
+    "onvif_shared": {
+      "title": "Certaines détections de {name} peuvent manquer",
+      "description": "Autre chose semble recevoir aussi les détections de {name}. Chacune ne va qu'à un seul destinataire : ici, certaines arrivent en retard, manquent ou restent actives trop longtemps.\n\n1. Cherchez un autre Home Assistant, une autre intégration, un enregistreur vidéo ou une application de surveillance qui se connecte à {name}.\n2. N'en gardez qu'un seul. Pour garder l'autre, désactivez ici les capteurs de détection de {name}.\n3. Si vous ne trouvez rien, redémarrez l'appareil.\n\nCe problème disparaît alors généralement dans les vingt minutes."
+    },
     "login_scheme": {
       "title": "{name} a changé de méthode de connexion",
       "description": "{name} a changé sa façon d'accepter les connexions, par exemple après une mise à jour du micrologiciel, et Home Assistant n'a pas pu se connecter avec la nouvelle méthode. Mettez à jour l'intégration, reconfigurez-la pour vous assurer que l'adresse de l'appareil est toujours la bonne, et vérifiez votre compte TP-Link dans l'application Tapo. Ce problème disparaît à la prochaine connexion réussie."

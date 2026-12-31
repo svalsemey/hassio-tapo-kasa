@@ -1131,6 +1131,10 @@
       "title": "Detecties van {name} worden niet ontvangen",
       "description": "{name} blijft het abonnement op zijn detecties weigeren. Herstart het apparaat. Home Assistant blijft het proberen en dit probleem verdwijnt zodra de detecties weer worden ontvangen."
     },
+    "onvif_shared": {
+      "title": "Sommige detecties van {name} kunnen ontbreken",
+      "description": "Iets anders lijkt de detecties van {name} ook te ontvangen. Elke detectie gaat naar maar één ontvanger, waardoor sommige hier te laat aankomen, ontbreken of te lang actief blijven.\n\n1. Zoek naar een andere Home Assistant, een andere integratie, een videorecorder of een bewakingsapp die met {name} is verbonden.\n2. Houd er maar één over. Wil je de andere behouden, schakel dan hier de detectiesensoren van {name} uit.\n3. Vind je niets, herstart dan het apparaat.\n\nDit probleem verdwijnt daarna meestal binnen twintig minuten."
+    },
     "login_scheme": {
       "title": "{name} heeft zijn inlogmethode gewijzigd",
       "description": "{name} heeft de manier gewijzigd waarop het inlogpogingen accepteert, bijvoorbeeld na een firmware-update, en Home Assistant kon niet inloggen met de nieuwe methode. Werk de integratie bij, configureer haar opnieuw om te controleren of het adres van het apparaat nog klopt, en controleer je TP-Link-account in de Tapo-app. Dit probleem verdwijnt bij de volgende geslaagde aanmelding."

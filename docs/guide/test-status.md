@@ -90,6 +90,33 @@ a minute, and came back on the new firmware 1 minute 47 seconds after the
 request. Its entry was then reloaded by itself, without asking for the password
 again.
 
+## Detections of a camera with two receivers
+
+What a camera does when two programs receive its detections was measured on a
+C260 with firmware 1.4.3, with test programs and somebody walking by:
+
+| What | Result |
+|---|---|
+| One receiver | No request turned away. For some minutes, a part of them ended early, without any effect |
+| Two receivers, two passes | Each message went to one of them only. One learned of the first pass about 10 seconds late and missed the start of the second one. Each missed the end of a detection, which stayed on for it |
+| A second receiver that registers and asks for nothing | Requests of the first one turned away, until the registration of the second one ran out |
+| A second receiver that asks as well | Some requests of each turned away, and some never answered |
+| A receiver that leaves | The next request of the other one refused. Its requests are then served again, or it has to register again |
+| A detection that lasts | Told again at every request, then its end once |
+
+The sensors of Home Assistant were then followed on the same camera, beside a
+second receiver that waits for a minute at each request, with nobody walking
+by:
+
+| What | Result |
+|---|---|
+| The second receiver comes | Warning and repair after 13 minutes. The sensors stay available |
+| It leaves, after 20 minutes | Home Assistant registers again at once. The sensors stay available |
+| Home Assistant is alone again | The repair goes 17 minutes after the departure |
+
+How a detection ends beside another receiver was only checked against a
+simulated camera.
+
 ## Behaviours not confirmed on real devices
 
 The following behaviours have not been confirmed on real hardware yet. Each
@@ -123,6 +150,17 @@ details.
   the message shown could name the wrong reason. The log of an entry whose camera
   account was changed in the Tapo app, while its live video is shown, would tell.
   Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video).
+- Unconfirmed: whether a camera of another model than the C260 gives each
+  detection to a single receiver, and repeats a detection while it lasts. The
+  `events` block of the diagnostics of the camera, downloaded after somebody
+  walked by, would tell: `repeated` names the detections it repeats, and
+  `signs` grows to 10 within 10 to 20 minutes while something else receives them.
+  Details: [behaviour and quirks](../protocols/events.md#behaviour-and-quirks).
+- Unconfirmed: how the detection sensors behave on a real camera while another
+  Home Assistant or a video recorder receives its detections: how late the end
+  of a detection shows, and whether one ends while somebody is still there. The
+  log of such a camera, with debug logging on, would tell.
+  Details: [end by silence](../protocols/events.md#end-by-silence).
 - Unconfirmed: the load of the live video on a small machine, such as a
   Raspberry Pi, with a 4K stream on two screens. The processor and memory use
   shown by Home Assistant meanwhile would tell.
@@ -304,6 +342,8 @@ log, and attach both to your report (see
 - show the live video of a camera other than a C260 and switch its *Privacy
   mode* on, then off;
 - install from Home Assistant a firmware offered to a camera other than a C260;
+- walk past a camera other than a C260 for half a minute, then download the
+  diagnostics of its entry at once;
 - enable the *Comfort* event and the comfort sensors of a temperature and
   humidity sensor, and wait for an alert, in particular below the comfort
   range;

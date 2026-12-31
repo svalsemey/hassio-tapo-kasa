@@ -50,8 +50,13 @@ def digest(algorithm: str, *parts: bytes) -> bytes:
     The legacy algorithms are declared as not used for security, so that they
     stay available where the platform restricts them.
     """
+    # The devices and ONVIF impose these digests to prove a password at login:
+    # a slower one would make every login fail. No password is stored this way.
     return hashlib.new(
-        algorithm, b"".join(parts), usedforsecurity=algorithm not in _LEGACY_DIGESTS
+        algorithm,
+        # codeql[py/weak-sensitive-data-hashing]
+        b"".join(parts),
+        usedforsecurity=algorithm not in _LEGACY_DIGESTS,
     ).digest()
 
 
@@ -121,6 +126,9 @@ def rsa_private_key(bits: int) -> RSAPrivateKey:
     The generation takes milliseconds to seconds depending on the size, so
     it is meant to run outside the event loop.
     """
+    # The devices impose the size of the key, which only protects the exchange of
+    # a session key and never leaves the memory.
+    # codeql[py/weak-crypto-key]
     return generate_private_key(_RSA_EXPONENT, bits)
 
 

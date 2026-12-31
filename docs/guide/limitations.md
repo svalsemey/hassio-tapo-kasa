@@ -55,6 +55,12 @@ confirmed yet are listed in
 - Recordings are converted on demand: the first playback of a recording
   waits for its download. The cache keeps the converted files for 3 days
   after their last use, within 1 GiB in total.
+- Some cameras give each detection to a single receiver, as seen on a C260 with
+  firmware 1.4.3: use their detection sensors in one place only. Beside another
+  Home Assistant, another integration or a video recorder, some detections
+  arrive late, are missed or end late, and a repair issue tells it (see
+  [Detections](troubleshooting.md#detections)). After a power cut, Home
+  Assistant itself can count as another receiver for up to 2 minutes.
 - A detection sensor follows at most 16 lenses and rules of its device
   detecting at once, far more than a camera has: beyond that, the one that
   reported a detection the longest ago is forgotten, and the sensor can turn
@@ -77,6 +83,7 @@ Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-tr
 [shared media service per device](../protocols/media.md#shared-media-service-per-device),
 [recording view](../protocols/media.md#recording-view),
 [detection events](../devices/cameras/detection.md#detection-events),
+[another client of the detections](../protocols/events.md#another-client),
 [presets](../devices/cameras/ptz.md#presets),
 [battery devices](../devices/cameras/power.md#integration-behaviour) and
 [downgrade protection](../protocols/camera-channel.md#downgrade-protection).

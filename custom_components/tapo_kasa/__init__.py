@@ -175,7 +175,7 @@ from .coordinator import (
     entry_key,
 )
 from .discovery import TapoKasaCameraSearch, async_setup_discovery
-from .events import TapoKasaEventManager, async_delete_issue, onvif_factory
+from .events import TapoKasaEventManager, async_delete_issues, onvif_factory
 from .failures import (
     TapoKasaTranslation,
     credentials_refused,
@@ -620,7 +620,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
         )
     if (events := runtime.events) is None:
         # A camera account the entry no longer has leaves no repair issue.
-        async_delete_issue(hass, entry.entry_id)
+        async_delete_issues(hass, entry.entry_id)
     else:
         events.async_start()
     if (triggers := runtime.triggers) is not None:

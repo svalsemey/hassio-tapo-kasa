@@ -1131,6 +1131,10 @@
       "title": "Detectările de la {name} nu sunt primite",
       "description": "{name} refuză în continuare abonarea la detectările sale. Repornește dispozitivul. Home Assistant continuă să încerce, iar această problemă dispare de îndată ce detectările sunt primite din nou."
     },
+    "onvif_shared": {
+      "title": "Unele detectări de la {name} pot lipsi",
+      "description": "Se pare că și altceva primește detectările de la {name}. Fiecare ajunge la un singur destinatar, așa că aici unele sosesc târziu, se pierd sau rămân active prea mult timp.\n\n1. Caută un alt Home Assistant, o altă integrare, un înregistrator video sau o aplicație de supraveghere care se conectează la {name}.\n2. Păstrează doar unul dintre ele. Pentru a-l păstra pe celălalt, dezactivează aici senzorii de detectare pentru {name}.\n3. Dacă nu găsești nimic, repornește dispozitivul.\n\nAceastă problemă dispare apoi, de obicei, în cel mult douăzeci de minute."
+    },
     "login_scheme": {
       "title": "{name} și-a schimbat metoda de autentificare",
       "description": "{name} și-a schimbat modul în care acceptă autentificările, de exemplu după o actualizare de firmware, iar Home Assistant nu s-a putut autentifica prin noua metodă. Actualizează integrarea, reconfigureaz-o pentru a te asigura că adresa dispozitivului este în continuare corectă și verifică contul tău TP-Link în aplicația Tapo. Această problemă dispare la următoarea autentificare reușită."

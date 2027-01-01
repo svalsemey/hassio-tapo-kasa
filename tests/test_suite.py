@@ -34,6 +34,7 @@ import ast
 from enum import EnumType
 from importlib import import_module
 from pathlib import Path
+import shlex
 import tomllib
 from types import SimpleNamespace
 from typing import Final
@@ -268,6 +269,16 @@ def test_every_module_is_covered_in_full() -> None:
         for argument in arguments
         if argument.startswith(("--cov-fail-under", "--no-cov"))
     ]
+
+
+def test_every_change_runs_the_whole_suite() -> None:
+    """Test that the long tests, run apart to save time, are still run."""
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+    assert [
+        shlex.split(jobs["validate"]["with"][arguments])[-2:]
+        for arguments in ("pytest-args", "long-tests-args")
+    ] == [["-m", "not long"], ["-m", "long"]]
 
 
 @pytest.mark.parametrize(

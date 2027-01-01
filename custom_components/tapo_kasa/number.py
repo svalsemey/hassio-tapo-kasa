@@ -9,18 +9,18 @@ some cameras store their alarm volume as, is not shown by a number, except
 for that alarm volume, whose three words stand for three points of its
 scale.
 
-Some settings live in different places depending on the device. The alarm of
-a battery powered camera, or of a camera paired with a hub, is a flat set of
-settings; current cameras keep it in a section that their firmware reads
-with or without the ranges it accepts. Each place has its own description
-under the key of the setting, and the capability tests of these descriptions
-exclude each other, so that a device gets one entity per setting. The two
-reads of the section share one description, which takes the setting from
-the read without the ranges while the other one does not report it: a
-camera that answers only one of them now and then keeps a single entity. A
-setting kept in such a section is written with the whole section, as the
-devices are only known to accept it whole. A setting a multi-lens camera
-keeps per lens is written for its main lens, which stands for the device.
+Some settings live in different places depending on the device. The alarm of a
+battery powered camera, or of a camera paired with a hub, is a flat set of
+settings; current cameras keep it in a section that their firmware reads with
+or without the ranges it accepts. Each place has its own description under the
+key of the setting, and the capability tests of these descriptions exclude each
+other, so that a device gets one entity per setting. The two reads of the
+section share one description, which takes the setting from the read without
+the ranges while the other one does not report it: a camera that answers only
+one of them now and then keeps a single entity. A setting kept in such a
+section is written with the whole section, read again just before, as the
+devices are only known to accept it whole. A setting a multi-lens camera keeps
+per lens is written for its main lens, which stands for the device.
 
 A chime has one volume and one duration per paired doorbell, which it plays
 when that doorbell rings, and refuses ring durations under five seconds
@@ -78,7 +78,6 @@ from .entity import (
     chime_doorbells,
     has_temperature_unit,
     integer,
-    main_lens,
     temperature_unit,
     whole_number,
 )
@@ -247,8 +246,7 @@ class TapoKasaNumberEntityDescription(
 
     decode_fn turns the value read into the number shown, None when the value
     is not one, and wire_fn turns a number back into its wire form, given
-    the value read. With section, the setting is written with the whole
-    section holding it. min_fn and max_fn give the lowest and the highest
+    the value read. min_fn and max_fn give the lowest and the highest
     value of a setting whose range depends on what the device reports, None
     leaving the one of the description. The fallback read, which only serves
     descriptions without members, stands in for the main one while the main
@@ -260,7 +258,6 @@ class TapoKasaNumberEntityDescription(
     min_fn: Callable[[TapoKasaSnapshot], int | None] | None = None
     max_fn: Callable[[TapoKasaSnapshot], int | None] | None = None
     fallback: TapoKasaQuery | None = None
-    section: bool = False
 
     def source(self, snapshot: TapoKasaSnapshot) -> TapoKasaQuery:
         """Return the read a snapshot reports the setting in."""
@@ -288,31 +285,23 @@ class TapoKasaNumberEntityDescription(
             else self.decode_fn(value)
         )
 
-    def number_request(
+    @override
+    def rewritten(self, snapshot: TapoKasaSnapshot) -> TapoKasaQuery | None:
+        """Return the read the setting is written back with, None without one."""
+        return self.source(snapshot) if self.rewrite else None
+
+    @override
+    def write_request(
         self,
         snapshot: TapoKasaSnapshot,
-        number: int,
-        member: str | None,
-        lens: int | None,
+        value: Any,
+        member: str | None = None,
+        lens: int | None = None,
     ) -> TapoKasaRequest:
-        """Return the request that writes a number for a member of a device.
-
-        The lens is the main lens of a multi-lens camera, None otherwise.
-        """
-        wire = self.wire_fn(self.raw(snapshot, member), number)
-        *section, field = self.path
-        if self.section:
-            return TapoKasaRequest(
-                method=self.method,
-                params=catalog.nest(
-                    *section,
-                    value={
-                        **snapshot.get(self.source(snapshot), *section),
-                        field: wire,
-                    },
-                ),
-            )
-        return self.request(wire, member, lens)
+        """Return the request that writes a number, in the form its value is read in."""
+        return super().write_request(
+            snapshot, self.wire_fn(self.raw(snapshot, member), value), member, lens
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -361,7 +350,7 @@ def _alarm_numbers(
             path=(*catalog.ALARM_SECTION, field),
             exists_fn=partial(_alert_applies, fields, support),
             method="setAlertConfig",
-            section=True,
+            rewrite=True,
             native_min_value=lowest,
         ),
     )
@@ -710,16 +699,7 @@ class TapoKasaNumber(TapoKasaWriteEntity, NumberEntity):
     @override
     async def async_set_native_value(self, value: float) -> None:
         """Write the setting."""
-        description = self.entity_description
-        await self._async_write(
-            description,
-            description.number_request(
-                self.coordinator.data,
-                _number(description, value),
-                self.member,
-                main_lens(self.coordinator.device.lenses),
-            ),
-        )
+        await self._async_set(_number(self.entity_description, value))
 
 
 class TapoKasaParameterNumber(TapoKasaParameterEntity, RestoreNumber):

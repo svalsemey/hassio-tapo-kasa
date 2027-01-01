@@ -439,7 +439,12 @@ class TapoKasaButton(TapoKasaWriteEntity, ButtonEntity):
                 _async_restart(self.coordinator.device.protocol, request),
             )
             return
-        await self._async_write(description, request)
+        await self._async_send(
+            request,
+            native=description.native,
+            refresh=description.refresh,
+            refresh_delay=description.refresh_delay,
+        )
         if description.erases_recordings:
             await async_erase_recordings(
                 self.hass,

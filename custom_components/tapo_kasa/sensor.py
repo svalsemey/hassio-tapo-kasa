@@ -682,7 +682,7 @@ SENSORS: Final = (
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         query=catalog.REBOOT_SCHEDULE,
-        path=("timing_reboot", "reboot", "last_reboot_time"),
+        path=(*catalog.REBOOT_SECTION, catalog.LAST_REBOOT),
         value_fn=_instant,
     ),
     # The device keeps the instant of its last detection up to date while

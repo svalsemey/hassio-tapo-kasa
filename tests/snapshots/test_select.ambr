@@ -12119,7 +12119,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -12374,7 +12374,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -12668,7 +12668,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13279,7 +13279,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13321,7 +13321,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13497,7 +13497,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13547,7 +13547,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13731,7 +13731,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13781,7 +13781,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),
@@ -13823,7 +13823,7 @@
             'reboot': dict({
               'day': '7',
               'enabled': 'off',
-              'random_range': '30',
+              'random_range': 30,
               'time': '00:00:00',
             }),
           }),

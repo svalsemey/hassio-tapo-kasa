@@ -559,7 +559,7 @@ async def test_no_entities(
                             "enabled": "off",
                             "day": "7",
                             "time": "04:30:00",
-                            "random_range": "30",
+                            "random_range": 30,
                         }
                     }
                 },

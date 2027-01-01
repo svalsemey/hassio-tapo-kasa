@@ -289,9 +289,9 @@ Some children answer `-1001`. Component
 changes). The integration reads `get_device_time` of a hub hourly
 (`SMART_TIME`: clock offset sensor, hub time of the trigger log poller)
 and of the chime at every refresh (`CHIME_TIME`: device time sensor), and
-sends `set_device_time` to a hub with `time_diff` and `region` as last
-read (clock button and `time_sync` option): **Implemented** for hubs and
-the chime.
+sends `set_device_time` to a hub with `time_diff` and `region` as read again
+right before (clock button and `time_sync` option): **Implemented** for hubs
+and the chime.
 
 ### Firmware (component `firmware`)
 

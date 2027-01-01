@@ -13,7 +13,7 @@ and the three lamps a camera may carry: the white lamp (shown as a spotlight),
 the floodlight and the night light. For each setting it gives the requests,
 their members with type, range and enumeration, the models and firmware
 differences, the known quirks, and what the integration does with it in
-version 0.1.1.
+version 0.1.2.
 
 Pan, tilt, presets, patrols and tracking are in [ptz.md](ptz.md). Detections
 are in [detection.md](detection.md), the siren and light alarm in

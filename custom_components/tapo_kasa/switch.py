@@ -12,7 +12,8 @@ settings once per lens, and is written the setting of its main lens in the
 per-lens form. A camera paired with a hub expects the sensitivity next to its
 motion detection switch, an automatic reboot is written with the schedule it
 keeps, and the alarm triggers of a camera are written as their whole list.
-These writes are built from the latest snapshot of the device.
+These writes are built from a read made just before them, so that they do not
+set back what changed since the latest refresh.
 
 The switches are the same for a device reached directly and for a camera
 paired with a hub: each device gets the ones whose setting it reports, the
@@ -76,7 +77,7 @@ from .entity import (
     chime_doorbells,
     is_child,
     is_root,
-    main_lens,
+    reboot_request,
     whole_number,
 )
 
@@ -90,12 +91,6 @@ _VIDEO_STREAM: Final = ("video_capability", "main")
 
 # Path of the motion detection settings inside their read and their write.
 _MOTION: Final = ("motion_detection", "motion_det")
-
-# Path of the automatic reboot schedule inside its read and its write.
-_REBOOT: Final = ("timing_reboot", "reboot")
-
-# Members of the automatic reboot schedule written back as they are read.
-_REBOOT_KEPT: Final = ("time", "day")
 
 # Path of the list of the detections that set off the alarm of a camera,
 # inside its read and its write.
@@ -137,9 +132,7 @@ class TapoKasaSwitchEntityDescription(
     off by default.
 
     read_fn replaces the read of the path for a setting that the path alone
-    cannot locate, such as an item of a list found by its name. params_fn
-    builds the parameters of a write that carries more than the position,
-    from the latest snapshot of the device.
+    cannot locate, such as an item of a list found by its name.
 
     member_translation_keys gives, for a switch with members, the translation
     key of the members that have a name of their own; the others take the
@@ -153,7 +146,6 @@ class TapoKasaSwitchEntityDescription(
     on_value: Any = "on"
     encode_fn: Callable[[Any], Any] = catalog.on_off
     read_fn: Callable[[TapoKasaSnapshot, str | None], Any] | None = None
-    params_fn: Callable[[TapoKasaSnapshot, str | None, bool], JsonObject] | None = None
     member_translation_keys: Mapping[str, str] | None = None
     fallback_fn: Callable[[bool], TapoKasaRequest] | None = None
 
@@ -163,24 +155,6 @@ class TapoKasaSwitchEntityDescription(
         if self.read_fn is None:
             return super().read(snapshot, member)
         return self.read_fn(snapshot, member)
-
-    def switch_request(
-        self,
-        enabled: bool,
-        snapshot: TapoKasaSnapshot,
-        member: str | None,
-        lens: int | None,
-    ) -> TapoKasaRequest:
-        """Return the request that sets a position of the switch on a device.
-
-        The lens is the main lens of a multi-lens camera, addressed in the
-        per-lens form, None for a camera with a single lens.
-        """
-        if self.params_fn is not None:
-            return TapoKasaRequest(
-                method=self.method, params=self.params_fn(snapshot, member, enabled)
-            )
-        return self.request(enabled, member, lens)
 
 
 def _supports_hdr(snapshot: TapoKasaSnapshot) -> bool:
@@ -235,13 +209,13 @@ def _child_led(enabled: bool) -> TapoKasaRequest:
 
 def _auto_upgrade(enabled: bool) -> JsonObject:
     """Return the automatic update settings that switch it on or off."""
-    return {"enabled": catalog.on_off(enabled), "random_range": _UPGRADE_SPREAD}
+    return {"enabled": catalog.on_off(enabled), catalog.START_SPREAD: _UPGRADE_SPREAD}
 
 
-def _child_motion_params(
+def _child_motion_request(
     snapshot: TapoKasaSnapshot, _member: str | None, enabled: bool
-) -> JsonObject:
-    """Return the parameters that switch motion detection on a hub child.
+) -> TapoKasaRequest:
+    """Return the request that switches motion detection on a hub child.
 
     The firmware of a hub child needs the sensitivity in every motion
     detection write, both as the digital level, sent back as it is read, and
@@ -271,30 +245,14 @@ def _child_motion_params(
                 )
             ),
         }
-    return catalog.nest(*_MOTION, value=values)
+    return catalog.write_request("setDetectionConfig", *_MOTION, value=values)
 
 
-def _reboot_params(
+def _reboot_switch_request(
     snapshot: TapoKasaSnapshot, _member: str | None, enabled: bool
-) -> JsonObject:
-    """Return the parameters that switch the automatic reboot, schedule kept.
-
-    The device expects the whole schedule in the write: the time and the day
-    go back as they are read and the random spread as a number, the members
-    the device does not report being left out.
-    """
-    values: JsonObject = {"enabled": catalog.on_off(enabled)} | {
-        key: value
-        for key in _REBOOT_KEPT
-        if (value := snapshot.get(catalog.REBOOT_SCHEDULE, *_REBOOT, key)) is not None
-    }
-    if (
-        spread := whole_number(
-            snapshot.get(catalog.REBOOT_SCHEDULE, *_REBOOT, "random_range")
-        )
-    ) is not None:
-        values["random_range"] = spread
-    return catalog.nest(*_REBOOT, value=values)
+) -> TapoKasaRequest:
+    """Return the request that switches the automatic reboot, schedule kept."""
+    return reboot_request(snapshot, enabled=catalog.on_off(enabled))
 
 
 def _alarm_events(snapshot: TapoKasaSnapshot) -> list[JsonObject]:
@@ -332,15 +290,16 @@ def _alarm_trigger(snapshot: TapoKasaSnapshot, member: str | None) -> Any:
     )
 
 
-def _alarm_trigger_params(
+def _alarm_trigger_request(
     snapshot: TapoKasaSnapshot, member: str | None, enabled: bool
-) -> JsonObject:
-    """Return the parameters that set whether a detection sets off the alarm.
+) -> TapoKasaRequest:
+    """Return the request that sets whether a detection sets off the alarm.
 
     The camera takes the list back whole, each item reduced to its name and
     its position, with the position of the detection written changed.
     """
-    return catalog.nest(
+    return catalog.write_request(
+        "setAlertEventType",
         *_ALARM_EVENTS,
         value=[
             {key: event[key] for key in _ALARM_EVENT_KEPT if key in event}
@@ -469,7 +428,8 @@ SWITCHES: Final = (
         path=catalog.MOTION_POSITION,
         exists_fn=is_child,
         method="setDetectionConfig",
-        params_fn=_child_motion_params,
+        request_fn=_child_motion_request,
+        rewrite=True,
     ),
     TapoKasaSwitchEntityDescription(
         key="person_detection",
@@ -730,9 +690,10 @@ SWITCHES: Final = (
         translation_key="auto_reboot",
         entity_category=EntityCategory.CONFIG,
         query=catalog.REBOOT_SCHEDULE,
-        path=(*_REBOOT, "enabled"),
+        path=(*catalog.REBOOT_SECTION, "enabled"),
         method="setReboot",
-        params_fn=_reboot_params,
+        request_fn=_reboot_switch_request,
+        rewrite=True,
     ),
     # One switch per detection that can set off the alarm of a camera.
     TapoKasaSwitchEntityDescription(
@@ -746,7 +707,8 @@ SWITCHES: Final = (
         member_translation_keys=_ALARM_TRIGGER_KEYS,
         read_fn=_alarm_trigger,
         method="setAlertEventType",
-        params_fn=_alarm_trigger_params,
+        request_fn=_alarm_trigger_request,
+        rewrite=True,
     ),
     # A chime rings for a paired doorbell while the flag of that doorbell is
     # set. The settings of each doorbell are written with its MAC address.
@@ -838,22 +800,17 @@ class TapoKasaSwitch(TapoKasaWriteEntity, SwitchEntity):
         description sets, which are those the switch reads.
         """
         description = self.entity_description
-        request = description.switch_request(
-            enabled,
-            self.coordinator.data,
-            self.member,
-            main_lens(self.coordinator.device.lenses),
-        )
-        expected: JsonObject | None = None
-        if (fallback_fn := description.fallback_fn) is not None:
+        if (fallback_fn := description.fallback_fn) is None:
+            await self._async_set(enabled)
+            return
+        request = description.request(enabled)
+        if not self._refused:
+            read = await async_execute(self.coordinator, self._async_tried(request))
             if not self._refused:
-                read = await async_execute(self.coordinator, self._async_tried(request))
-                if not self._refused:
-                    if not read:
-                        await self._lister.async_refresh()
-                    return
-            request, expected = fallback_fn(enabled), request.params
-        await self._async_write(description, request, expected=expected)
+                if not read:
+                    await self._lister.async_refresh()
+                return
+        await self._async_send(fallback_fn(enabled), expected=request.params)
 
     async def _async_tried(self, request: TapoKasaRequest) -> bool:
         """Send the request of the description, tell whether the device was read since.

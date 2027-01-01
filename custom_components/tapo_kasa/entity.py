@@ -70,32 +70,31 @@ Home Assistant stores the options and sends them with every state.
 Nothing is assumed after a write: the request is sent, then the device is
 read again and the entity shows what the device answers. A value of the
 entry a hub lists a paired device with is read again by the refresh of the
-hub, which alone reads that list. A write is sent the way the description
-of an entity tells, by a single helper whatever the platform; a setting the
-device takes back only within the whole object it belongs to is written
-with that object, read again just before the write so that no member
-changed meanwhile is set back. A device that applies a setting late is read
-once more after a delay, which an entity can also plan for itself, and a
-write that changes no setting, such as a move of the pan and tilt motor, is
-not followed by a read. A write relayed to a device a hub pairs may be
-reported as failed and be applied all the same, as relayed writes sent in
-quick succession, or whose answer is lost on the way back, are known to be:
-the device is then read at once, through the list of its hub for a value
-the hub lists, and the failure is only raised when the read does not hold
-every value written, or already did before the write, which leaves nothing
-to tell that the write took effect. A write is never sent twice. A failure
-of the client becomes a translated error, refused credentials start the
-reauthentication of the config entry, and a device that changed its login
-scheme has its entry reloaded, unless the entry is being set up. A read
-planned after a delay runs as a task of the config entry, which its unload
-cancels. The writes of a whole object to one device run one after the
-other, each from the read of the object to the end of the write, so that
-two entities writing members of one object at once do not set back each
-other's.
+hub, which alone reads that list. A write is sent the way the description of
+an entity tells, by a single helper whatever the platform; a setting the
+device takes back only with others is written with them, read again just
+before the write so that none changed meanwhile is set back, and nothing is
+written when that read does not bring them. A device that applies a setting
+late is read once more after a delay, which an entity can also plan for
+itself, and a write that changes no setting, such as a move of the pan and
+tilt motor, is not followed by a read. A write relayed to a device a hub
+pairs may be reported as failed and be applied all the same, as relayed
+writes sent in quick succession, or whose answer is lost on the way back,
+are known to be: the device is then read at once, through the list of its
+hub for a value the hub lists, and the failure is only raised when the read
+does not hold every value written, or already did before the write, which
+leaves nothing to tell that the write took effect. A write is never sent
+twice. A failure of the client becomes a translated error, refused
+credentials start the reauthentication of the config entry, and a device
+that changed its login scheme has its entry reloaded, unless the entry is
+being set up. A read planned after a delay runs as a task of the config
+entry, which its unload cancels. The writes of the settings one read brings
+that this helper sends run one after the other, each from that read, when it
+sends some of them back, to its end, so that two entities writing settings
+of one object at once do not set back each other's.
 """
 
 from collections.abc import Awaitable, Callable, Collection, Mapping
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -412,6 +411,28 @@ def presets(snapshot: TapoKasaSnapshot) -> Mapping[str, str]:
     )
 
 
+def reboot_request(snapshot: TapoKasaSnapshot, **changes: str) -> TapoKasaRequest:
+    """Return the request that writes the automatic reboot with some members changed.
+
+    The device expects its whole schedule in the write. It goes back as it
+    is read, without the member that only reports the last reboot, and with
+    its random spread as a number, left out when it is not one.
+    """
+    schedule = as_object(snapshot.get(catalog.REBOOT_SCHEDULE, *catalog.REBOOT_SECTION))
+    spread = whole_number(schedule.get(catalog.START_SPREAD))
+    return catalog.rewrite(
+        "setReboot",
+        *catalog.REBOOT_SECTION,
+        current={
+            key: value
+            for key, value in schedule.items()
+            if key not in (catalog.START_SPREAD, catalog.LAST_REBOOT)
+        }
+        | ({} if spread is None else {catalog.START_SPREAD: spread}),
+        changes=changes,
+    )
+
+
 async def async_execute[ResultT](
     coordinator: TapoKasaCoordinator, exchange: Awaitable[ResultT]
 ) -> ResultT:
@@ -447,20 +468,14 @@ def _holds(read: object, written: object) -> bool:
 async def async_read(
     coordinator: TapoKasaCoordinator, query: TapoKasaQuery
 ) -> TapoKasaSnapshot:
-    """Read one query of the device of a coordinator now, as a snapshot.
+    """Read one query of the device of a coordinator now, and return its snapshot.
 
-    The snapshot holds that read alone, for a write that depends on the
-    state of the device at the time of the write rather than on the latest
-    refresh.
+    The snapshot holds the answer next to the latest results of the other
+    reads, for a write that depends on the state of the device at the time of
+    the write rather than on the latest refresh.
     """
-    return TapoKasaSnapshot(
-        info=coordinator.device.info,
-        values={
-            query.key: await async_execute(
-                coordinator, coordinator.device.async_call(query.method, query.params)
-            )
-        },
-    )
+    await async_execute(coordinator, coordinator.device.async_read_now(query))
+    return coordinator.device.snapshot
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -559,11 +574,12 @@ class TapoKasaWriteEntityDescription(TapoKasaEntityDescription):
     the setting of its main lens is written in the per-lens form; the
     parameters then hold that module and that section alone.
 
-    With rewrite, the device takes the setting back only within the whole
-    object its query answers: the query is sent again just before the
-    write, and the object it answers is written with the members of the
-    request in place of its own. Two such writes of one object of a device
-    run one after the other, each from its read to the end of its write.
+    With rewrite, the write sends back more than the setting: the object its
+    query answers is read again just before, so that a setting of that object
+    changed since the latest refresh is not set back. The object that holds
+    the setting is then written whole with the setting changed, unless
+    request_fn is given. request_fn builds the request from the snapshot, the
+    member of the entity and the value, for a write that takes another shape.
 
     The device is read again after the write, and once more after
     refresh_delay for a device that applies the setting late. Without
@@ -574,6 +590,9 @@ class TapoKasaWriteEntityDescription(TapoKasaEntityDescription):
     method: str
     write_path: tuple[str, ...] | None = None
     encode_fn: Callable[[Any], Any] | None = None
+    request_fn: (
+        Callable[[TapoKasaSnapshot, str | None, Any], TapoKasaRequest] | None
+    ) = None
     member_key: str | None = None
     native: bool = False
     rewrite: bool = False
@@ -589,8 +608,7 @@ class TapoKasaWriteEntityDescription(TapoKasaEntityDescription):
         The lens is the main lens of a multi-lens camera, None otherwise.
         """
         params = catalog.nest(
-            *_resolve(self.write_path or self.path, member),
-            value=value if self.encode_fn is None else self.encode_fn(value),
+            *_resolve(self.write_path or self.path, member), value=self.encoded(value)
         )
         if self.per_lens and lens is not None:
             ((module, sections),) = params.items()
@@ -601,6 +619,41 @@ class TapoKasaWriteEntityDescription(TapoKasaEntityDescription):
             params=params
             if self.member_key is None or member is None
             else {self.member_key: member, **params},
+        )
+
+    def encoded(self, value: Any) -> Any:
+        """Return a value in the form the device takes it in."""
+        return value if self.encode_fn is None else self.encode_fn(value)
+
+    def is_native(self, _snapshot: TapoKasaSnapshot) -> bool:
+        """Tell whether the write is a native verb for a device."""
+        return self.native
+
+    def rewritten(self, _snapshot: TapoKasaSnapshot) -> TapoKasaQuery | None:
+        """Return the read of the object the write sends back, None without one."""
+        return self.query if self.rewrite else None
+
+    def write_request(
+        self,
+        snapshot: TapoKasaSnapshot,
+        value: Any,
+        member: str | None = None,
+        lens: int | None = None,
+    ) -> TapoKasaRequest:
+        """Return the request that writes a value, built on a snapshot if need be.
+
+        The lens is the main lens of a multi-lens camera, None otherwise.
+        """
+        if self.request_fn is not None:
+            return self.request_fn(snapshot, member, value)
+        if (query := self.rewritten(snapshot)) is None:
+            return self.request(value, member, lens)
+        *section, setting = self.path
+        return catalog.rewrite(
+            self.method,
+            *section,
+            current=as_object(snapshot.get(query, *section)),
+            changes={setting: self.encoded(value)},
         )
 
 
@@ -837,12 +890,8 @@ class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
             self.coordinator,
             self._async_checked(request, native=native, expected=expected, query=query),
         )
-        if not refresh:
-            return
-        if not read:
-            await self._lister.async_refresh()
-        if refresh_delay is not None:
-            self._async_refresh_in(refresh_delay)
+        if refresh:
+            await self._async_read_back(read, refresh_delay)
 
     async def _async_checked(
         self,
@@ -851,6 +900,7 @@ class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
         native: bool = False,
         expected: JsonObject | None = None,
         query: TapoKasaQuery | None = None,
+        before: TapoKasaSnapshot | None = None,
     ) -> bool:
         """Send a request to the device of the entity; tell whether it was read since.
 
@@ -865,15 +915,19 @@ class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
         request that sets a value the entity does not read, as the camera
         does for the settings its switches write. The values expected are
         those the request sets, unless given for a request that sets them
-        under other names than that read shows them with. The failure of a
-        request to a device reached directly is raised as it is.
+        under other names than that read shows them with. What the device
+        held before the request is the latest refresh, unless a snapshot read
+        since is given. The failure of a request to a device reached directly
+        is raised as it is.
         """
         coordinator = self.coordinator
         device = coordinator.device
         query = self.entity_description.query if query is None else query
         expected = (request.params or {}) if expected is None else expected
         relayed = is_child(coordinator.data)
-        shown = relayed and _holds(coordinator.data.get(query), expected)
+        shown = relayed and _holds(
+            (coordinator.data if before is None else before).get(query), expected
+        )
         try:
             await (
                 device.async_native(request.method, request.params or {})
@@ -898,47 +952,73 @@ class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
     async def _async_write(
         self,
         description: TapoKasaWriteEntityDescription,
-        request: TapoKasaRequest,
-        *,
-        native: bool | None = None,
-        expected: JsonObject | None = None,
+        value: Any,
+        member: str | None = None,
     ) -> None:
-        """Send a request the way a write description tells, then read the device.
+        """Write a value the way a write description tells, then read the device.
 
-        The description tells whether the method is a native verb, unless
-        native says so for a description that depends on the snapshot,
-        whether the request carries the whole object its setting belongs to,
-        which read shows the values the request sets, and whether and when
-        the device is read again. Expected holds the values the read of the
-        description shows once the request took effect, for a request that
-        sets them under other names.
-
-        A request that carries the whole object holds the lock of that object
-        on the device from the read of the object to the end of the write:
-        the connection serves a read waiting for it before a write asked for
-        later, so another entity could otherwise read the object between the
-        read and the write of this one, and set back the member it changed.
+        The write holds the lock of its settings object from the read of the
+        object, when it sends the object back, to its end. The connection
+        serves a read waiting for it before a write asked for later: without
+        the lock, another entity could read the object in between, then set
+        back the member this one changed. Every write of the object takes the
+        lock, those of a single member included, which would otherwise be set
+        back by a write built before them.
         """
-        async with (
-            self.coordinator.rewrites[description.query]
-            if description.rewrite
-            else nullcontext()
-        ):
-            if description.rewrite:
-                current = await async_read(self.coordinator, description.query)
-                request = catalog.rewrite(
-                    request.method,
-                    as_object(current.get(description.query)),
-                    **(request.params or {}),
-                )
-            await self._async_send(
-                request,
-                native=description.native if native is None else native,
-                refresh=description.refresh,
-                refresh_delay=description.refresh_delay,
-                expected=expected,
-                query=description.query,
+        coordinator = self.coordinator
+        async with coordinator.write_locks[description.query]:
+            snapshot = await self._async_current(description, member)
+            read = await async_execute(
+                coordinator,
+                self._async_checked(
+                    description.write_request(
+                        snapshot, value, member, main_lens(coordinator.device.lenses)
+                    ),
+                    native=description.is_native(snapshot),
+                    query=description.query,
+                    before=snapshot,
+                ),
             )
+        if description.refresh:
+            await self._async_read_back(read, description.refresh_delay)
+
+    async def _async_current(
+        self, description: TapoKasaWriteEntityDescription, member: str | None
+    ) -> TapoKasaSnapshot:
+        """Return the snapshot a write is built on, its object read again if need be.
+
+        Nothing is written once the setting is no longer reported, or is
+        found in another place: what goes back next to it is then unknown. An
+        object read at long intervals is then read again at the next refresh,
+        which brings back the entities of an answer that came without it once.
+        A device its hub lists out of reach is not read, since the client
+        refuses the write that follows without sending it.
+        """
+        device = self.coordinator.device
+        snapshot = self.coordinator.data
+        query = description.rewritten(snapshot)
+        if query is not None and device.online:
+            snapshot = await async_read(self.coordinator, query)
+        if (
+            not description.reported(snapshot, member)
+            or description.rewritten(snapshot) is not query
+        ):
+            if query is not None:
+                device.read_soon(query)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="camera_setting_unsupported"
+            )
+        return snapshot
+
+    async def _async_read_back(self, read: bool, delay: timedelta | None) -> None:
+        """Read the device again after a write, unless it was read since.
+
+        With a delay, it is read once more when the delay has passed.
+        """
+        if not read:
+            await self._lister.async_refresh()
+        if delay is not None:
+            self._async_refresh_in(delay)
 
     @callback
     def _async_refresh_later(self, _now: datetime) -> None:
@@ -1010,12 +1090,7 @@ class TapoKasaWriteEntity(TapoKasaEntity):
 
     async def _async_set(self, value: Any) -> None:
         """Write a value of the entity to the device, then read the device again."""
-        await self._async_write(
-            self.entity_description,
-            self.entity_description.request(
-                value, self.member, main_lens(self.coordinator.device.lenses)
-            ),
-        )
+        await self._async_write(self.entity_description, value, self.member)
 
 
 @callback

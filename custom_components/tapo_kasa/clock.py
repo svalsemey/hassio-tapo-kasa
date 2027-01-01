@@ -15,9 +15,9 @@ which is logged once. The time is sent in UTC and the time zone and daylight
 saving flag of the device are left as they are.
 
 A SMART hub takes the time through its own control channel, as Unix seconds
-along with its offset from UTC and its time zone, which are sent back as the
-hub last answered them: no other account is needed. A chime only reads the
-time, so its clock is left alone.
+along with its offset from UTC and its time zone, which are read again just
+before and sent back as the hub answers them: no other account is needed. A
+chime only reads the time, so its clock is left alone.
 
 The synchronisation runs as a background task of the config entry, started
 by the entry setup, so that it ends when the entry is unloaded. A failure is
@@ -99,9 +99,18 @@ def _clock_request(snapshot: TapoKasaSnapshot) -> TapoKasaRequest:
 
 
 async def async_set_hub_clock(coordinator: TapoKasaCoordinator) -> None:
-    """Set the clock of the SMART hub of a coordinator to the time of Home Assistant."""
-    request = _clock_request(coordinator.data)
-    await coordinator.device.async_call(request.method, request.params)
+    """Set the clock of the SMART hub of a coordinator to the time of Home Assistant.
+
+    The clock is only read at long intervals, and the offset from UTC and the
+    time zone may have changed since: they are read again first. A hub whose
+    snapshot holds no clock, because it never answered that read or refused it
+    until it was given up, is sent the time alone.
+    """
+    device = coordinator.device
+    if device.snapshot.get(catalog.SMART_TIME) is not None:
+        await device.async_read_now(catalog.SMART_TIME)
+    request = _clock_request(device.snapshot)
+    await device.async_call(request.method, request.params)
 
 
 async def _async_keep_clock(

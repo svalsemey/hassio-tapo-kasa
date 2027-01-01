@@ -524,11 +524,11 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         # stops answering while it restarts: the update entity stays available
         # meanwhile.
         self.installing = False
-        # Read of a settings object the device takes back only whole -> lock
-        # an entity holds from the read of the object to the end of its write,
-        # so that two entities writing members of one object at once do not
-        # set back each other's member.
-        self.rewrites: defaultdict[TapoKasaQuery, asyncio.Lock] = defaultdict(
+        # Read of a settings object -> lock an entity holds while it writes a
+        # setting of the object, from the read of the object when it sends the
+        # object back, so that two entities writing settings of one object at
+        # once do not set back each other's setting.
+        self.write_locks: defaultdict[TapoKasaQuery, asyncio.Lock] = defaultdict(
             asyncio.Lock
         )
         # Unique ids of the entities the platforms gave the device, those the

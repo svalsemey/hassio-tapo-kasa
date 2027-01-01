@@ -63,6 +63,7 @@ jobs:
               tests/test_event.py tests/test_hub_events.py
               tests/test_coordinator.py tests/test_client_protocol.py
               tests/test_client_triggers.py tests/test_concurrency.py
+              tests/test_rewrites.py
           - group: discovery and registries
             count: 50
             modules: >-

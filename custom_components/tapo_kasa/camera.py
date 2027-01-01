@@ -114,7 +114,6 @@ from .entity import (
     TapoKasaEntityDescription,
     async_track_entities,
     is_root,
-    main_lens,
     privacy_off,
     secondary_lenses,
 )
@@ -806,17 +805,12 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
 
     async def _async_switch(self, key: str, enabled: bool) -> None:
         """Write a setting the way its switch writes it, then read the device again."""
-        if (setting := _setting(snapshot := self.coordinator.data, key)) is None:
+        if (setting := _setting(self.coordinator.data, key)) is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="camera_setting_unsupported",
             )
-        await self._async_write(
-            setting,
-            setting.switch_request(
-                enabled, snapshot, None, main_lens(self.coordinator.device.lenses)
-            ),
-        )
+        await self._async_write(setting, enabled)
 
     async def async_save_preset(self, name: str) -> None:
         """Save the current position of the motor as a preset."""

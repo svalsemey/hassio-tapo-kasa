@@ -405,6 +405,9 @@ MOTION_DETECTION: Final = TapoKasaQuery(
     kinds=LENSED_KINDS,
 )
 
+# Position of the motion detection, inside its read and its write.
+MOTION_POSITION: Final = ("motion_detection", "motion_det", "enabled")
+
 # Person detection. The module is spelled people_detection on the wire.
 PERSON_DETECTION: Final = TapoKasaQuery(
     key="person_detection",
@@ -413,6 +416,9 @@ PERSON_DETECTION: Final = TapoKasaQuery(
     component="personDetection",
     kinds=LENSED_KINDS,
 )
+
+# Position of the person detection, inside its read and its write.
+PERSON_POSITION: Final = ("people_detection", "detection", "enabled")
 
 # Vehicle detection.
 VEHICLE_DETECTION: Final = TapoKasaQuery(
@@ -423,6 +429,9 @@ VEHICLE_DETECTION: Final = TapoKasaQuery(
     kinds=LENSED_KINDS,
 )
 
+# Position of the vehicle detection, inside its read and its write.
+VEHICLE_POSITION: Final = ("vehicle_detection", "detection", "enabled")
+
 # Pet detection.
 PET_DETECTION: Final = TapoKasaQuery(
     key="pet_detection",
@@ -431,6 +440,9 @@ PET_DETECTION: Final = TapoKasaQuery(
     component="petDetection",
     kinds=LENSED_KINDS,
 )
+
+# Position of the pet detection, inside its read and its write.
+PET_POSITION: Final = ("pet_detection", "detection", "enabled")
 
 # Baby cry detection, which the wire abbreviates to BCD.
 BABY_CRY_DETECTION: Final = TapoKasaQuery(
@@ -477,6 +489,9 @@ TAMPER_DETECTION: Final = TapoKasaQuery(
     kinds=LENSED_KINDS,
 )
 
+# Position of the tamper detection, inside its read and its write.
+TAMPER_POSITION: Final = ("tamper_detection", "tamper_det", "enabled")
+
 # Line crossing detection, with its arming schedule.
 LINE_CROSSING_DETECTION: Final = TapoKasaQuery(
     key="line_crossing_detection",
@@ -485,6 +500,9 @@ LINE_CROSSING_DETECTION: Final = TapoKasaQuery(
     component="linecrossingDetection",
     kinds=LENSED_KINDS,
 )
+
+# Position of the line crossing detection, inside its read and its write.
+LINE_CROSSING_POSITION: Final = ("linecrossing_detection", "detection", "enabled")
 
 # Image settings: both sections of the image module on a camera reached
 # directly, the lens distortion correction alone on the child of a hub.

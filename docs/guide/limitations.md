@@ -66,7 +66,9 @@ confirmed yet are listed in
   reported a detection the longest ago is forgotten, and the sensor can turn
   off while it still detects. One warning in the log tells it.
 - The settings of a dual-lens camera are written for its main lens, which
-  stands for the device.
+  stands for the device. Its detection sensors follow both lenses, whatever
+  the switches of the detections, and do not tell when a detection is turned
+  off on both.
 - The camera entities have no state attributes: presets are offered by the
   *Preset* select, the recording schedule and the device clock are only
   shown in the Tapo app, and the location of a device is not exposed, so it

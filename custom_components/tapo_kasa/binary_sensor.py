@@ -29,8 +29,21 @@ disabling them all stops it.
 
 A device gets the sensors of the detections it supports, which the reads of
 its detection settings tell, or the components it negotiated for the
-detections that have no such read. The setting itself does not matter: a
-detection turned off in the Tapo app simply never fires.
+detections that have no such read. A detection turned off, by its switch or
+in the Tapo app, tells nothing about what the camera sees: its sensor stays
+available with an unknown state, and follows the detection again as soon as
+the setting is read as on. This takes a setting that is read: the sensors of
+an intrusion and of a package, whose settings are not, stay off instead, and
+those of a camera with several lenses keep showing what any lens detects,
+since the setting of its main lens alone is kept.
+
+A detection received while its setting is read as off stays hidden for a
+minute, or for its own delay when it has one: it is shown if the setting is
+read as on meanwhile, since the detection was then turned on between two
+reads, and forgotten otherwise. It may have waited on the device since before
+the detection was turned off, and its end may never come. While the device
+cannot be read, nothing tells whether the detection was turned on, so that
+one received then is shown for that time.
 
 A detection sensor is on while one of the properties of its detection is: a
 device reports a detection once per lens and per rule. Most detections are
@@ -90,6 +103,7 @@ from .entity import (
     async_track_entities,
     integer,
     measurement,
+    secondary_lenses,
     valve_states,
 )
 from .events import (
@@ -108,9 +122,11 @@ PARALLEL_UPDATES = 0
 # each new detection.
 _PULSE: Final = timedelta(seconds=30)
 
-# Time a detection whose end some firmware never reports stays on after the
-# last detection without any end, longer than a vehicle or a pet usually
-# stays in view.
+# Time a detection whose end may never come stays on after the last detection
+# without any end: one that some firmware never ends, longer than a vehicle or
+# a pet usually stays in view, and one without a delay of its own received
+# while its setting is read as off, longer than the next refresh takes to read
+# the setting again.
 _SAFETY_END: Final = timedelta(seconds=60)
 
 # Properties of one detection a sensor keeps while they detect, far more than
@@ -215,13 +231,17 @@ class TapoKasaDetectionEntityDescription(TapoKasaBinarySensorEntityDescription):
     """Describe the sensor of one ONVIF detection.
 
     The key is the value of the detection in the topic table of the client. The
-    read and the component tell whether the device supports the detection.
+    read and the component tell whether the device supports the detection. The
+    position is the path, inside that read, of whether the detection is turned
+    on, None for a detection whose position is not read.
+
     With an off delay, the detection is instantaneous: the sensor turns off
     once the delay has passed since the last detection. With an end timeout,
     the end of the detection may never come: the sensor turns off once the
     timeout has passed since the last detection without any end.
     """
 
+    position: tuple[str, ...] | None = None
     off_delay: timedelta | None = None
     end_timeout: timedelta | None = None
 
@@ -398,26 +418,31 @@ BINARY_SENSORS: Final = (
     ),
 )
 
-# Detection sensors, each for the devices that support the detection. The
-# detections that rarely fire are disabled by default.
+# Detection sensors, each for the devices that support the detection. A
+# detection with a switch has its sensor enabled by default, so that turning
+# the switch on is enough to follow it. An intrusion and a package picked up,
+# which rarely fire and have no switch, are disabled by default.
 DETECTIONS: Final = (
     TapoKasaDetectionEntityDescription(
         key="motion",
         translation_key="motion",
         device_class=BinarySensorDeviceClass.MOTION,
         query=catalog.MOTION_DETECTION,
+        position=catalog.MOTION_POSITION,
     ),
     TapoKasaDetectionEntityDescription(
         key="person",
         translation_key="person",
         device_class=BinarySensorDeviceClass.MOTION,
         query=catalog.PERSON_DETECTION,
+        position=catalog.PERSON_POSITION,
     ),
     TapoKasaDetectionEntityDescription(
         key="vehicle",
         translation_key="vehicle",
         device_class=BinarySensorDeviceClass.MOTION,
         query=catalog.VEHICLE_DETECTION,
+        position=catalog.VEHICLE_POSITION,
         end_timeout=_SAFETY_END,
     ),
     TapoKasaDetectionEntityDescription(
@@ -425,14 +450,15 @@ DETECTIONS: Final = (
         translation_key="pet",
         device_class=BinarySensorDeviceClass.MOTION,
         query=catalog.PET_DETECTION,
+        position=catalog.PET_POSITION,
         end_timeout=_SAFETY_END,
     ),
     TapoKasaDetectionEntityDescription(
         key="line_crossing",
         translation_key="line_crossing",
         device_class=BinarySensorDeviceClass.MOTION,
-        entity_registry_enabled_default=False,
         query=catalog.LINE_CROSSING_DETECTION,
+        position=catalog.LINE_CROSSING_POSITION,
         off_delay=_PULSE,
     ),
     TapoKasaDetectionEntityDescription(
@@ -447,8 +473,8 @@ DETECTIONS: Final = (
         key="tamper",
         translation_key="tamper",
         device_class=BinarySensorDeviceClass.TAMPER,
-        entity_registry_enabled_default=False,
         query=catalog.TAMPER_DETECTION,
+        position=catalog.TAMPER_POSITION,
     ),
     TapoKasaDetectionEntityDescription(
         key="package_delivery",
@@ -484,8 +510,6 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
 
     entity_description: TapoKasaDetectionEntityDescription
 
-    _attr_is_on = False
-
     def __init__(
         self,
         coordinator: TapoKasaCoordinator,
@@ -494,13 +518,19 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         *,
         events: TapoKasaEventManager,
     ) -> None:
-        """Initialize the sensor of a detection, fed by the event manager."""
-        super().__init__(coordinator, description, member)
+        """Initialize the sensor of a detection, fed by the event manager.
+
+        What the state is made of comes first, since the entity reads the
+        snapshot as soon as it is initialized.
+        """
         self._events = events
         # Properties of the detection that are detecting, the one reported
         # the longest ago first.
         self._detecting: dict[TapoKasaDetectionSource, None] = {}
         self._clear_later: CALLBACK_TYPE | None = None
+        # Whether the device was last read with the detection turned off.
+        self._turned_off = False
+        super().__init__(coordinator, description, member)
 
     @property
     @override
@@ -511,6 +541,52 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         available while the readings of the device fail.
         """
         return self._events.available
+
+    @override
+    def _apply(self, snapshot: TapoKasaSnapshot) -> None:
+        """Read whether the detection is turned off.
+
+        What was detecting is forgotten when it is turned off, since its end
+        may never come. What was received meanwhile stays when it is turned
+        on again, without the delay given to a detection turned off. The
+        lenses are those listed at the connection or, after a refusal, at a
+        refresh.
+        """
+        description = self.entity_description
+        turned_off = (
+            description.position is not None
+            and _setting(snapshot.get(description.query, *description.position))
+            is False
+            and len(self.coordinator.device.lenses) < 2
+            and not secondary_lenses(snapshot)
+        )
+        if turned_off is not self._turned_off:
+            self._turned_off = turned_off
+            if turned_off:
+                self._detecting.clear()
+            elif self._delay is None:
+                self._async_cancel_clear()
+        self._async_show()
+
+    @property
+    def _delay(self) -> timedelta | None:
+        """Return the time a new detection stays on, None until its end comes."""
+        return (
+            self.entity_description.off_delay
+            or self.entity_description.end_timeout
+            or (_SAFETY_END if self._turned_off else None)
+        )
+
+    @callback
+    @override
+    def _handle_coordinator_update(self) -> None:
+        """Apply every snapshot and publish the state.
+
+        The sensor stays available without the read of its setting, which
+        then no longer tells that the detection is turned off.
+        """
+        self._apply(self.coordinator.data)
+        self.async_write_ha_state()
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -550,9 +626,7 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         ):
             return
         self._async_record(update)
-        if update.detected and (
-            delay := description.off_delay or description.end_timeout
-        ):
+        if update.detected and (delay := self._delay) is not None:
             self._async_cancel_clear()
             self._clear_later = async_call_later(
                 self.hass, delay, HassJob(self._async_clear, cancel_on_shutdown=True)
@@ -598,7 +672,7 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         report the end.
         """
         self._clear_later = None
-        if self.entity_description.off_delay is None:
+        if self.entity_description.end_timeout is not None:
             _LOGGER.debug(
                 "%s reported no end of detection %s, turning it off",
                 self.coordinator.name,
@@ -608,11 +682,26 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         self._async_publish()
 
     @callback
+    def _async_show(self) -> None:
+        """Show whether a property is detecting, unknown while turned off.
+
+        A setting read as off hides what is detecting while the device is
+        read. Once the device no longer is, the detection may have been turned
+        on since, and what is detecting is shown.
+        """
+        if not self._detecting:
+            self._async_cancel_clear()
+        self._attr_is_on = (
+            None
+            if self._turned_off
+            and (self.coordinator.last_update_success or not self._detecting)
+            else bool(self._detecting)
+        )
+
+    @callback
     def _async_publish(self) -> None:
         """Publish the state, on while a property of the detection is on."""
-        if not (is_on := bool(self._detecting)):
-            self._async_cancel_clear()
-        self._attr_is_on = is_on
+        self._async_show()
         self.async_write_ha_state()
 
     @callback

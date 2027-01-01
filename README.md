@@ -12,10 +12,14 @@ Everything happens on your local network, without the TP-Link cloud.
 
 > Community project — not affiliated with or endorsed by TP-Link.
 
-Check the [requirements](#requirements) first, then follow these two steps, explained under [Installation](#installation) and [Configuration](#configuration):
+Check the [requirements](#requirements) first.
+
+<!-- ha-marketplace:exclude-start -->
+Then follow these two steps, explained under [Installation](#installation) and [Configuration](#configuration):
 
 1. Install **Tapo / Kasa** from the Marketplace and restart Home Assistant: [![Open your Home Assistant instance and open the repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=svalsemey&repository=hassio-tapo-kasa&category=integration)
 2. Add your first device: [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tapo_kasa)
+<!-- ha-marketplace:exclude-end -->
 
 ## Use cases
 
@@ -131,6 +135,7 @@ Create it in the Tapo app, for each camera:
 2. Go to **Advanced settings → Camera account**.
 3. Choose a username and a password. They may be the same for all your cameras.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace
@@ -157,6 +162,9 @@ If you have no GitHub account, use the manual installation.
 1. Make a backup, under **Settings → System → Backups**.
 2. Install the new version from the Marketplace, which offers it while your GitHub account is connected. For a manual installation, empty the folder `custom_components/tapo_kasa`, then unpack the new file into it.
 3. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+## Configuration
 
 ### Coming from Tapo: Cameras Control
 
@@ -166,8 +174,6 @@ Your devices and automations are not migrated. A device accepts only a few conne
 2. Add it here.
 
 Some features have no equivalent, such as the sound detection sensor and two-way audio: see [what is not offered](docs/guide/limitations.md#features-not-offered) and [how to move a device](docs/guide/configuration.md#moving-a-device-from-another-integration).
-
-## Configuration
 
 ### Adding a device
 

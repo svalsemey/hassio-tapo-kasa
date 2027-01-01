@@ -328,6 +328,11 @@ hubs (H100, H110, KH100):
 - **Synchronize the clock** (off by default): sets the clock of the device
   to the time of Home Assistant when the entry is set up, then every hour,
   for a device that is kept off the internet and cannot reach a time server.
+  The clock is also set as soon as the device answers again after it was out
+  of reach, since it may have lost its clock with its power. After a cut of a few
+  seconds, which Home Assistant may not notice, it is set within the hour. When
+  the device does not take the time, Home Assistant tries again after 1 minute,
+  then less and less often, up to every hour.
   A camera or doorbell takes the time through ONVIF, which is why it needs
   the camera account, and keeps its time zone and daylight saving setting. A
   smart hub takes the time directly, with the offset from UTC and the time

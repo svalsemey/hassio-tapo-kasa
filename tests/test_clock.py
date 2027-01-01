@@ -16,20 +16,31 @@ from functools import partial
 import logging
 from typing import Any, Final
 
+from aiohttp import ClientConnectionError
 from custom_components.tapo_kasa.clock import async_start_clock, sets_own_clock
 from custom_components.tapo_kasa.const import CONF_TIME_SYNC
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from homeassistant.const import STATE_ON, Platform
+from homeassistant.const import STATE_OFF, STATE_ON, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .conftest import setup_integration
+from .conftest import missed_refresh, setup_integration
 from .fake_device import FakeCall, FakeDevice
-from .test_events import EVENTS_LOGGER, MOTION, Pulls, failures, motion, until
+from .test_events import (
+    EVENTS_LOGGER,
+    MOTION,
+    RETRY_DELAYS as EVENTS_RETRY_DELAYS,
+    Pulls,
+    failures,
+    motion,
+    track_states,
+    until,
+)
 from .wire_onvif import DEVICE_TIME, INVALID, OnvifWire
+from .wire_rtsp import async_settle
 
 # Logger of the clock synchronisation.
 CLOCK_LOGGER: Final = "custom_components.tapo_kasa.clock"
@@ -39,8 +50,10 @@ FAILURE: Final = (
     "Clock of Living room camera not set: Unexpected answer from the device"
 )
 
-# Seconds between two settings of the clock.
+# Seconds between two settings of the clock, and delays in seconds before the
+# attempts that follow a failure, in order.
 INTERVAL: Final = 3600
+RETRY_DELAYS: Final = (60, 120, 240, 480, 960, 1920, INTERVAL)
 
 # Offset from UTC, in minutes, and time zone the SMART hub answers.
 HUB_ZONE: Final = {"time_diff": 60, "region": "Europe/Paris"}
@@ -84,9 +97,11 @@ def hub_setting(timestamp: int) -> FakeCall:
     return FakeCall("set_device_time", {"timestamp": timestamp} | HUB_ZONE)
 
 
-async def _advance(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
-    """Move the time to the next synchronisation and run it."""
-    freezer.tick(INTERVAL)
+async def _advance(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float = INTERVAL
+) -> None:
+    """Move the time, to the next hourly setting by default, and run what is due."""
+    freezer.tick(seconds)
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
 
@@ -122,12 +137,9 @@ async def test_failures_logged_once(
 
     await setup_integration(hass, mock_config_entry)
     await until(partial(set_times, onvif, 1))
-    await _advance(hass, freezer)
-    await until(partial(set_times, onvif, 2))
-    await _advance(hass, freezer)
-    await until(partial(set_times, onvif, 3))
-    await _advance(hass, freezer)
-    await until(partial(set_times, onvif, 4))
+    for count, delay in enumerate((*RETRY_DELAYS[:2], INTERVAL), 2):
+        await _advance(hass, freezer, delay)
+        await until(partial(set_times, onvif, count))
 
     assert [
         (record.levelno, record.message)
@@ -138,6 +150,79 @@ async def test_failures_logged_once(
         (logging.DEBUG, FAILURE),
         (logging.INFO, "Clock of Living room camera is set again"),
     ]
+
+
+async def test_failures_retried_sooner(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a failed setting is tried again after a minute, then less often.
+
+    The delays grow up to the hour, and start again after a success.
+    """
+    attempts = len(RETRY_DELAYS) + 1
+    onvif.fail("SetSystemDateAndTime", *(INVALID for _ in range(attempts)))
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(set_times, onvif, 1))
+
+    for count, delay in enumerate((*RETRY_DELAYS, INTERVAL, INTERVAL), 1):
+        await _advance(hass, freezer, delay - 1)
+        assert settings(onvif) == count
+        await _advance(hass, freezer, 1)
+        await until(partial(set_times, onvif, count + 1))
+
+    onvif.fail("SetSystemDateAndTime", INVALID)
+    await _advance(hass, freezer)
+    await until(partial(set_times, onvif, attempts + 3))
+    await _advance(hass, freezer, RETRY_DELAYS[0])
+    await until(partial(set_times, onvif, attempts + 4))
+
+
+@pytest.mark.parametrize(
+    "missed", [pytest.param(1, id="restart"), pytest.param(4, id="outage")]
+)
+@pytest.mark.usefixtures("freezer")
+async def test_clock_set_after_an_outage(
+    hass: HomeAssistant,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+    missed: int,
+) -> None:
+    """Test that a camera that lost its clock gets the time as soon as it is back.
+
+    A restart may be short enough for a single refresh to miss it.
+    """
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(set_times, onvif, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    with missed_refresh(root):
+        for _ in range(missed):
+            await root.async_refresh()
+    onvif.now -= timedelta(days=300)
+    await root.async_refresh()
+    await until(partial(set_times, onvif, 2))
+
+    assert onvif.now == dt_util.utcnow().replace(microsecond=0)
+
+
+@pytest.mark.parametrize("fixture_name", ["hub_h100"])
+@pytest.mark.parametrize("stream_account", [False])
+async def test_hub_clock_set_after_an_outage(
+    hass: HomeAssistant, fake_device: FakeDevice, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a SMART hub gets the time as soon as it is back."""
+    await setup_integration(hass, mock_config_entry)
+    await until(lambda: hub_settings(fake_device) == 1)
+    root = mock_config_entry.runtime_data.coordinators[fake_device.device_id]
+
+    with missed_refresh(root):
+        await root.async_refresh()
+    await root.async_refresh()
+
+    await until(lambda: hub_settings(fake_device) == 2)
 
 
 @pytest.mark.parametrize(("platforms", "options"), [([Platform.BINARY_SENSOR], {})])
@@ -223,6 +308,138 @@ async def test_clock_set_under_events(
 
     assert onvif.operations().count("CreatePullPointSubscription") == 2
     assert hass.states.get(MOTION).state == STATE_ON
+    assert not failures(caplog)
+
+
+@pytest.mark.usefixtures("no_idle_pause")
+@pytest.mark.parametrize("platforms", [[Platform.BINARY_SENSOR]])
+async def test_restart_with_a_wrong_clock_under_events(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the detections stay through a short restart that loses the clock.
+
+    The events subscribe again before the coordinator finds the camera back. The
+    clock set then gets that young subscription refused, for the second time in a
+    row, and it is replaced at once as well.
+    """
+    freezer.move_to(DEVICE_TIME)
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(set_times, onvif, 1))
+    await pulls.wait()
+    await pulls.release()
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+    states = track_states(hass, MOTION)
+
+    with missed_refresh(root):
+        await root.async_refresh()
+    onvif.now -= timedelta(days=300)
+    onvif.expire()
+    await pulls.release()
+    await root.async_refresh()
+    await until(partial(set_times, onvif, 2))
+    await pulls.release()
+    await pulls.release()
+    await pulls.release(motion("true"))
+
+    assert states == [STATE_ON]
+    assert not failures(caplog)
+
+
+@pytest.mark.usefixtures("no_idle_pause")
+@pytest.mark.parametrize("platforms", [[Platform.BINARY_SENSOR]])
+async def test_outage_with_a_wrong_clock_under_events(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the detections are back at once after an outage that loses the clock.
+
+    The camera answers the events first. Its clock is only set once the subscription
+    under way is created, whose refusal is the second in a row.
+    """
+    freezer.move_to(DEVICE_TIME)
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(set_times, onvif, 1))
+    await pulls.wait()
+    await pulls.release()
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    onvif.fail("CreatePullPointSubscription", ClientConnectionError())
+    onvif.expire()
+    with missed_refresh(root):
+        await root.async_refresh()
+        await pulls.release(wait=False)
+        await until(lambda: failures(caplog) == [logging.WARNING])
+    onvif.now -= timedelta(days=300)
+    subscribing = onvif.hold("GetCapabilities")
+    await _advance(hass, freezer, EVENTS_RETRY_DELAYS[0])
+    await until(lambda: "GetCapabilities" in onvif.waiting)
+    await root.async_refresh()
+    await async_settle()
+    assert set_times(onvif, 1)
+    subscribing.set()
+    await until(partial(set_times, onvif, 2))
+    await pulls.wait()
+    await pulls.release()
+    await pulls.release()
+
+    assert onvif.operations().count("CreatePullPointSubscription") == 4
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert failures(caplog) == [logging.WARNING]
+
+
+@pytest.mark.usefixtures("no_idle_pause")
+@pytest.mark.parametrize("platforms", [[Platform.BINARY_SENSOR]])
+async def test_refusal_while_the_clock_is_set(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera whose clock moves before it answers the setting.
+
+    It then refuses the young subscription that followed its restart. The next one
+    waits for the end of the setting, and nothing is reported.
+    """
+    freezer.move_to(DEVICE_TIME)
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(set_times, onvif, 1))
+    await pulls.wait()
+    await pulls.release()
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+    states = track_states(hass, MOTION)
+
+    with missed_refresh(root):
+        await root.async_refresh()
+    onvif.now -= timedelta(days=300)
+    onvif.expire()
+    await pulls.release()
+    setting = onvif.hold("SetSystemDateAndTime")
+    await root.async_refresh()
+    await until(lambda: "SetSystemDateAndTime" in onvif.waiting)
+    onvif.now += timedelta(days=300)
+    await pulls.release(wait=False)
+    await async_settle()
+    assert onvif.operations().count("CreatePullPointSubscription") == 2
+
+    setting.set()
+    await pulls.wait()
+    await pulls.release(motion("true"))
+    assert onvif.operations().count("CreatePullPointSubscription") == 3
+    assert states == [STATE_ON]
     assert not failures(caplog)
 
 
@@ -345,7 +562,7 @@ async def test_clock_of_another_device_left_alone(
 
     The turns skipped are failures like the others, each waited for so that
     none is still asking the device when the next one starts, and the clock of
-    the device is set again at the first one after it answers.
+    the device is set again as soon as it answers.
     """
     caplog.set_level(logging.DEBUG, logger=CLOCK_LOGGER)
 
@@ -372,5 +589,4 @@ async def test_clock_of_another_device_left_alone(
     assert told() == [logging.WARNING, logging.DEBUG]
 
     await root.async_refresh()
-    await _advance(hass, freezer)
     await until(lambda: set_count() == 2)

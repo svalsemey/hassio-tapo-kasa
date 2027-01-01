@@ -34,10 +34,11 @@ subscription up when they go on for more than a minute, and so do many pulls
 the device leaves without an answer although it renews the subscription. Any
 other failure does at once. A new subscription is then created, with a client
 whose clock offset is read again, after a delay that grows with each failure
-in a row, up to ten minutes. The subscription given up is not cancelled, since
-some cameras then cancel the subscriptions of every client, the webhook of
-another integration included: the device drops it once its lifetime is spent.
-A pull point that refused the connection on the port the device announced, and
+in a row, up to ten minutes, or as soon as the device answers its coordinator
+again after an outage. The subscription given up is not cancelled, since some
+cameras then cancel the subscriptions of every client, the webhook of another
+integration included: the device drops it once its lifetime is spent. A pull
+point that refused the connection on the port the device announced, and
 answered on the port of the client, is reached on that port by the clients
 that follow.
 
@@ -68,22 +69,25 @@ The device dates the tokens it accepts by its own clock, which moves when
 Home Assistant or its own time server sets it: the tokens of a client that
 read the clock before are then refused. A device also loses the subscription
 when it restarts, or, on some firmware, when another client cancels its own.
-The first refusal or loss since a subscription served for a while is
-therefore not reported, and a new client, which reads the clock again,
-subscribes at once.
+The first refusal or loss since a subscription served for a while, or since
+the integration set that clock, is therefore not reported, and a new client,
+which reads the clock again, subscribes at once.
 
-The detections are only known while the subscription works, which the
-manager tells its listeners once a pull succeeded on it. The messages of
-that pull are handed over first, so that the state the device resends at the
-synchronization point of each subscription reaches the entities before they
-become available again, instead of looking like a new detection. A failure
-is logged as a warning when the events were working, then at debug level
-while it lasts. When the attempts keep failing, a repair issue tells the
-user why in plain words: refused camera account, no event service, device
-out of reach, or anything else the device answered. The issue is deleted as
-soon as a pull succeeds again. Both issues are deleted when no detection
-sensor listens any more, when the entry no longer has a camera account, and
-when the entry is removed.
+The detections are only known while the subscription works, which the manager
+tells its listeners once a pull succeeded on it. The messages of that pull are
+handed over first, so that the state the device resends at the synchronization
+point of each subscription reaches the entities before they become available
+again, instead of looking like a new detection. A failure is logged as a
+warning when the events were working, then at debug level while it lasts. When
+the attempts keep failing, a repair issue tells the user why in plain words:
+refused camera account, no event service, device out of reach, or anything
+else the device answered. An outage of the whole device does not raise it,
+since the device has a repair issue of its own. The issue is deleted as soon
+as a pull succeeds again. Both issues are deleted when no detection sensor
+listens any more, when the entry no longer has a camera account, and when the
+entry is removed. An entry that is only reloaded keeps the issue of the
+failures, which the user may have ignored, and loses the one of the other
+client.
 
 Each detection is handed over as an update that names the property it
 belongs to, the topic and the source items of the message, so that the
@@ -102,8 +106,8 @@ delayed it, while a detection that starts during the pull is dated later.
 
 import asyncio
 from collections import Counter, deque
-from collections.abc import Callable, Mapping
-from contextlib import suppress
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -111,7 +115,7 @@ import logging
 from time import monotonic
 from typing import Any, Final, Never, Protocol
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -134,6 +138,7 @@ from .client import (
     TapoKasaUnsupportedError,
 )
 from .const import CONF_STREAM_PASSWORD, CONF_STREAM_USERNAME, DOMAIN
+from .retry import TapoKasaRetry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -145,12 +150,13 @@ _ISSUE_PREFIX: Final = "onvif_unavailable"
 # detections out with another client, and prefix of its identifier.
 _SHARED_ISSUE: Final = "onvif_shared"
 
-# Failed attempts in a row after which the repair issue is raised: a camera
-# that restarts or drops off the network for a moment does not raise it.
-_REPAIR_AFTER: Final = 5
+# Seconds for which the events keep failing, apart from an outage of the whole
+# device, before the repair issue is raised: a camera whose events start within two
+# minutes of the rest of it does not raise it.
+_REPAIR_AFTER: Final = 120
 
-# Seconds to wait before a new attempt, by number of failures in a row; the
-# last delay repeats while the failures last.
+# Seconds to wait before a new attempt, by number of failures in a row since the
+# device last came back; the last delay repeats while the failures last.
 _RETRY_DELAYS: Final = (10, 20, 40, 80, 160, 320, 600)
 
 # Seconds left to a subscription under which it is renewed: half its
@@ -337,6 +343,13 @@ class TapoKasaEventRoot(Protocol):
     def displaced(self) -> bool:
         """Tell whether another device answers at the address of the entry."""
 
+    @property
+    def last_update_success(self) -> bool:
+        """Tell whether the device answers, apart from its events."""
+
+    def async_listen_recovery(self, listener: CALLBACK_TYPE, /) -> CALLBACK_TYPE:
+        """Call a listener each time the device answers again; return its removal."""
+
     def async_add_listener(self, update_callback: CALLBACK_TYPE, /) -> CALLBACK_TYPE:
         """Call a listener after each refresh of the device; return its removal."""
 
@@ -450,9 +463,17 @@ class TapoKasaEventManager:
         # another one is created at once.
         self._available = False
         self._failures = 0
+        # Time of the first failure in a row that an outage of the whole device does
+        # not explain, None without any.
+        self._failing: float | None = None
+        # Waits between the attempts of the task, which sets its own as it starts.
+        self._retry: TapoKasaRetry
         # Whether another subscription was created at once since one served for
-        # a while.
+        # a while, or since the clock of the device was set.
         self._retried = False
+        # Held while the clock of the device is set or a subscription created: one
+        # created under a clock that moves meanwhile would be refused.
+        self._clock = asyncio.Lock()
         self._listeners: dict[
             TapoKasaOnvifDetection, set[TapoKasaDetectionListener]
         ] = {}
@@ -522,6 +543,18 @@ class TapoKasaEventManager:
 
         return async_remove
 
+    @asynccontextmanager
+    async def async_setting_clock(self) -> AsyncIterator[None]:
+        """Expect the device, whose clock is set meanwhile, to refuse the subscription.
+
+        The tokens of the client are dated by the former clock, which the device may
+        leave before it answers the setting. The refusal is then followed by a new
+        subscription as soon as the clock is set, without being reported.
+        """
+        async with self._clock:
+            yield
+            self._retried = False
+
     @callback
     def async_listen_availability(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
         """Call a listener when the subscription starts or stops working."""
@@ -534,7 +567,10 @@ class TapoKasaEventManager:
 
         Without any listener, or while another device answers in place of the
         device, no subscription is held, and the failures and the other client
-        it met are forgotten with the repair issues they raised.
+        it met are forgotten with the repair issues they raised. The issue of the
+        failures outlives the unload of the entry, which an outage may reload: the
+        entry set up again deletes it or raises it again, and the user who ignored
+        it is not told twice.
         """
         if any(self._listeners.values()) and not self.root.displaced:
             if self._started and self._task is None:
@@ -548,32 +584,42 @@ class TapoKasaEventManager:
             self._task.cancel()
             self._task = None
         self._failures = 0
+        self._failing = None
         self._retried = False
         self._shared = False
-        async_delete_issues(self.hass, self.entry.entry_id)
+        if self.entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
+            ir.async_delete_issue(
+                self.hass, DOMAIN, _issue_id(_SHARED_ISSUE, self.entry.entry_id)
+            )
+        else:
+            async_delete_issues(self.hass, self.entry.entry_id)
 
     async def _async_run(self) -> None:
         """Keep a subscription and dispatch its events until cancelled.
 
         A failure leaves the subscription to a new client after the delay it
-        calls for, without cancelling the one given up. Each client reaches
-        the pull points on the ports the previous one used. The subscription
-        held when the task ends is cancelled, unless another device answers in
-        place of the device, which is sent nothing. A task of the entry cancels
-        it: this one is cancelled again when the unload of the entry goes on
-        after the sensors are removed, and would give the request up.
+        calls for, or once the device is back from an outage, without
+        cancelling the one given up. Each client reaches the pull points on
+        the ports the previous one used. The subscription held when the task
+        ends is cancelled, unless another device answers in place of the
+        device, which is sent nothing. A task of the entry cancels it: this one
+        is cancelled again when the unload of the entry goes on after the
+        sensors are removed, and would give the request up.
         """
         client: TapoKasaOnvifClient | None = None
         try:
-            while True:
-                client = self._client_factory(
-                    announced_ports=client is None or client.announced_ports
-                )
-                try:
-                    await self._async_serve(client)
-                except TapoKasaError as err:
-                    delay = self._async_handle_failure(err)
-                await asyncio.sleep(delay)
+            with TapoKasaRetry(
+                self.root.async_listen_recovery, _RETRY_DELAYS
+            ) as self._retry:
+                while True:
+                    client = self._client_factory(
+                        announced_ports=client is None or client.announced_ports
+                    )
+                    try:
+                        await self._async_serve(client)
+                    except TapoKasaError as err:
+                        delay = self._async_handle_failure(err)
+                    await self._retry.async_wait(delay)
         finally:
             self._async_set_available(False)
             if client is not None and not self.root.displaced:
@@ -594,7 +640,8 @@ class TapoKasaEventManager:
         detection is followed by a pause. The lifetime granted sets when the
         subscription is renewed, and from when the signs of another client count.
         """
-        await client.async_subscribe()
+        async with self._clock:
+            await client.async_subscribe()
         created = client.synchronized
         now = dt_util.utcnow()
         granted = ((client.expires or now) - now).total_seconds()
@@ -839,11 +886,13 @@ class TapoKasaEventManager:
     @callback
     def _async_set_working(self) -> None:
         """Clear what the previous failures left, once the events flow again."""
+        self._retry.async_succeeded()
         if self._available:
             return
         if self._failures:
             _LOGGER.info("Events of %s are received again", self.entry.title)
         self._failures = 0
+        self._failing = None
         ir.async_delete_issue(
             self.hass, DOMAIN, _issue_id(_ISSUE_PREFIX, self.entry.entry_id)
         )
@@ -886,14 +935,19 @@ class TapoKasaEventManager:
     def _async_handle_failure(self, err: TapoKasaError) -> float:
         """Report a failure of the subscription; return the delay before a new one.
 
-        The first refusal of the camera account, or first loss of the
-        subscription, since one served for a while is followed by a new
-        subscription at once without being reported: it most often comes from
-        a clock the device no longer has, from its restart, or from another
-        client that left. The detections are kept, and in doubt. Other failures
-        are counted, and raise the repair issue when they last.
+        The first refusal of the camera account, or first loss of the subscription,
+        since one served for a while or the clock was set is followed by a new
+        subscription at once without being reported: it most often comes from a
+        clock the device no longer has, from its restart, or from another client
+        that left. So is one met while the clock is set, once it is. The detections
+        are kept, and in doubt.
+
+        Other failures are counted, and raise the repair issue when they last. A
+        connection that fails while the device answers nothing else tells nothing of
+        its events: it leaves the issue as it is, and what the events fail with
+        afterwards has to last anew.
         """
-        if not self._retried and isinstance(
+        if (self._clock.locked() or not self._retried) and isinstance(
             err, (TapoKasaAuthError, TapoKasaOnvifSubscriptionError)
         ):
             self._retried = True
@@ -912,6 +966,12 @@ class TapoKasaEventManager:
             self.entry.title,
             err,
         )
-        if self._failures >= _REPAIR_AFTER:
+        if not self.root.last_update_success and isinstance(
+            err, TapoKasaConnectionError
+        ):
+            self._failing = None
+        elif self._failing is None:
+            self._failing = monotonic()
+        elif monotonic() - self._failing >= _REPAIR_AFTER:
             self._async_create_issue(_ISSUE_PREFIX, _issue_key(err))
-        return _RETRY_DELAYS[min(self._failures, len(_RETRY_DELAYS)) - 1]
+        return self._retry.async_failed()

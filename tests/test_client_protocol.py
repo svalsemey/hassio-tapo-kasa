@@ -969,6 +969,7 @@ async def test_timeout() -> None:
     assert await protocol.async_call("getLedStatus") == LED_RESULT
     assert (len(transport.sent), transport.resets) == (2, 1)
     assert pauses == [RETRY_PAUSE]
+    assert protocol.silences == 1
 
     transport.fail(TapoKasaTimeoutError(), TapoKasaTimeoutError())
 
@@ -1932,6 +1933,7 @@ async def test_smart_relayed_batch_timeout_keeps_batches() -> None:
         await protocol.async_query(requests, child_id=CHILD_ID)
 
     assert (len(transport.sent), transport.resets, pauses) == (1, 0, [])
+    assert protocol.silences == 0
     assert len(await protocol.async_query(requests, child_id=CHILD_ID)) == 2
     assert len(await protocol.async_query(requests)) == 2
     assert [

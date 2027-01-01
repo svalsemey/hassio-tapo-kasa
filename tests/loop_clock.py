@@ -1,7 +1,7 @@
-"""Clock of the event loop for the tests of the live video, moved by hand.
+"""Clock of the event loop, moved by hand.
 
-The client waits by the clock of the event loop: its timers, its time limits
-and its pauses. stopped_clock() stops that clock for the running loop, so that
+The code under test waits by the clock of the event loop: its timers, its time
+limits and its pauses. stopped_clock() stops that clock for the running loop, so that
 no test waits for real and each one knows the very second at which something
 happens. async_pass() moves it, from one timer to the next one due, and lets
 everything that follows from each of them arrive before it goes on.

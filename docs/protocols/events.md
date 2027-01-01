@@ -713,24 +713,35 @@ and a new one is created once the device itself answers.
 
 - The first refusal of the camera account, or loss of the subscription
   (`TapoKasaOnvifSubscriptionError`: a fault or an error status, a spent
-  lifetime, or the ten failures of step 6), since a pull was last answered on a
-  subscription that was 30 s old at least (`_SETTLED`) is followed at once by a
-  new subscription, with a new client that reads the device clock again. It is
-  logged at debug level only ("Subscribing to the events of %s again at once:
-  %s"): it most often comes from a device clock that moved, from a restart of
-  the device or from another client that left. The sensors stay available, and
-  the detections going on are kept, in doubt (see
-  [End by silence](#end-by-silence)). A device that drops every subscription
-  sooner gets a new one after 10 s each time, with a warning.
+  lifetime, or the ten failures of step 6), since a pull was last answered on
+  a subscription that was 30 s old at least (`_SETTLED`), or since the
+  integration set the clock of the device (`async_setting_clock`), is followed
+  at once by a new subscription, with a new client that reads the device clock
+  again. No subscription is created while the clock is set: one refused
+  meanwhile, since the device may move its clock before it answers, is
+  replaced as soon as the setting ends. Such a refusal or loss is logged at
+  debug level only ("Subscribing to the events of %s again at once: %s"): it
+  most often comes from a device clock that moved, from a restart of the
+  device or from another client that left. The sensors stay available, and the
+  detections going on are kept, in doubt (see [End by
+  silence](#end-by-silence)). A device that drops every subscription sooner
+  gets a new one after 10 s each time, with a warning.
 - Any other failure marks the events as not working, is logged as a warning
-  the first time and at debug level while it lasts, and is retried with a
-  new client after 10, 20, 40, 80, 160, 320, then 600 s for every later
-  attempt (`_RETRY_DELAYS`). A timeout or a lost connection is one at once while
-  a subscription is created, and only after the 75 s of step 6 above once it is.
-  When the lifetime ends before, a new subscription is tried at once, and it is
-  the failure of that one that counts. A device that refused every renewal would so get a
-  new subscription about once a minute, its sensors staying available.
-  Unconfirmed: whether any does.
+  the first time and at debug level while it lasts, and is retried with a new
+  client after 10, 20, 40, 80, 160, 320, then 600 s for every later attempt
+  (`_RETRY_DELAYS`), or as soon as the root coordinator reaches the device
+  again after an outage (`async_listen_recovery`, followed by `TapoKasaRetry`
+  of `custom_components/tapo_kasa/retry.py`). A single failed refresh is such
+  an outage, and so is a read that ran out of time before the device answered it.
+  The delays then start again from 10 s, since the events of a device may
+  start later than its control channel, and an attempt that was under way at
+  that time is followed by another one at once when it fails. A timeout or a
+  lost connection is one at once while a subscription is created, and only
+  after the 75 s of step 6 above once it is. When the lifetime ends before, a
+  new subscription is tried at once, and it is the failure of that one that
+  counts. A device that refused every renewal would so get a new subscription
+  about once a minute, its sensors staying available. Unconfirmed: whether any
+  does.
 - The subscription given up is not cancelled: the device drops it once its
   lifetime is spent (see the `Unsubscribe` request in
   [Subscription lifecycle](#subscription-lifecycle)).
@@ -738,15 +749,21 @@ and a new one is created once the device itself answers.
   settled on (see [Service, port and account](#service-port-and-account)).
 - Once a pull succeeds after failures, "Events of %s are received again" is
   logged at info level.
-- After 5 failures in a row (`_REPAIR_AFTER`) a repair issue
-  `onvif_unavailable_<entry_id>` is raised (warning, not fixable), with the
-  translation key that explains the last failure: `onvif_auth` (refused
-  camera account), `onvif_unsupported` (no event service),
-  `onvif_unreachable` (connection failure), `onvif_failed` (anything else, a
-  device that renews the subscription and answers no pull included).
-  It is deleted when a pull succeeds again, when no sensor listens any more,
-  while another device answers at the address of the entry, when the entry no
-  longer has a camera account, and when the entry is removed.
+- Once the attempts have kept failing for 120 s (`_REPAIR_AFTER`), usually at
+  the fifth failure in a row, a repair issue `onvif_unavailable_<entry_id>` is
+  raised (warning, not fixable), with the translation key that explains the
+  last failure: `onvif_auth` (refused camera account), `onvif_unsupported` (no
+  event service), `onvif_unreachable` (connection failure), `onvif_failed`
+  (anything else, a device that renews the subscription and answers no pull
+  included). A connection failure met while the root coordinator does not
+  reach the device either neither raises it nor changes it, and starts the 120
+  s again: the outage is that of the whole device, which `device_unreachable`
+  reports once it lasts. The refreshes missed one at a time do not start them
+  again. An issue already raised stays, so that one the user ignored does not
+  come back after each outage, even when the outage reloads the entry. It is
+  deleted when a pull succeeds again, when no sensor listens any more, while
+  another device answers at the address of the entry, when the entry no longer
+  has a camera account, and when the entry is removed.
 
 **Stopping.** When the task ends, the subscription is cancelled within 3 s
 (`_STOP_TIMEOUT`), so that neither the unload nor the stop of Home Assistant

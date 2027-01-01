@@ -1,10 +1,12 @@
 """Clock synchronisation of a Tapo / Kasa config entry.
 
 A device kept off the internet cannot reach a time server, and its clock
-drifts away from the real time, which dates its recordings, its events and
-the schedules it runs wrongly. With the time_sync option, the clock of the
-device is set from the one of Home Assistant when the entry is set up, then
-every hour.
+drifts away from the real time, which dates its recordings, its events and the
+schedules it runs wrongly. With the time_sync option, the clock of the device
+is set from the one of Home Assistant when the entry is set up, then every
+hour and each time the device answers again after an outage: a device that
+lost its power may restart with a wrong clock. A failed setting is tried again
+after a minute, then less and less often, up to every hour.
 
 A camera takes the time through ONVIF only, under the camera account: the
 control channel of the camera vocabulary only sets the time zone. An entry
@@ -25,11 +27,10 @@ address of the entry, whose clock is left alone. The clock button of the
 device sets the clock once, through the same helpers, whatever the option says.
 """
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from functools import partial
 import logging
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
@@ -48,6 +49,7 @@ from .client import (
 )
 from .const import CONF_TIME_SYNC, DEFAULT_TIME_SYNC, DOMAIN
 from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
+from .retry import TapoKasaRetry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,10 +57,22 @@ _LOGGER = logging.getLogger(__name__)
 # device clock to stay below a second or two.
 _SYNC_INTERVAL: Final = 3600
 
+# Seconds to wait before a failed setting is tried again, by number of failures
+# in a row since the device last came back; the last delay repeats while the
+# failures last.
+_RETRY_DELAYS: Final = (60, 120, 240, 480, 960, 1920, _SYNC_INTERVAL)
 
-async def async_set_clock(client: TapoKasaOnvifClient) -> None:
-    """Set the clock of a device to the current time of Home Assistant."""
-    await client.async_set_time(dt_util.utcnow())
+
+async def async_set_clock(
+    entry: TapoKasaConfigEntry, client: TapoKasaOnvifClient
+) -> None:
+    """Set the clock of the device of an entry to the time of Home Assistant."""
+    events = entry.runtime_data.events
+    if TYPE_CHECKING:
+        # An entry that reaches its device through ONVIF has both.
+        assert events is not None
+    async with events.async_setting_clock():
+        await client.async_set_time(dt_util.utcnow())
 
 
 def sets_own_clock(info: TapoKasaDeviceInfo) -> bool:
@@ -95,26 +109,30 @@ async def _async_keep_clock(
     root: TapoKasaCoordinator,
     set_clock: Callable[[], Awaitable[None]],
 ) -> None:
-    """Set the clock of the device now, then every hour, until cancelled."""
+    """Set the clock of the device now, every hour and after each outage."""
     failing = False
-    while True:
-        try:
-            if root.displaced:
-                raise TapoKasaOtherDeviceError
-            await set_clock()
-        except TapoKasaError as err:
-            _LOGGER.log(
-                logging.DEBUG if failing else logging.WARNING,
-                "Clock of %s not set: %s",
-                entry.title,
-                err,
-            )
-            failing = True
-        else:
-            if failing:
-                _LOGGER.info("Clock of %s is set again", entry.title)
-            failing = False
-        await asyncio.sleep(_SYNC_INTERVAL)
+    with TapoKasaRetry(root.async_listen_recovery, _RETRY_DELAYS) as retry:
+        while True:
+            try:
+                if root.displaced:
+                    raise TapoKasaOtherDeviceError
+                await set_clock()
+            except TapoKasaError as err:
+                _LOGGER.log(
+                    logging.DEBUG if failing else logging.WARNING,
+                    "Clock of %s not set: %s",
+                    entry.title,
+                    err,
+                )
+                failing = True
+                delay = retry.async_failed()
+            else:
+                if failing:
+                    _LOGGER.info("Clock of %s is set again", entry.title)
+                failing = False
+                retry.async_succeeded()
+                delay = _SYNC_INTERVAL
+            await retry.async_wait(delay)
 
 
 @callback
@@ -127,7 +145,7 @@ def async_start_clock(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
     if sets_own_clock(info):
         set_clock = partial(async_set_hub_clock, root)
     elif (factory := runtime.onvif) is not None:
-        set_clock = partial(async_set_clock, factory())
+        set_clock = partial(async_set_clock, entry, factory())
     else:
         _LOGGER.warning(
             "Clock of %s cannot be set: it needs the camera account of a mains"

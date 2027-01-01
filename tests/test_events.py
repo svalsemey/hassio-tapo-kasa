@@ -26,6 +26,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaOnvifDetection,
 )
 from custom_components.tapo_kasa.const import CONF_STREAM_PASSWORD, DOMAIN
+from custom_components.tapo_kasa.coordinator import TapoKasaCoordinator
 from custom_components.tapo_kasa.events import (
     _IDLE_PAUSE,
     TapoKasaDetectionUpdate,
@@ -131,8 +132,10 @@ BESIDE_ANOTHER_CLIENT: Final = {
 # Time of a message by the clock of the camera, long after the subscription.
 LATER: Final = "2026-12-20T13:00:00Z"
 
-# Delays in seconds before the attempts that follow a failure, in order.
+# Delays in seconds before the attempts that follow a failure, in order, up to
+# the one that raises the repair issue, then the longer ones.
 RETRY_DELAYS: Final = (10, 20, 40, 80)
+LONG_DELAYS: Final = (160, 320, 600)
 
 # Fixtures of the devices that serve no ONVIF event: the devices of the SMART
 # dialect and the hubs, which relay no stream of their cameras.
@@ -849,7 +852,7 @@ async def test_longest_retry_delay(
     await setup_integration(hass, mock_config_entry)
     await until(partial(failed, caplog, 1))
 
-    for count, delay in enumerate((*RETRY_DELAYS, 160, 320, 600), 2):
+    for count, delay in enumerate((*RETRY_DELAYS, *LONG_DELAYS), 2):
         await _advance(hass, freezer, delay)
         await until(partial(failed, caplog, count))
     await _advance(hass, freezer, 599)
@@ -857,6 +860,349 @@ async def test_longest_retry_delay(
 
     await _advance(hass, freezer, 1)
     await until(partial(failed, caplog, 9))
+
+
+def _cut_off(onvif: OnvifWire, attempts: int) -> None:
+    """Let the connection fail at a number of attempts to subscribe."""
+    onvif.fail(
+        "CreatePullPointSubscription",
+        *(ClientConnectionError() for _ in range(attempts)),
+    )
+
+
+async def _miss(root: TapoKasaCoordinator) -> None:
+    """Let the camera miss as many refreshes as its entities need to leave."""
+    for _ in range(2):
+        await root.async_refresh()
+    assert not root.last_update_success
+
+
+@pytest.mark.parametrize(
+    "delays",
+    [
+        pytest.param((), id="short"),
+        pytest.param(RETRY_DELAYS, id="minutes"),
+        pytest.param((*RETRY_DELAYS, *LONG_DELAYS), id="long"),
+    ],
+)
+async def test_detections_back_with_the_camera(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+    delays: tuple[int, ...],
+) -> None:
+    """Test that the detections follow the camera at once after an outage.
+
+    No time passes once the camera answers again, however long the delay under
+    way. The outage is not a failure of the events alone, and raises no issue.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    _cut_off(onvif, len(delays) + 1)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    with missed_refresh(root):
+        await _miss(root)
+        for count, delay in enumerate(delays, 2):
+            await _advance(hass, freezer, delay)
+            await until(partial(failed, caplog, count))
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+    assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
+
+    pulls = Pulls(onvif)
+    await root.async_refresh()
+    await pulls.wait()
+    await pulls.release()
+
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert len(failures(caplog)) == len(delays) + 1
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+
+async def test_events_later_than_the_camera(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera whose events stay out of reach once it is back.
+
+    The delays start again from the first one, and the failures of the outage do
+    not count for the repair issue. The outage is logged once.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    outage = (*RETRY_DELAYS, LONG_DELAYS[0])
+    _cut_off(onvif, len(outage) + 1 + len(RETRY_DELAYS) + 1)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+    with missed_refresh(root):
+        await _miss(root)
+        for count, delay in enumerate(outage, 2):
+            await _advance(hass, freezer, delay)
+            await until(partial(failed, caplog, count))
+
+    await root.async_refresh()
+    await until(partial(failed, caplog, len(outage) + 2))
+    for count, delay in enumerate(RETRY_DELAYS, len(outage) + 3):
+        assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+        await _advance(hass, freezer, delay - 1)
+        assert len(failures(caplog)) == count - 1
+        await _advance(hass, freezer, 1)
+        await until(partial(failed, caplog, count))
+
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_unreachable"
+    assert failures(caplog).count(logging.WARNING) == 1
+
+
+async def test_camera_back_during_an_attempt(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that an attempt the return of the camera overtakes is followed at once.
+
+    It started while the camera was still away, and fails after its return.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    attempt = onvif.hold("CreatePullPointSubscription")
+    _cut_off(onvif, 1)
+    await setup_integration(hass, mock_config_entry)
+    await until(lambda: "CreatePullPointSubscription" in onvif.waiting)
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+    with missed_refresh(root):
+        await _miss(root)
+    await root.async_refresh()
+    assert not failures(caplog)
+
+    pulls = Pulls(onvif)
+    attempt.set()
+    await pulls.wait()
+    await pulls.release()
+
+    assert failures(caplog) == [logging.WARNING]
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+
+async def test_ignored_issue_through_an_outage(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that an outage leaves the repair issue the user ignored as it is."""
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    onvif.fail("CreatePullPointSubscription", *(500 for _ in range(5)))
+    _cut_off(onvif, 2)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    for count, delay in enumerate(RETRY_DELAYS, 2):
+        await _advance(hass, freezer, delay)
+        await until(partial(failed, caplog, count))
+    ir.async_ignore_issue(hass, DOMAIN, ISSUE_ID, True)
+    ignored = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert ignored.translation_key == "onvif_failed"
+    assert ignored.dismissed_version is not None
+
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+    with missed_refresh(root):
+        await _miss(root)
+        await _advance(hass, freezer, LONG_DELAYS[0])
+        await until(partial(failed, caplog, 6))
+    await root.async_refresh()
+    await until(partial(failed, caplog, 7))
+
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) == ignored
+
+
+async def test_ignored_issue_through_a_reload(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the repair issue the user ignored stays so while the events fail.
+
+    An outage reloads the entry of a camera a hub relays as well. The issue goes
+    once the events work.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    attempts = len(RETRY_DELAYS) + 1
+    onvif.fail("CreatePullPointSubscription", *(500 for _ in range(attempts + 1)))
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    for count, delay in enumerate(RETRY_DELAYS, 2):
+        await _advance(hass, freezer, delay)
+        await until(partial(failed, caplog, count))
+    ir.async_ignore_issue(hass, DOMAIN, ISSUE_ID, True)
+    ignored = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert ignored.dismissed_version is not None
+
+    assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
+    await until(partial(failed, caplog, attempts + 1))
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) == ignored
+
+    pulls = Pulls(onvif)
+    await _advance(hass, freezer, RETRY_DELAYS[0])
+    await pulls.wait()
+    await pulls.release()
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+
+async def test_issue_despite_missed_refreshes(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a camera without events that misses a refresh now and then.
+
+    Each return of the camera starts the delays again, but not the time after which
+    the repair issue is raised, since the camera never left.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    rounds = 4
+    _cut_off(onvif, 2 * rounds + 1)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    for count in range(2, 2 * rounds + 1, 2):
+        assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+        with missed_refresh(root):
+            await root.async_refresh()
+        assert root.last_update_success
+        await root.async_refresh()
+        await until(partial(failed, caplog, count))
+        await _advance(hass, freezer, 30)
+        await until(partial(failed, caplog, count + 1))
+
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_unreachable"
+
+
+async def test_failures_long_apart(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the time the events worked is not counted as a time they failed."""
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    onvif.fail("CreatePullPointSubscription", 500)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    pulls = Pulls(onvif)
+    await _advance(hass, freezer, RETRY_DELAYS[0])
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls, count=sum(RETRY_DELAYS) // HELD + 1)
+
+    onvif.fail("CreatePullPointSubscription", 500)
+    onvif.expire()
+    await pulls.release(wait=False)
+    await until(partial(failed, caplog, 2))
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+
+async def test_failures_around_another_device(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that the time another device answered is not counted as failures."""
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    onvif.fail("CreatePullPointSubscription", 500, 500)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    with fake_device.displaced():
+        await root.async_refresh()
+        freezer.tick(sum(RETRY_DELAYS))
+    await root.async_refresh()
+    await until(partial(failed, caplog, 2))
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+
+async def test_first_answers_after_an_outage(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that an error of a camera that starts raises no issue by itself.
+
+    Its events answer before the coordinator finds it back. The issue is raised once
+    such errors last.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    attempts = len(RETRY_DELAYS) + 1
+    _cut_off(onvif, attempts)
+    onvif.fail("CreatePullPointSubscription", 503, 503)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    with missed_refresh(root):
+        await _miss(root)
+        for count, delay in enumerate((*RETRY_DELAYS, LONG_DELAYS[0]), 2):
+            await _advance(hass, freezer, delay)
+            await until(partial(failed, caplog, count))
+        assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+        await _advance(hass, freezer, LONG_DELAYS[1])
+        await until(partial(failed, caplog, attempts + 2))
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is not None
+
+
+async def test_refused_account_told_through_an_outage(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that what the events answer is told while nothing else answers.
+
+    The logins of a camera may be suspended while it refuses the camera account.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    onvif.password = "another-camera-password"
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(failed, caplog, 1))
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    with missed_refresh(root):
+        await _miss(root)
+        for count, delay in enumerate(RETRY_DELAYS, 2):
+            await _advance(hass, freezer, delay)
+            await until(partial(failed, caplog, count))
+
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_auth"
 
 
 async def test_unload_with_silent_camera(

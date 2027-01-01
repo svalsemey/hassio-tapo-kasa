@@ -17,7 +17,7 @@ described in [camera-hubs.md](camera-hubs.md), and this document only points
 out where they differ when a child of the smart dialect is paired with them.
 The Tapo H110 IR hub is described in [ir-hubs.md](ir-hubs.md).
 
-**Status: Supported.** Version 0.1.0 of the integration sets up an H100, a
+**Status: Supported.** Version 0.1.1 of the integration sets up an H100, a
 KH100 or the sub-GHz side of an H110 from its address, whichever of AES,
 KLAP or TPAP its firmware uses, and gives the hub and every sub-GHz child it
 relays for entities of their own (see
@@ -1497,7 +1497,7 @@ read in full that holds them.
 
 **Status of the H100 and KH100: Supported**, and of the sub-GHz side of the
 H110 (its infrared side is described in [ir-hubs.md](ir-hubs.md)). Each
-line below was checked in the code of version 0.1.0.
+line below was checked in the code of version 0.1.1.
 
 | Feature | Status | Where | Behaviour |
 |---|---|---|---|

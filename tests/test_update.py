@@ -889,6 +889,38 @@ async def test_install_hub_camera(
     assert hass.states.get(HUB_CAMERA_ENTITY).state == STATE_OFF
 
 
+@pytest.mark.usefixtures("clock", "init_integration")
+async def test_install_renamed(
+    freezer: FrozenDateTimeFactory,
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that an installation is followed to its end under another entity ID."""
+    renamed = "update.entrance"
+    await _offer(hass, freezer, fake_device)
+    before, after = (
+        _identity(fake_device, version) for version in (INSTALLED, OFFERED)
+    )
+
+    def rename(_params: Any) -> JsonObject:
+        """Rename the entity while the camera still runs the former firmware."""
+        entity_registry.async_update_entity(CAMERA_ENTITY, new_entity_id=renamed)
+        return before
+
+    fake_device.set("getDeviceInfo", [rename, REFUSED, after])
+
+    await _install(hass)
+    await hass.async_block_till_done()
+    await advance(hass, freezer)
+
+    assert fake_device.writes() == [INSTALL]
+    assert hass.states.get(CAMERA_ENTITY) is None
+    state = hass.states.get(renamed)
+    assert state.state == STATE_OFF
+    assert state.attributes[ATTR_INSTALLED_VERSION] == OFFERED
+
+
 @pytest.mark.usefixtures("clock")
 async def test_install_interrupted(
     freezer: FrozenDateTimeFactory,

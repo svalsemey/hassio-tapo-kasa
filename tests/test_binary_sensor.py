@@ -498,6 +498,24 @@ async def test_instantaneous_detection_marked_initialized(
     assert hass.states.get(entity_id).state == state
 
 
+async def test_instantaneous_detection_renamed(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+    pulls: Pulls,
+) -> None:
+    """Test that a detection still turns off after its delay under another entity ID."""
+    renamed = "binary_sensor.entrance"
+    await pulls.release(line_crossing("true"))
+
+    entity_registry.async_update_entity(LINE_CROSSING, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    assert hass.states.get(renamed).state == STATE_ON
+
+    await _advance(hass, freezer, 30)
+    assert hass.states.get(renamed).state == STATE_OFF
+
+
 async def test_reported_end_of_instantaneous_detection(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, pulls: Pulls
 ) -> None:

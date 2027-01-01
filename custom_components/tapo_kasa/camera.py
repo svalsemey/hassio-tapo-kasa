@@ -389,16 +389,6 @@ class TapoKasaCamera(TapoKasaEntity, Camera):
         return super().available and (self.stream is None or self.stream.available)
 
     @override
-    async def async_prepare_to_add_to_hass(self) -> None:
-        """Let the camera play its stream, which Home Assistant asks for as it adds it.
-
-        A camera that gets another entity ID leaves Home Assistant and is added
-        again.
-        """
-        await super().async_prepare_to_add_to_hass()
-        self._left = False
-
-    @override
     async def async_added_to_hass(self) -> None:
         """Listen to the reads of the settings the camera shows as well.
 

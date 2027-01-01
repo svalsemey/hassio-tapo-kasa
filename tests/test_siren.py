@@ -1337,6 +1337,26 @@ async def test_manual_alarm_for_its_duration(
 
 
 @pytest.mark.usefixtures("init_integration")
+async def test_manual_alarm_renamed(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that a timed manual alarm still ends under another entity ID."""
+    renamed = "siren.entrance"
+    fake_device.set("do", {"timer": TIMER})
+    await _switch(hass, SERVICE_TURN_ON, CAMERA_SIREN)
+
+    entity_registry.async_update_entity(CAMERA_SIREN, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    assert hass.states.get(renamed).state == STATE_ON
+
+    await advance(hass, freezer, timedelta(seconds=TIMER + 1))
+    assert hass.states.get(renamed).state == STATE_OFF
+
+
+@pytest.mark.usefixtures("init_integration")
 async def test_manual_alarm_stopped_before_its_end(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, fake_device: FakeDevice
 ) -> None:

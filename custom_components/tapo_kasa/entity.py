@@ -673,6 +673,21 @@ class TapoKasaEntity(CoordinatorEntity[TapoKasaCoordinator]):
     # options known here, which need no bound on their number.
     _most_options: int | None = _MOST_OPTIONS
 
+    @override
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Have the entities of each class stay in place under another entity ID.
+
+        Until Home Assistant 2027.11, an entity is otherwise removed then added again,
+        which ends what it has under way, such as a playback or the wait of an
+        installation: a class with a hook of its own for the addition or the removal
+        of an entity has to define async_entity_id_changed as well. What an entity
+        does never depends on its entity ID.
+        """
+        super().__init_subclass__(**kwargs)
+        cls.async_entity_id_changed = (  # type: ignore[method-assign]
+            cls.async_entity_id_changed
+        )
+
     def __init__(
         self,
         coordinator: TapoKasaCoordinator,

@@ -100,15 +100,17 @@ updates; those of this guide belong in its last section.
 - The `version` of `manifest.json` is raised only by a commit changing the
   behavior of the integration, or its requirements to fix a vulnerability or an
   incompatibility; its release then takes the matching `vX.Y.Z` tag.
-- The checks of a pull request must pass before its merge, by squash.
+- The checks of a pull request must pass before its merge, by squash, on a branch
+  up to date with `main`.
 
 ## Releases
 
 1. Wait until the checks of the last commit of `main` have passed.
 2. Draft a release whose tag is `v` followed by the `version` of
    `manifest.json`, write its notes, and save it as a draft.
-3. Run the Release workflow by hand on `main`: it checks the versions, adds the
-   archive to the draft and publishes it, which creates the tag.
+3. Run the Release workflow by hand on `main`: it checks the workflows of the
+   commit and the versions, adds the archive to the draft and publishes it, which
+   creates the tag.
 
 ## Specific to this integration
 

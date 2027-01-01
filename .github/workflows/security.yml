@@ -22,7 +22,8 @@ jobs:
     name: Security
     permissions:
       contents: read
+      pull-requests: read
       security-events: write
-    uses: svalsemey/hassio-harness/.github/workflows/security.yml@084197f68b704f7f964dd3cceea1d4129f350de6 # v1.2.5
+    uses: svalsemey/hassio-harness/.github/workflows/security.yml@9b1d0476b89844687d0143be46728bf433027f9a # v1.2.6
     with:
       domain: tapo_kasa

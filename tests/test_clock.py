@@ -28,7 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .conftest import missed_refresh, setup_integration
-from .fake_device import FakeCall, FakeDevice
+from .fake_device import FakeCall, FakeDevice, FakeResult
 from .test_events import (
     EVENTS_LOGGER,
     MOTION,
@@ -57,6 +57,9 @@ RETRY_DELAYS: Final = (60, 120, 240, 480, 960, 1920, INTERVAL)
 
 # Offset from UTC, in minutes, and time zone the SMART hub answers.
 HUB_ZONE: Final = {"time_diff": 60, "region": "Europe/Paris"}
+
+# Offset and time zone picked in the Tapo app while the entry runs.
+OTHER_ZONE: Final = {"time_diff": -300, "region": "America/New_York"}
 
 
 @pytest.fixture(name="platforms")
@@ -223,6 +226,48 @@ async def test_hub_clock_set_after_an_outage(
     await root.async_refresh()
 
     await until(lambda: hub_settings(fake_device) == 2)
+
+
+@pytest.mark.parametrize("fixture_name", ["hub_h100"])
+@pytest.mark.parametrize("stream_account", [False])
+@pytest.mark.usefixtures("freezer")
+@pytest.mark.parametrize(
+    ("answer", "zones"),
+    [
+        pytest.param(OTHER_ZONE, [HUB_ZONE, OTHER_ZONE], id="other_zone"),
+        pytest.param(-1002, [HUB_ZONE], id="refused"),
+    ],
+)
+async def test_hub_zone_read_before_the_clock_is_set(
+    hass: HomeAssistant,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    answer: FakeResult,
+    zones: list[dict[str, Any]],
+) -> None:
+    """Test a zone changed in the Tapo app since the hourly read of the clock.
+
+    The clock is set with the zone the hub has now, and left alone when the
+    hub does not tell it. The first setting made the clock due, so it is read
+    before the zone changes: no refresh brings the new one.
+    """
+    await setup_integration(hass, mock_config_entry)
+    await until(lambda: hub_settings(fake_device) == 1)
+    root = mock_config_entry.runtime_data.coordinators[fake_device.device_id]
+    await root.async_refresh()
+    reads = len(fake_device.requests("get_device_time"))
+    fake_device.set("get_device_time", answer)
+
+    with missed_refresh(root):
+        await root.async_refresh()
+    await root.async_refresh()
+    await until(lambda: len(fake_device.requests("get_device_time")) > reads)
+    await async_settle()
+
+    now = int(dt_util.utcnow().timestamp())
+    assert [call.params for call in fake_device.requests("set_device_time")] == [
+        {"timestamp": now} | zone for zone in zones
+    ]
 
 
 @pytest.mark.parametrize(("platforms", "options"), [([Platform.BINARY_SENSOR], {})])

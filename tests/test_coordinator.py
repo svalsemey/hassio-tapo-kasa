@@ -232,16 +232,15 @@ UNSCANNED_DECLARATIONS: Final = frozenset({"SHARED_QUERIES", "COMPANION_QUERIES"
 # that come with it.
 ENTITY_READS: Final = frozenset(
     {
+        ("entity.py", "reboot_request", catalog.REBOOT_SCHEDULE),
         ("light.py", None, catalog.NIGHT_LIGHT),
         ("media_player.py", "_has_music", catalog.MUSIC_CONFIG),
         ("media_player.py", "_tracks", catalog.MUSIC_LIST),
         ("select.py", "_quick_responses", catalog.QUICK_RESPONSES),
-        ("select.py", "_reboot_choices", catalog.REBOOT_SCHEDULE),
         ("select.py", "_reports_linkage", catalog.LENS_LINKAGE),
         ("siren.py", None, catalog.HUB_SIREN_STATUS),
         ("switch.py", "_alarm_events", catalog.ALERT_EVENT_TYPES),
-        ("switch.py", "_child_motion_params", catalog.MOTION_DETECTION),
-        ("switch.py", "_reboot_params", catalog.REBOOT_SCHEDULE),
+        ("switch.py", "_child_motion_request", catalog.MOTION_DETECTION),
         ("update.py", None, catalog.FIRMWARE_LATEST),
         ("update.py", None, catalog.SMART_LATEST_FW),
         ("update.py", "_camera_auto_update", catalog.AUTO_UPGRADE),

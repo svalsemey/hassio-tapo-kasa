@@ -356,6 +356,15 @@ REBOOT_SCHEDULE: Final = TapoKasaQuery(
     children=False,
 )
 
+# Path of the schedule of that restart inside its read and its write, and its
+# member that holds the time of the last restart, which the device only reports.
+REBOOT_SECTION: Final = ("timing_reboot", "reboot")
+LAST_REBOOT: Final = "last_reboot_time"
+
+# Member of the schedule of a restart or of an automatic update that spreads its
+# start, which the device takes as a number even when it reports a text.
+START_SPREAD: Final = "random_range"
+
 # Status LED of the device.
 LED: Final = TapoKasaQuery(
     key="led",
@@ -1590,13 +1599,20 @@ def chime_ringtone(snapshot: TapoKasaSnapshot, mac: str) -> JsonObject | None:
     )
 
 
-def rewrite(method: str, current: Mapping[str, Any], **changes: Any) -> TapoKasaRequest:
+def rewrite(
+    method: str, *path: str, current: Mapping[str, Any], changes: Mapping[str, Any]
+) -> TapoKasaRequest:
     """Return the request that writes a settings object with some members changed.
 
     Some settings are written as the whole object the device answered, the
-    members not changed included, since the device resets those left out.
+    members not changed included, since the device resets those left out. The
+    object sits at the path inside the parameters; without a path, it is the
+    parameters themselves.
     """
-    return TapoKasaRequest(method=method, params={**current, **changes})
+    whole = {**current, **changes}
+    return TapoKasaRequest(
+        method=method, params=nest(*path, value=whole) if path else whole
+    )
 
 
 def device_settings(**values: Any) -> TapoKasaRequest:

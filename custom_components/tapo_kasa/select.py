@@ -28,7 +28,9 @@ paired with a hub, a section that current firmware reads with or without the
 ranges it accepts, and the same section read through the only method older
 firmware has, which also writes it through a native verb. The first place
 that holds the settings decides how its mode and sound are read and written;
-a section is written whole, as the devices are only known to accept it so.
+a section is written whole, read again just before, as the devices are only
+known to accept it so. The schedule of the automatic reboot is written whole
+in the same way.
 
 A setting a multi-lens camera keeps per lens is written for its main lens,
 which stands for the device, except the light frequency, which the camera
@@ -97,9 +99,9 @@ from .entity import (
     chime_doorbells,
     has_white_lamp,
     is_child,
-    main_lens,
     presets,
     privacy_off,
+    reboot_request,
     whole_number,
 )
 from .failures import QUICK_RESPONSE_UNKNOWN
@@ -258,13 +260,13 @@ _LENS_LINKAGES: Final = {
     TapoKasaLensLinkage.FIXED_VIEW: {"enabled": "on", "linkage_type": 1},
 }
 
-# Start times of the automatic reboot offered, every half hour of the day.
-_REBOOT_TIMES: Final = tuple(
-    f"{minutes // 60:02}:{minutes % 60:02}" for minutes in range(0, 24 * 60, 30)
-)
-
-# Member of the reboot schedule that only reports the last reboot.
-_LAST_REBOOT: Final = "last_reboot_time"
+# Start times of the automatic reboot offered, every half hour of the day, each
+# as it is written.
+_REBOOT_TIMES: Final = {
+    f"{hour:02}:{minute:02}": f"{hour:02}:{minute:02}:00"
+    for hour in range(24)
+    for minute in (0, 30)
+}
 
 # Alarm mode -> the functions of the alarm it uses.
 _ALARM_FUNCTIONS: Final = {
@@ -351,33 +353,29 @@ class TapoKasaSelectEntityDescription(
 
     The method writes what an option carries the way the write description
     tells, unless the option carries a whole request, which is sent as it
-    is. native_fn, when given, tells from the snapshot whether the request is
-    a native verb. With keep_shown, picking the option shown writes nothing.
+    is. With keep_shown, picking the option shown writes nothing.
     stale_errors are the translation keys of the failures by which the
     device tells that the option picked no longer exists: the device is then
     read again, which brings the options it has.
     """
 
-    native_fn: Callable[[TapoKasaSnapshot], bool] | None = None
     keep_shown: bool = False
     stale_errors: frozenset[str] = frozenset()
 
-    def option_request(
-        self, choice: Any, member: str | None, lens: int | None
+    @override
+    def write_request(
+        self,
+        snapshot: TapoKasaSnapshot,
+        value: Any,
+        member: str | None = None,
+        lens: int | None = None,
     ) -> TapoKasaRequest:
-        """Return the request that writes what an option carries.
-
-        The lens is the main lens of a multi-lens camera, None otherwise.
-        """
+        """Return the request that writes what an option carries."""
         return (
-            choice
-            if isinstance(choice, TapoKasaRequest)
-            else self.request(choice, member, lens)
+            value
+            if isinstance(value, TapoKasaRequest)
+            else super().write_request(snapshot, value, member, lens)
         )
-
-    def is_native(self, snapshot: TapoKasaSnapshot) -> bool:
-        """Tell whether the write is a native verb for a device."""
-        return self.native if self.native_fn is None else self.native_fn(snapshot)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -390,6 +388,57 @@ class _AlarmSettings:
     section: JsonObject
     # Label of each sound the alarm can play -> its name or code on the wire.
     sounds: Mapping[str, str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class TapoKasaAlarmSelectEntityDescription(TapoKasaSelectEntityDescription):
+    """Describe a select of one setting of the alarm of a camera.
+
+    read_fn finds the alarm settings and changes_fn gives the changes an
+    option makes to them. Flat settings are written member by member. A
+    section is written whole with the changes, through the method of the
+    description for current firmware, and through the native verb for older
+    firmware.
+    """
+
+    changes_fn: Callable[[_AlarmSettings, Any], JsonObject]
+
+    @override
+    def is_native(self, snapshot: TapoKasaSnapshot) -> bool:
+        """Tell whether the alarm settings are written through a native verb."""
+        return self.rewritten(snapshot) is catalog.ALARM_INFO
+
+    @override
+    def rewritten(self, snapshot: TapoKasaSnapshot) -> TapoKasaQuery | None:
+        """Return the read of the alarm section, None for flat settings."""
+        alarm = self.read(snapshot)
+        return (
+            None
+            if alarm is None or alarm.source is catalog.ALARM_CONFIG
+            else alarm.source
+        )
+
+    @override
+    def write_request(
+        self,
+        snapshot: TapoKasaSnapshot,
+        value: Any,
+        member: str | None = None,
+        lens: int | None = None,
+    ) -> TapoKasaRequest:
+        """Return the request that makes the changes of an option."""
+        alarm = self.read(snapshot)
+        changes = self.changes_fn(alarm, value)
+        if alarm.source is catalog.ALARM_CONFIG:
+            return TapoKasaRequest(
+                method="setAlarmConfig", params={"msg_alarm": changes}
+            )
+        return catalog.rewrite(
+            "set" if self.is_native(snapshot) else self.method,
+            *catalog.ALARM_SECTION,
+            current=alarm.section,
+            changes=changes,
+        )
 
 
 def _option_of[OptionT: StrEnum](
@@ -568,15 +617,20 @@ def _reboot_option(time: Any) -> str | None:
     )
 
 
-def _reboot_choices(snapshot: TapoKasaSnapshot, _value: Any) -> dict[str, Any]:
-    """Return the start times of the automatic reboot, each with its schedule.
+def _reboot_choices(_snapshot: TapoKasaSnapshot, _value: Any) -> Mapping[str, str]:
+    """Return the start times of the automatic reboot, each as it is written.
 
-    The schedule is written whole, as read, apart from its time and from the
-    member that only reports the last reboot.
+    They are times, shown as they are, where the options of wire are keys
+    with a translation.
     """
-    schedule = snapshot.get(catalog.REBOOT_SCHEDULE, "timing_reboot", "reboot") or {}
-    kept = {key: value for key, value in schedule.items() if key != _LAST_REBOOT}
-    return {time: kept | {"time": f"{time}:00"} for time in _REBOOT_TIMES}
+    return _REBOOT_TIMES
+
+
+def _reboot_time_request(
+    snapshot: TapoKasaSnapshot, _member: str | None, time: str
+) -> TapoKasaRequest:
+    """Return the request that sets the time of the automatic reboot."""
+    return reboot_request(snapshot, time=time)
 
 
 def _linkage_option(state: JsonObject) -> str | None:
@@ -692,30 +746,6 @@ def _alarm_sound_member(alarm: _AlarmSettings) -> str:
     return "siren_type" if alarm.source is catalog.ALARM_CONFIG else catalog.ALARM_TYPE
 
 
-def _alarm_write(alarm: _AlarmSettings, changes: JsonObject) -> Any:
-    """Return what the write of changes to the alarm settings of a camera carries.
-
-    Flat settings are written member by member. A section is written whole
-    with the changes, through the method of the description for current
-    firmware, and through the native verb for older firmware.
-    """
-    if alarm.source is catalog.ALARM_CONFIG:
-        return TapoKasaRequest(method="setAlarmConfig", params={"msg_alarm": changes})
-    section = alarm.section | changes
-    if alarm.source is catalog.ALARM_INFO:
-        return TapoKasaRequest(
-            method="set", params=catalog.nest(*catalog.ALARM_SECTION, value=section)
-        )
-    return section
-
-
-def _legacy_alarm(snapshot: TapoKasaSnapshot) -> bool:
-    """Tell whether the alarm settings of a camera are written through a native verb."""
-    return (
-        alarm := _alarm(snapshot)
-    ) is not None and alarm.source is catalog.ALARM_INFO
-
-
 def _alarm_mode_option(alarm: _AlarmSettings) -> str | None:
     """Return the alarm mode the settings of a camera stand for.
 
@@ -739,7 +769,9 @@ def _alarm_mode_option(alarm: _AlarmSettings) -> str | None:
     )
 
 
-def _alarm_mode_changes(section: JsonObject, functions: tuple[str, ...]) -> JsonObject:
+def _alarm_mode_changes(
+    alarm: _AlarmSettings, functions: tuple[str, ...]
+) -> JsonObject:
     """Return the changes to the alarm settings of a camera that select its functions.
 
     The sound function keeps the name the camera gives it, siren on cameras
@@ -747,6 +779,7 @@ def _alarm_mode_changes(section: JsonObject, functions: tuple[str, ...]) -> Json
     it. Switching the alarm off keeps the functions it uses, or names both
     when it uses none, since the devices drop a mode that names no function.
     """
+    section = alarm.section
     named = section.get("alarm_mode") or ()
     sound = (
         "sound"
@@ -770,8 +803,8 @@ def _alarm_mode_changes(section: JsonObject, functions: tuple[str, ...]) -> Json
 
 def _alarm_mode_choices(
     snapshot: TapoKasaSnapshot, alarm: _AlarmSettings
-) -> dict[str, Any]:
-    """Return the alarm modes a camera offers, each with its write.
+) -> dict[str, tuple[str, ...]]:
+    """Return the alarm modes a camera offers, each with the functions it uses.
 
     Current firmware that lists the functions of its alarm offers the modes
     that use them only.
@@ -782,7 +815,7 @@ def _alarm_mode_choices(
         else None
     )
     return {
-        option: _alarm_write(alarm, _alarm_mode_changes(alarm.section, functions))
+        option: functions
         for option, functions in _ALARM_FUNCTIONS.items()
         if not isinstance(supported, list)
         or all(function in supported for function in functions)
@@ -810,13 +843,14 @@ def _alarm_sound_option(alarm: _AlarmSettings) -> str | None:
 
 def _alarm_sound_choices(
     _snapshot: TapoKasaSnapshot, alarm: _AlarmSettings
-) -> dict[str, Any]:
-    """Return the sounds the alarm of a camera can play, each with its write."""
-    member = _alarm_sound_member(alarm)
-    return {
-        label: _alarm_write(alarm, {member: sound})
-        for label, sound in alarm.sounds.items()
-    }
+) -> Mapping[str, str]:
+    """Return the sounds the alarm of a camera can play, each in its wire form."""
+    return alarm.sounds
+
+
+def _alarm_sound_changes(alarm: _AlarmSettings, sound: str) -> JsonObject:
+    """Return the change to the alarm settings of a camera that selects a sound."""
+    return {_alarm_sound_member(alarm): sound}
 
 
 @cache
@@ -908,11 +942,12 @@ SELECTS: Final = (
         entity_category=EntityCategory.CONFIG,
         entity_registry_enabled_default=False,
         query=catalog.REBOOT_SCHEDULE,
-        path=("timing_reboot", "reboot", "time"),
+        path=(*catalog.REBOOT_SECTION, "time"),
         value_fn=_reboot_option,
         choices_fn=_reboot_choices,
         method="setReboot",
-        write_path=("timing_reboot", "reboot"),
+        request_fn=_reboot_time_request,
+        rewrite=True,
     ),
     TapoKasaSelectEntityDescription(
         key="day_night_mode",
@@ -950,7 +985,7 @@ SELECTS: Final = (
     ),
     # The alarm settings are read from the first of four places that holds
     # them; the query names the one of current firmware.
-    TapoKasaSelectEntityDescription(
+    TapoKasaAlarmSelectEntityDescription(
         key="alarm_mode",
         translation_key="alarm_mode",
         entity_category=EntityCategory.CONFIG,
@@ -958,11 +993,10 @@ SELECTS: Final = (
         read_fn=_alarm_mode_settings,
         value_fn=_alarm_mode_option,
         choices_fn=_alarm_mode_choices,
+        changes_fn=_alarm_mode_changes,
         method="setAlertConfig",
-        write_path=catalog.ALARM_SECTION,
-        native_fn=_legacy_alarm,
     ),
-    TapoKasaSelectEntityDescription(
+    TapoKasaAlarmSelectEntityDescription(
         key="alarm_sound",
         translation_key="alarm_sound",
         entity_category=EntityCategory.CONFIG,
@@ -970,9 +1004,8 @@ SELECTS: Final = (
         read_fn=_alarm_sound_settings,
         value_fn=_alarm_sound_option,
         choices_fn=_alarm_sound_choices,
+        changes_fn=_alarm_sound_changes,
         method="setAlertConfig",
-        write_path=catalog.ALARM_SECTION,
-        native_fn=_legacy_alarm,
     ),
     TapoKasaSelectEntityDescription(
         key="siren_sound",
@@ -1284,15 +1317,7 @@ class TapoKasaSelect(TapoKasaWriteEntity, TapoKasaBaseSelect):
         if description.keep_shown and option == self.current_option:
             return
         try:
-            await self._async_write(
-                description,
-                description.option_request(
-                    self._choices[option],
-                    self.member,
-                    main_lens(self.coordinator.device.lenses),
-                ),
-                native=description.is_native(self.coordinator.data),
-            )
+            await self._async_set(self._choices[option])
         except HomeAssistantError as err:
             if err.translation_key in description.stale_errors and not is_child(
                 self.coordinator.data

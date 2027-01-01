@@ -10,7 +10,7 @@ detection it tells what it does, the component that announces it, the
 requests that read and write its settings with their members, value ranges
 and encodings, its link to the alarm and to the notifications, the models and
 firmware where it exists with their quirks, and the entities the integration
-gives it, with their status in version 0.1.1.
+gives it, with their status in version 0.1.2.
 
 The alarm a detection can set off (siren and light) is described in
 [alarm.md](alarm.md). The tracking of a detected target by the pan and tilt
@@ -273,8 +273,9 @@ write of the motion section, the position included: `digital_sensitivity`,
 sent back as read, and `sensitivity` as a word. A write of `enabled` alone is
 not applied. When the word is not reported, the integration derives it from
 the number with the bands of `SENSITIVITY_NUMBERS`: up to 20 `low`, up to 50
-`medium`, above `high` (`_child_motion_params` in
-`custom_components/tapo_kasa/switch.py`). Example:
+`medium`, above `high` (`_child_motion_request` in
+`custom_components/tapo_kasa/switch.py`). Both are read again right before the
+write, so that a sensitivity changed since the last refresh is kept. Example:
 
 ```json
 {"method": "setDetectionConfig", "params": {"motion_detection": {"motion_det": {"enabled": "on", "digital_sensitivity": "50", "sensitivity": "medium"}}}}
@@ -300,7 +301,7 @@ and doorbells paired with a hub.
 
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
-| Motion detection on or off | `switch` | `motion_detection` (Motion detection) | Two `motion_detection` descriptions of `SWITCHES` in `custom_components/tapo_kasa/switch.py`: one for devices reached directly (`exists_fn=is_root`, per lens), one for hub children (`exists_fn=is_child`, `params_fn=_child_motion_params`) | Implemented |
+| Motion detection on or off | `switch` | `motion_detection` (Motion detection) | Two `motion_detection` descriptions of `SWITCHES` in `custom_components/tapo_kasa/switch.py`: one for devices reached directly (`exists_fn=is_root`, per lens), one for hub children (`exists_fn=is_child`, `request_fn=_child_motion_request`) | Implemented |
 | Motion sensitivity level | `select` | `motion_detection_sensitivity` (Motion detection sensitivity) | `motion_detection_sensitivity` of `SELECTS` in `custom_components/tapo_kasa/select.py`; writes the word with 20, 50 or 80 | Implemented |
 | Motion digital sensitivity | `number` | `motion_detection_sensitivity` (Motion detection digital sensitivity) | `motion_detection_digital_sensitivity` (description key, translation key `motion_detection_sensitivity`) of `NUMBERS` in `custom_components/tapo_kasa/number.py`; slider 1 to 100 | Implemented (the device also accepts 0, which the slider does not offer) |
 | Motion detection of the camera entity | `camera` | `motion_detection_enabled`, actions `camera.enable_motion_detection` and `camera.disable_motion_detection` | `TapoKasaCamera` in `custom_components/tapo_kasa/camera.py`, which writes through the `motion_detection` switch description | Implemented |
@@ -944,10 +945,11 @@ confirm.
 
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
-| One switch per listed detection | `switch` | `alarm_trigger_motion` (Alarm on motion detection), `alarm_trigger_person` (Alarm on person detection), `alarm_trigger` (Alarm on {member}) for any other name | `alarm_trigger` of `SWITCHES` with `_alarm_event_names`, `_alarm_trigger`, `_alarm_trigger_params` and `_ALARM_TRIGGER_KEYS` in `custom_components/tapo_kasa/switch.py`; disabled by default | Implemented |
+| One switch per listed detection | `switch` | `alarm_trigger_motion` (Alarm on motion detection), `alarm_trigger_person` (Alarm on person detection), `alarm_trigger` (Alarm on {member}) for any other name | `alarm_trigger` of `SWITCHES` with `_alarm_event_names`, `_alarm_trigger`, `_alarm_trigger_request` and `_ALARM_TRIGGER_KEYS` in `custom_components/tapo_kasa/switch.py`; disabled by default | Implemented |
 
-The integration writes the whole list read at the last refresh, with only the
-position of the detection changed.
+The integration reads the list again right before the write, then writes it
+whole with only the position of the detection changed: a trigger changed since
+the last refresh is kept.
 
 ## Models and components
 
@@ -1008,7 +1010,7 @@ components.
 
 ## Integration summary
 
-Status of each detection feature in version 0.1.1. The entities belong to
+Status of each detection feature in version 0.1.2. The entities belong to
 the device of the camera or doorbell; all the setting entities have the
 `config` entity category. The writes go through `TapoKasaWriteEntity` in
 `custom_components/tapo_kasa/entity.py`, which reads the device again after

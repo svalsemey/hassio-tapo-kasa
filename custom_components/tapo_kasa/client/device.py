@@ -1136,6 +1136,14 @@ class TapoKasaDevice:
         self._failures.clear()
         self._due.clear()
 
+    def read_soon(self, query: TapoKasaQuery) -> None:
+        """Make a read due at the next refresh, whatever its interval.
+
+        A read held back after a refusal stays so.
+        """
+        if query not in self._failures:
+            self._due.pop(query, None)
+
     async def async_refresh(
         self, wanted: Collection[TapoKasaQuery] | None = None, *, wait: bool = False
     ) -> TapoKasaSnapshot:
@@ -2358,8 +2366,8 @@ class TapoKasaDevice:
             if method.startswith(_WRITE_PREFIX):
                 read = _READ_PREFIX + method.removeprefix(_WRITE_PREFIX)
                 for query in self._queries:
-                    if query.method == read and query not in self._failures:
-                        self._due.pop(query, None)
+                    if query.method == read:
+                        self.read_soon(query)
         if method == SMART_INSTALL.method:
             self._install_until = monotonic() + _INSTALL_WINDOW
         return result

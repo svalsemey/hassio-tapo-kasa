@@ -255,8 +255,9 @@ Write the whole schedule, as read, with the members changed:
 ### Integration
 
 - `REBOOT_SCHEDULE` (`getReboot`, root only) in `client/catalog.py`, read at every refresh.
-- Switch `auto_reboot` ("Automatic reboot", category configuration) in `custom_components/tapo_kasa/switch.py`: on when `enabled` is `on`; the write is built by `_reboot_params`: `enabled`, then `time` and `day` as read, then `random_range` as a JSON integer when read; members the device does not report are left out.
-- Select `reboot_time` ("Automatic reboot time", category configuration, disabled by default) in `custom_components/tapo_kasa/select.py`: options every 30 minutes from `00:00` to `23:30` (`_REBOOT_TIMES`); the current option is the first five characters of `time` when it is one of them; the write sends the whole schedule as read, without `last_reboot_time`, with `time` set to the option followed by `:00` (`_reboot_choices`); `random_range` then goes back in the type it was read in.
+- Switch `auto_reboot` ("Automatic reboot", category configuration) in `custom_components/tapo_kasa/switch.py`: on when `enabled` is `on`; the write changes `enabled` in the schedule.
+- Select `reboot_time` ("Automatic reboot time", category configuration, disabled by default) in `custom_components/tapo_kasa/select.py`: options every 30 minutes from `00:00` to `23:30` (`_REBOOT_TIMES`); the current option is the first five characters of `time` when it is one of them; the write sets `time` to the option followed by `:00`.
+- Both read the schedule again right before they write it whole (`reboot_request` in `custom_components/tapo_kasa/entity.py`), so that a member changed since the last refresh is kept: the members go back as read, without `last_reboot_time`, and `random_range` as a JSON integer, left out when it is not a number.
 - Sensor `last_automatic_reboot` ("Last automatic reboot", timestamp, diagnostic) in `custom_components/tapo_kasa/sensor.py`, from `last_reboot_time`; 0 or an unreadable number gives no value.
 - The day of the schedule: Not implemented.
 
@@ -851,8 +852,8 @@ Entities of the system functions, all created only when the device reports the v
 | `firmware` | update | none, "Firmware" | `getCloudConfig`, `getFirmwareUpdateStatus`, `getFirmwareAutoUpgradeConfig`, identity | `checkFirmwareVersionByCloud`, `startFirmwareUpgrade` or native `do` `fw_download` | configuration (diagnostic for the chime) | yes | all |
 | `restart` | button | none, "Restart" | identity | `rebootDevice` (`device_reboot` for the chime) | configuration | yes | devices reached directly |
 | `auto_update` | switch | `auto_update`, "Automatic updates" | `auto_upgrade.common.enabled` | `setFirmwareAutoUpgradeConfig` `{"enabled", "random_range": 120}` | configuration | yes | devices reached directly |
-| `auto_reboot` | switch | `auto_reboot`, "Automatic reboot" | `timing_reboot.reboot.enabled` | `setReboot` with `time`, `day`, `random_range` as read | configuration | yes | devices reached directly that answer `getReboot` |
-| `reboot_time` | select | `reboot_time`, "Automatic reboot time" | `timing_reboot.reboot.time` | `setReboot`, whole schedule | configuration | no | same |
+| `auto_reboot` | switch | `auto_reboot`, "Automatic reboot" | `timing_reboot.reboot.enabled` | `setReboot`, whole schedule read again | configuration | yes | devices reached directly that answer `getReboot` |
+| `reboot_time` | select | `reboot_time`, "Automatic reboot time" | `timing_reboot.reboot.time` | `setReboot`, whole schedule read again | configuration | no | same |
 | `last_automatic_reboot` | sensor | `last_automatic_reboot`, "Last automatic reboot" | `timing_reboot.reboot.last_reboot_time` | none | diagnostic | yes | same |
 | `time_zone` | select | `time_zone`, "Time zone" | `system.basic.zone_id` | `setTimezone` | configuration | no | all |
 | `sync_clock` | button | `sync_clock`, "Synchronize clock" | `getClockStatus` (existence) | ONVIF `SetSystemDateAndTime` | configuration | no | mains cameras and doorbells with a camera account |

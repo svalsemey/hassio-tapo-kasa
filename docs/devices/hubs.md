@@ -17,7 +17,7 @@ described in [camera-hubs.md](camera-hubs.md), and this document only points
 out where they differ when a child of the smart dialect is paired with them.
 The Tapo H110 IR hub is described in [ir-hubs.md](ir-hubs.md).
 
-**Status: Supported.** Version 0.1.1 of the integration sets up an H100, a
+**Status: Supported.** Version 0.1.2 of the integration sets up an H100, a
 KH100 or the sub-GHz side of an H110 from its address, whichever of AES,
 KLAP or TPAP its firmware uses, and gives the hub and every sub-GHz child it
 relays for entities of their own (see
@@ -413,7 +413,7 @@ parameters unless stated. Batches of at most five methods in a
 | Method | Params | Effect |
 |---|---|---|
 | `set_device_info` | writable members of `get_device_info`, such as `{"nickname": "<Base64 name>"}` | Renames the hub: a `get_device_info` read afterwards returns the new name. |
-| `set_device_time` | `{"timestamp": <epoch s>, "time_diff": <minutes>, "region": "<IANA zone>"}` (`region` optional) | Sets the clock. To set the time only, send `time_diff` and `region` as last read. Unconfirmed: that a hub applies it; a write followed by `get_device_time` would confirm it. |
+| `set_device_time` | `{"timestamp": <epoch s>, "time_diff": <minutes>, "region": "<IANA zone>"}` (`region` optional) | Sets the clock. To set the time only, send `time_diff` and `region` as read right before. Unconfirmed: that a hub applies it; a write followed by `get_device_time` would confirm it. |
 | `set_led_info` | the whole object read with `get_led_info`, with `led_rule` changed (`always`, `never` or `night_mode`) | LED rule. Sending only `led_rule` is not known to work; always send the whole object. |
 | `set_auto_update_info` | the whole object read with `get_auto_update_info`, with `enable` changed | Automatic updates. |
 | `device_reboot` | `{"delay": 1}` | Restarts the hub after the delay in seconds. Every child is unreachable until the hub is back. Unconfirmed: that child reads keep failing for minutes after the restart (see [Quirks](#quirks-and-failure-modes)). |
@@ -1497,7 +1497,7 @@ read in full that holds them.
 
 **Status of the H100 and KH100: Supported**, and of the sub-GHz side of the
 H110 (its infrared side is described in [ir-hubs.md](ir-hubs.md)). Each
-line below was checked in the code of version 0.1.1.
+line below was checked in the code of version 0.1.2.
 
 | Feature | Status | Where | Behaviour |
 |---|---|---|---|
@@ -1512,7 +1512,7 @@ line below was checked in the code of version 0.1.1.
 | Availability of children | Implemented | `custom_components/tapo_kasa/client/device.py`, `_reachable` | A boolean `online` member wins; otherwise a child is out of reach when its `status` is `offline`, and an unknown `status` counts as within reach (logged once). Each change is logged at info level. The entities of a child out of reach are unavailable; a child whose hub fails is unavailable too. |
 | Siren | Implemented | `custom_components/tapo_kasa/siren.py`, `SMART_SIRENS` | See [Siren](#siren). |
 | Status LED | Implemented | `custom_components/tapo_kasa/select.py` | Select `led_mode` (`always`, `never`, `night_mode`); the whole object is read again right before `set_led_info`. |
-| Clock | Implemented | `custom_components/tapo_kasa/clock.py`; `custom_components/tapo_kasa/sensor.py`, `CLOCK_OFFSETS` | See [Hub entities](#hub-entities). With the option `time_sync` (off by default), the hub clock is set at setup, every hour and as soon as the hub answers again after an outage with `set_device_time`, sending back `time_diff` and `region` as last read; a failed setting is tried again after 60 s, doubling up to the hour, and is logged as a warning, then at debug level while it lasts. Unconfirmed: that a hub applies `set_device_time`. |
+| Clock | Implemented | `custom_components/tapo_kasa/clock.py`; `custom_components/tapo_kasa/sensor.py`, `CLOCK_OFFSETS` | See [Hub entities](#hub-entities). With the option `time_sync` (off by default), the hub clock is set at setup, every hour and as soon as the hub answers again after an outage with `set_device_time`, sending back `time_diff` and `region` as read again right before (the time alone to a hub that never answered `get_device_time`, or refused it until the read was given up); a failed setting is tried again after 60 s, doubling up to the hour, and is logged as a warning, then at debug level while it lasts. Unconfirmed: that a hub applies `set_device_time`. |
 | Pairing and unpairing | Implemented | `custom_components/tapo_kasa/button.py`; `custom_components/tapo_kasa/client/device.py` | See [Pairing and unpairing](#pairing-and-unpairing). |
 | Events of the children | Implemented | `custom_components/tapo_kasa/hub_events.py`; `custom_components/tapo_kasa/client/triggers.py`; `custom_components/tapo_kasa/event.py` | See [Reading the log](#reading-the-log-without-losing-or-repeating-events). |
 | Firmware | Implemented | `custom_components/tapo_kasa/update.py` | See [Firmware](#firmware-of-the-hub-and-of-its-children). |
@@ -1587,9 +1587,10 @@ The siren settings entities only exist when the hub answers
 memory usage. The siren tones and the options of `siren_sound` are the
 names of `alarm_type_list` in the order the hub gives them; since the hub
 sends that list, at most the first 64 names are offered, and any name longer than 255 characters (the longest state Home Assistant keeps) is left out; a list cut either way is logged once at debug level (`_offered` in `custom_components/tapo_kasa/entity.py`). A write of a whole object reads the object again right before
-it and sends it back with one member changed; two such writes of the same
-object wait for each other, so that neither sets back what the other
-changed.
+it and sends it back with one member changed; two writes of the same object
+wait for each other, so that neither sets back what the other changed. When
+that read fails, or no longer holds the setting, the action fails and nothing
+is written.
 
 ### Search of the network
 

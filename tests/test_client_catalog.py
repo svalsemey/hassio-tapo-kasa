@@ -1078,13 +1078,30 @@ def test_play_alarm() -> None:
     assert (STOP_ALARM.method, STOP_ALARM.params) == ("stop_alarm", None)
 
 
-def test_rewrite_sends_the_whole_object() -> None:
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        pytest.param(
+            (), {"led_rule": "never", "night_mode": {"start": 1200}}, id="parameters"
+        ),
+        pytest.param(
+            ("led", "config"),
+            {"led": {"config": {"led_rule": "never", "night_mode": {"start": 1200}}}},
+            id="section",
+        ),
+    ],
+)
+def test_rewrite_sends_the_whole_object(
+    path: tuple[str, ...], params: dict[str, Any]
+) -> None:
     """Test that a settings object is written whole, with its changes."""
     current = {"led_rule": "always", "night_mode": {"start": 1200}}
-    request = rewrite("set_led_info", current, led_rule="never")
+    request = rewrite(
+        "set_led_info", *path, current=current, changes={"led_rule": "never"}
+    )
 
     assert request.method == "set_led_info"
-    assert request.params == {"led_rule": "never", "night_mode": {"start": 1200}}
+    assert request.params == params
     assert current["led_rule"] == "always"
 
 

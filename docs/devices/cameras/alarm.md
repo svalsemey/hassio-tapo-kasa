@@ -10,7 +10,7 @@ modes, its sounds (built-in and recorded by the user), its volume, duration
 and light, its triggers and schedule, the manual start and stop, the reading
 of its status, the requests behind each of them with their members and
 values, the models and firmware quirks, and the entities the integration
-gives it, with their status in version 0.1.1.
+gives it, with their status in version 0.1.2.
 
 The detections that set off the alarm are described in
 [detection.md](detection.md); the siren of the hubs themselves in
@@ -153,9 +153,13 @@ Examples:
 {"method": "setAlertConfig", "params": {"msg_alarm": {"chn1_msg_alarm_info": {"enabled": "on", "alarm_mode": ["sound"], "sound_alarm_enabled": "on", "light_alarm_enabled": "off", "alarm_type": "0", "light_type": "0", "alarm_volume": "high", "alarm_duration": "0"}}}}
 ```
 
-The integration writes a section whole, the members read at the last refresh
-with the change applied, so that no member falls back to a default; the flat
-settings are written member by member (`_alarm_write` in
+The integration writes a section whole, so that no member falls back to a
+default. It reads the section again right before the write and sends it back
+with the change applied: a setting changed since the last refresh, by another
+entity or in the Tapo app, is kept. When that read fails, or no longer holds
+the setting, the action fails and nothing is written. The flat settings are
+written member by member, without that read
+(`TapoKasaAlarmSelectEntityDescription` in
 `custom_components/tapo_kasa/select.py`, `_alarm_numbers` in
 `custom_components/tapo_kasa/number.py`). Unconfirmed: whether the firmware
 resets the members a partial section write leaves out (a write of
@@ -540,15 +544,15 @@ keeps the ones answered.
 
 ## Integration summary
 
-Entities of the alarm of a camera or doorbell in version 0.1.1. The setting
+Entities of the alarm of a camera or doorbell in version 0.1.2. The setting
 entities have the `config` entity category; the platforms set
 `PARALLEL_UPDATES` to 1.
 
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
 | Alarm on and off, manual start and stop | `siren` | `siren` (Siren) | Camera description of `CAMERA_SIRENS`, `TapoKasaCameraSiren`, `_async_order`, `_ORDERS` in `custom_components/tapo_kasa/siren.py` | Implemented; assumed state on devices that do not report their status, on for the `timer` a start answers; no tone, volume or duration parameter |
-| Mode of the automatic alarm | `select` | `alarm_mode` (Alarm mode: Off, Sound, Light, Sound and light) | `alarm_mode` of `SELECTS`, `_alarm_mode_option`, `_alarm_mode_changes`, `_alarm_mode_choices` in `custom_components/tapo_kasa/select.py` | Implemented |
-| Sound | `select` | `alarm_sound` (Alarm sound; the options are the names the device lists, or Siren and Tone) | `alarm_sound` of `SELECTS`, `_alarm_sounds`, `_alarm_sound_option`, `_alarm_sound_choices` | Implemented |
+| Mode of the automatic alarm | `select` | `alarm_mode` (Alarm mode: Off, Sound, Light, Sound and light) | `alarm_mode` of `SELECTS`, `_alarm_mode_option`, `_alarm_mode_choices`, `_alarm_mode_changes` in `custom_components/tapo_kasa/select.py` | Implemented |
+| Sound | `select` | `alarm_sound` (Alarm sound; the options are the names the device lists, or Siren and Tone) | `alarm_sound` of `SELECTS`, `_alarm_sounds`, `_alarm_sound_option`, `_alarm_sound_choices`, `_alarm_sound_changes` | Implemented |
 | Volume | `number` | `siren_volume` (Siren volume), slider 1 to 10 | Camera descriptions of `siren_volume` built by `_alarm_numbers` in `custom_components/tapo_kasa/number.py` | Implemented |
 | Duration | `number` | `siren_duration` (Siren duration), seconds | Camera descriptions of `siren_duration` built by `_alarm_numbers` | Implemented |
 | Triggers | `switch` | `alarm_trigger_motion`, `alarm_trigger_person`, `alarm_trigger` (Alarm on {member}) | `alarm_trigger` of `SWITCHES` in `custom_components/tapo_kasa/switch.py` | Implemented, disabled by default |
@@ -562,7 +566,8 @@ The select and number entities write the settings through the source that
 holds them (see [Writing the settings](#writing-the-settings)): the method of
 the description (`setAlertConfig` under `ALARM_SECTION`) for current
 firmware, `setAlarmConfig` for flat settings, and the native `set` verb for
-older firmware (`_legacy_alarm`, `native_fn`). Each entity is created only
+older firmware (`is_native` and `write_request` of
+`TapoKasaAlarmSelectEntityDescription`). Each entity is created only
 when the device reports the value it shows.
 
 ## Unconfirmed points

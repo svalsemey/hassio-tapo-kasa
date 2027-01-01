@@ -1070,6 +1070,11 @@ async def test_hub_camera_motion_sensitivity(
             {"enabled": "on", "time": "04:30:00"},
             id="not_a_number",
         ),
+        pytest.param(
+            {"enabled": "off", "repeat": "weekly", "last_reboot_time": "1767240000"},
+            {"enabled": "on", "repeat": "weekly"},
+            id="unknown_member",
+        ),
     ],
 )
 async def test_auto_reboot_schedule(
@@ -1454,7 +1459,7 @@ async def test_write_to_offline_hub_camera(
     init_integration: MockConfigEntry,
     fake_device: FakeDevice,
 ) -> None:
-    """Test that a camera the hub reports offline is written nothing."""
+    """Test that a camera the hub reports offline is neither read nor written."""
     listing = fake_device.responses["getChildDeviceList"]
     assert isinstance(listing, dict)
     fake_device.set(
@@ -1471,11 +1476,14 @@ async def test_write_to_offline_hub_camera(
     assert hass.states.get(CHILD_MOTION).state == STATE_UNAVAILABLE
     entity = hass.data[DATA_INSTANCES][SWITCH_DOMAIN].get_entity(CHILD_MOTION)
     assert isinstance(entity, TapoKasaSwitch)
-
-    with pytest.raises(HomeAssistantError) as raised:
+    with (
+        patch.object(entity.coordinator.device, "async_read_now") as read,
+        pytest.raises(HomeAssistantError) as raised,
+    ):
         await entity.async_turn_off()
 
     assert raised.value.translation_key == "child_offline"
+    read.assert_not_called()
     assert not fake_device.children[HUB_CAMERA_ID].requests("setDetectionConfig")
 
 
@@ -1490,7 +1498,7 @@ def test_per_lens() -> None:
         for description in SWITCHES
         if description.query in catalog.LENS_QUERIES
         and not description.per_lens
-        and description.params_fn is None
+        and description.request_fn is None
     } == set()
     assert all(
         description.query in catalog.LENS_QUERIES

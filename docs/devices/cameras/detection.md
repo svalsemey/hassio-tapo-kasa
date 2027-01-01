@@ -10,7 +10,7 @@ detection it tells what it does, the component that announces it, the
 requests that read and write its settings with their members, value ranges
 and encodings, its link to the alarm and to the notifications, the models and
 firmware where it exists with their quirks, and the entities the integration
-gives it, with their status in version 0.0.9.
+gives it, with their status in version 0.1.0.
 
 The alarm a detection can set off (siren and light) is described in
 [alarm.md](alarm.md). The tracking of a detected target by the pan and tilt
@@ -744,14 +744,16 @@ while at least one of its detection sensors is enabled, renews it at half its
 lifetime of 120 s, sooner when the camera grants less
 (`SUBSCRIPTION_LIFETIME` in `custom_components/tapo_kasa/client/onvif.py`), and
 retries a failed subscription after 10, 20, 40, 80, 160, 320 and then every
-600 s (`_RETRY_DELAYS`). After 5 failures in a row it raises the repair issue
-`onvif_unavailable_<entry_id>`, with a cause among `onvif_auth`,
-`onvif_unsupported`, `onvif_unreachable` and `onvif_failed`, and deletes it
-once the subscription works. When the camera has often refused pulls, or left
-them without an answer, within 900 s because another client takes a part of the
-detections, it raises `onvif_shared_<entry_id>`, deleted once this has become
-rare over the last 900 s, and the sensors stay available (see
-[another client](../../protocols/events.md#another-client)). The event manager
+600 s (`_RETRY_DELAYS`), or as soon as the camera answers again after an outage.
+Once the attempts have failed for 120 s, an outage of the whole camera left
+out, it raises the repair issue `onvif_unavailable_<entry_id>`, with a cause
+among `onvif_auth`, `onvif_unsupported`, `onvif_unreachable` and
+`onvif_failed`, and deletes it once the subscription works. When the camera
+has often refused pulls, or left them without an answer, within 900 s because
+another client takes a part of the detections, it raises
+`onvif_shared_<entry_id>`, deleted once this has become rare over the last 900
+s, and the sensors stay available (see [another
+client](../../protocols/events.md#another-client)). The event manager
 exists only for an entry whose device is a mains powered camera or doorbell and
 that has the camera account (`onvif_factory`). The topics and items are mapped
 by `ONVIF_TOPICS` and `TapoKasaOnvifDetection` in
@@ -1006,7 +1008,7 @@ components.
 
 ## Integration summary
 
-Status of each detection feature in version 0.0.9. The entities belong to
+Status of each detection feature in version 0.1.0. The entities belong to
 the device of the camera or doorbell; all the setting entities have the
 `config` entity category. The writes go through `TapoKasaWriteEntity` in
 `custom_components/tapo_kasa/entity.py`, which reads the device again after

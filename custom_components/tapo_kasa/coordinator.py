@@ -92,6 +92,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 import logging
 from operator import attrgetter
 from typing import Final, Protocol, override
@@ -571,6 +572,10 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         self._published = self._reach
         # When the latest refresh succeeded.
         self._succeeded_at: datetime | None = None
+        # Called once the device answers again after an outage.
+        self._recovery_listeners: set[CALLBACK_TYPE] = set()
+        # Queries the device had left without an answer at the latest success.
+        self._silences = device.protocol.silences
         # Whether a refresh was asked for since the latest one started.
         self._asked = False
         # Root only: whether the reload of the entry is scheduled.
@@ -666,6 +671,19 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         and sends nothing to it.
         """
         return self.owner is not None
+
+    @callback
+    def async_listen_recovery(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
+        """Call a listener each time the device answers again; return its removal.
+
+        It follows a single failed refresh as well, which the other listeners are
+        not told of, and a read that ran out of time before the device answered it:
+        a device that restarts quickly may miss no more than that. A session lost
+        is no sign of a restart, since each login of another client ends it: a
+        restart that only shows this way is not told.
+        """
+        self._recovery_listeners.add(listener)
+        return partial(self._recovery_listeners.discard, listener)
 
     def removal_refusal(self, device: str, hub: str) -> TapoKasaTranslation | None:
         """Return the error with which the hub refuses the deletion of the device.
@@ -809,8 +827,14 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         """
         if not self.kept:
             return
-        self.failures, self._succeeded_at = 0, dt_util.utcnow()
+        silences = self.device.protocol.silences
+        recovered = self.failures > 0 or silences != self._silences
+        self.failures, self._silences = 0, silences
+        self._succeeded_at = dt_util.utcnow()
         self._displaced = False
+        if recovered:
+            for listener in tuple(self._recovery_listeners):
+                listener()
         self._async_follow_card(snapshot)
         if _REGISTERED_IDENTITY(snapshot.info) != _REGISTERED_IDENTITY(self.data.info):
             self._async_update_device(snapshot.info)

@@ -122,8 +122,10 @@ and [one device per product](../devices/camera-hubs.md#one-device-per-product).
   enabled, Home Assistant stays registered with the device to receive them
   (over ONVIF). It asks for 2 minutes at a time and renews in time.
   After a failure, Home Assistant registers again, waiting from 10 seconds
-  up to 10 minutes between attempts. After 5 failures in a row, a repair
-  issue explains why (see [Detections](troubleshooting.md#detections)).
+  up to 10 minutes between attempts. When the whole device was out of reach,
+  it registers again as soon as the device answers. When it has failed for two
+  minutes or more while the rest of the device answers, a repair issue
+  explains why (see [Detections](troubleshooting.md#detections)).
 - While a detection lasts, a camera that keeps repeating it is asked about once
   a second.
 - Some cameras give each detection to a single receiver. When something else
@@ -200,7 +202,8 @@ and [reactions of the device layer](../protocols/requests.md#device-layer-reacti
   time.
 - The firmware entity asks the device to check for new firmware once a day,
   and on demand. With the *Synchronize the clock* option, the clock of the
-  device is set every hour.
+  device is set every hour, and as soon as the device answers again after it
+  was out of reach.
 
 Details: [firmware of a camera](../devices/cameras/system.md#firmware),
 [firmware of a hub and of its devices](../devices/hubs.md#firmware-of-the-hub-and-of-its-children)
@@ -229,3 +232,8 @@ actions:
 ```
 
 </details>
+
+Home Assistant then only notices at these refreshes that a device is out of
+reach or back. After an outage, its detections and its clock can come back
+later, and the repair *Detections of … are not received* can show although the
+whole device is out of reach.

@@ -771,6 +771,9 @@ class TapoKasaProtocol:
         # Whether a query of the connection succeeded: a device that never
         # answered is not waited for once it refuses the connection.
         self._answered = False
+        # Times a read ran out of time before the device answered it: the
+        # device may have restarted although the query succeeded.
+        self.silences = 0
         # Read that tells which device answers, with what raises for the
         # answer of another one, and the session known to be the one of the
         # device of the connection.
@@ -1146,6 +1149,7 @@ class TapoKasaProtocol:
             except TapoKasaTimeoutError:
                 if relayed or not await self._async_renewed(left):
                     raise
+                self.silences += 1
             except TapoKasaRetryableError as err:
                 # A write the device did not run gets one attempt of its own.
                 if resend and isinstance(err, TapoKasaSessionLostError):

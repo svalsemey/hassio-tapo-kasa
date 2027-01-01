@@ -336,10 +336,12 @@ and [recording view](../protocols/media.md#recording-view).
 
 ## Detections
 
-Repair *Detections of … are not received*: it is raised after 5 failed
-attempts in a row to receive the detections, whose sensors stay unavailable
-meanwhile, and disappears by itself once they are received again. Its
-description gives the reason:
+Repair *Detections of … are not received*: it is raised once every attempt to
+receive the detections has failed for two minutes or more. Their sensors stay
+unavailable meanwhile, and the repair disappears by itself once they are
+received again. While the whole device is out of reach, its detections are
+missing for that reason and this repair is not raised: they come back with the
+device. The description of the repair gives the reason:
 
 - the camera account is refused: check it in the Tapo app, then reconfigure
   the camera account of the entry with the same username and password;

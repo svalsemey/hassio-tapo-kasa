@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "description": "Catalogue of the Tapo and Kasa models: family, brand, type strings, request dialect, transports and ports with their login versions, attachment, Matter, and the status of the integration (version 0.0.6). One object per model in models; docs/devices/README.md explains every field and value.",
-    "integration_version": "0.0.6",
+    "description": "Catalogue of the Tapo and Kasa models: family, brand, type strings, request dialect, transports and ports with their login versions, attachment, Matter, and the status of the integration (version 0.1.0). One object per model in models; docs/devices/README.md explains every field and value.",
+    "integration_version": "0.1.0",
     "fields": {
       "model": "Base model name as the device reports it in its identity read, without region or commercial variant.",
       "brand": "Tapo or Kasa.",

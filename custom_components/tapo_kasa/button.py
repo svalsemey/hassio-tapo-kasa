@@ -471,7 +471,7 @@ class TapoKasaClockButton(TapoKasaEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Set the clock of the device, then read the device again."""
         try:
-            await async_set_clock(self._onvif())
+            await async_set_clock(self.coordinator.config_entry, self._onvif())
         except TapoKasaAuthError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="camera_account_refused"

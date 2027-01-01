@@ -4,6 +4,7 @@ import ast
 from asyncio import Event as AsyncEvent, gather, sleep, timeout
 from base64 import b64encode
 from collections.abc import Callable, Generator, Iterator
+from contextlib import AbstractContextManager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import date, timedelta
@@ -11,14 +12,14 @@ from functools import partial
 import gc
 from http import HTTPStatus
 from inspect import get_annotations
-from itertools import count
+from itertools import chain, count, repeat
 from json import dumps, loads
 import logging
 from operator import attrgetter
 from pathlib import Path
 from string import Formatter
 from typing import Any, Final
-from unittest.mock import Mock, patch
+from unittest.mock import DEFAULT, Mock, patch
 from weakref import ref
 from zoneinfo import ZoneInfo
 
@@ -33,6 +34,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaChildOfflineError,
     TapoKasaCompatibilityError,
     TapoKasaConnectionError,
+    TapoKasaDevice,
     TapoKasaDeviceError,
     TapoKasaDeviceKind,
     TapoKasaDialect,
@@ -183,6 +185,7 @@ from .conftest import (
     give_up,
     identifier_of,
     identity,
+    missed_refresh,
     setup_integration,
     state_of,
     until_held,
@@ -1089,6 +1092,51 @@ async def test_camera_refresh_out_of_turn_counts_nothing(
     assert refresh.call_args.kwargs["wait"] is True
     assert camera.last_update_success
     assert camera.failures == 0
+
+
+def _silent_once(device: TapoKasaDevice) -> AbstractContextManager[object]:
+    """Leave the next request to a device without an answer within the context."""
+    transport = device.protocol.transport
+    return patch.object(
+        transport,
+        "async_send",
+        wraps=transport.async_send,
+        side_effect=chain([TapoKasaTimeoutError], repeat(DEFAULT)),
+    )
+
+
+async def test_recovery_told(init_integration: TapoKasaConfigEntry) -> None:
+    """Test that the listeners of the recoveries are told of each of them, once.
+
+    A single failed refresh counts, although the readings are kept through it, and
+    so does a read the device only answered when it was repeated.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    told: list[int] = []
+    remove = coordinator.async_listen_recovery(lambda: told.append(len(told)))
+
+    await coordinator.async_refresh()
+    assert not told
+
+    for missed in (1, 3):
+        with missed_refresh(coordinator):
+            for _ in range(missed):
+                await coordinator.async_refresh()
+        for _ in range(2):
+            await coordinator.async_refresh()
+    assert told == [0, 1]
+
+    with _silent_once(coordinator.device):
+        await coordinator.async_refresh()
+    assert coordinator.last_update_success
+    await coordinator.async_refresh()
+    assert told == [0, 1, 2]
+
+    remove()
+    with missed_refresh(coordinator):
+        await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    assert told == [0, 1, 2]
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])

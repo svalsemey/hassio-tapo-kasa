@@ -47,6 +47,7 @@ from custom_components.tapo_kasa.const import (
     HUB_UPDATE_INTERVAL,
 )
 from custom_components.tapo_kasa.coordinator import TapoKasaConfigEntry, entry_key
+from custom_components.tapo_kasa.entity import TapoKasaEntity
 from custom_components.tapo_kasa.hub_events import TapoKasaHubEvents
 from custom_components.tapo_kasa.identity import link_identifier
 from custom_components.tapo_kasa.issues import TapoKasaIssue, async_raise_issue
@@ -602,6 +603,37 @@ async def test_every_fixture_with_every_platform(
     of the setup and of the refresh that follows holds a secret.
     """
     assert await async_set_up_entities(hass, freezer, caplog, mock_config_entry)
+
+
+@pytest.mark.parametrize("fixture_name", fixtures_to_set_up())
+@pytest.mark.parametrize(("platforms", "stream_account"), [(list(_PLATFORMS), True)])
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_entities_renamed(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that every entity of every device stays in place under another entity ID.
+
+    An entity removed then added again would lose what it has under way.
+    """
+    entries = await async_set_up_entities(hass, freezer, caplog, mock_config_entry)
+    states = {
+        f"{entry.entity_id}_renamed": hass.states.get(entry.entity_id).state
+        for entry in entries
+    }
+
+    with patch.object(TapoKasaEntity, "async_will_remove_from_hass") as removal:
+        for entry in entries:
+            entity_registry.async_update_entity(
+                entry.entity_id, new_entity_id=f"{entry.entity_id}_renamed"
+            )
+        await hass.async_block_till_done()
+
+    removal.assert_not_called()
+    assert {state.entity_id: state.state for state in hass.states.async_all()} == states
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])

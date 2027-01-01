@@ -25,7 +25,7 @@ H500) in [camera-hubs.md](camera-hubs.md).
 ## Models
 
 The table lists the doorbell models this documentation has data about. The
-status is the one of the integration at version 0.1.0.
+status is the one of the integration at version 0.1.1.
 
 | Model | Power | Reached | Live video (RTSP) and ONVIF | Status |
 |---|---|---|---|---|
@@ -698,7 +698,7 @@ A doorbell gets the entities of a camera, kept when the doorbell answers
 the matching read (see [cameras/README.md](cameras/README.md) and the
 documents next to it), plus the doorbell entities. The table sums up what
 matters for a doorbell; the status is the one of the integration at
-version 0.1.0.
+version 0.1.1.
 
 | Feature | Platform and key | Mains powered doorbell | Battery doorbell or hub child | Status |
 |---|---|---|---|---|

@@ -388,15 +388,17 @@ async def test_first_segment(hass: HomeAssistant, relay: Mock, stream: Mock) -> 
     assert wait() == 0
 
 
-@pytest.mark.usefixtures("init_integration", "stream")
+@pytest.mark.usefixtures("init_integration")
 async def test_stream_of_renamed_camera(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, stream: Mock
 ) -> None:
-    """Test that a camera still plays its stream under another entity ID."""
+    """Test that a camera plays its stream on under another entity ID."""
     renamed = "camera.entrance"
+    await async_request_stream(hass, CAMERA, "hls")
     entity_registry.async_update_entity(CAMERA, new_entity_id=renamed)
     await hass.async_block_till_done()
 
+    stream.stop.assert_not_called()
     assert await async_get_stream_source(hass, renamed)
     assert await async_request_stream(hass, renamed, "hls")
 

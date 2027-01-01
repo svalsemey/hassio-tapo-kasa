@@ -10,7 +10,7 @@ detection it tells what it does, the component that announces it, the
 requests that read and write its settings with their members, value ranges
 and encodings, its link to the alarm and to the notifications, the models and
 firmware where it exists with their quirks, and the entities the integration
-gives it, with their status in version 0.1.0.
+gives it, with their status in version 0.1.1.
 
 The alarm a detection can set off (siren and light) is described in
 [alarm.md](alarm.md). The tracking of a detected target by the pan and tilt
@@ -1008,7 +1008,7 @@ components.
 
 ## Integration summary
 
-Status of each detection feature in version 0.1.0. The entities belong to
+Status of each detection feature in version 0.1.1. The entities belong to
 the device of the camera or doorbell; all the setting entities have the
 `config` entity category. The writes go through `TapoKasaWriteEntity` in
 `custom_components/tapo_kasa/entity.py`, which reads the device again after

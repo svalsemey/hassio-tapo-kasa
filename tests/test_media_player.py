@@ -534,6 +534,34 @@ async def test_unload_waits_for_playback(
     assert media_wire.last.closed
 
 
+@pytest.mark.usefixtures("init_integration")
+async def test_renamed_while_playing(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    media_wire: MediaWire,
+    spawn: AsyncMock,
+) -> None:
+    """Test that a speaker plays on under another entity ID, then plays again."""
+    renamed = "media_player.entrance"
+    process = spawn.return_value = FakeFfmpeg(endless=True)
+    await _play(hass)
+    await media_wire.settle()
+
+    entity_registry.async_update_entity(SPEAKER, new_entity_id=renamed)
+    await hass.async_block_till_done()
+    await media_wire.settle()
+    assert _state(hass, renamed) == MediaPlayerState.PLAYING
+    assert not process.killed
+
+    spawn.return_value = FakeFfmpeg()
+    await _play(hass, entity_id=renamed)
+    assert _state(hass, renamed) == MediaPlayerState.PLAYING
+    assert process.killed
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await media_wire.settle()
+    assert _state(hass, renamed) == MediaPlayerState.IDLE
+
+
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
 async def test_moved_while_playing(
     hass: HomeAssistant,

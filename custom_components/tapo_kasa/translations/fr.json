@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "L'appareil n'a aucun enregistrement"
     },
+    "recordings_none_found": {
+      "message": "Le hub n'indique aucun enregistrement pour la caméra : s'il est occupé par une autre application, réessayez dans une minute"
+    },
+    "recordings_none_older": {
+      "message": "Le hub n'indique aucun enregistrement plus ancien pour la caméra : s'il est occupé par une autre application, réessayez dans une minute"
+    },
     "recordings_unknown": {
       "message": "L'appareil ne répertorie plus cet enregistrement"
     },

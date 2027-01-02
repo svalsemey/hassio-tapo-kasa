@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "デバイスに録画がありません"
     },
+    "recordings_none_found": {
+      "message": "ハブの一覧にこのカメラの録画がありません。ハブが別のアプリで使用中の場合は、1 分後に再度お試しください"
+    },
+    "recordings_none_older": {
+      "message": "ハブの一覧にこのカメラのこれより古い録画はありません。ハブが別のアプリで使用中の場合は、1 分後に再度お試しください"
+    },
     "recordings_unknown": {
       "message": "デバイスにこの録画はもう表示されていません"
     },

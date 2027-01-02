@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Cihazda kayıt yok"
     },
+    "recordings_none_found": {
+      "message": "Hub, kameraya ait hiçbir kayıt listelemiyor: başka bir uygulamayla meşgulse bir dakika sonra tekrar deneyin"
+    },
+    "recordings_none_older": {
+      "message": "Hub, kameraya ait daha eski bir kayıt listelemiyor: başka bir uygulamayla meşgulse bir dakika sonra tekrar deneyin"
+    },
     "recordings_unknown": {
       "message": "Cihaz artık bu kaydı listelemiyor"
     },

@@ -320,6 +320,14 @@ A recording that does not open or play:
 - *The device does not play back its recordings* or *The device has no
   recordings*: check in the Tapo app that a memory card is inserted, and that
   the device records to it.
+- *The hub lists no recordings for the camera: if it is busy with another app,
+  try again in a minute*: a hub that was just searched at length answers as if
+  it held nothing. If the message stays, check in the Tapo app that a memory
+  card is inserted in the hub, and that the camera records.
+- *The hub lists no older recordings for the camera: if it is busy with another
+  app, try again in a minute*: if the message stays, nothing older was recorded.
+- Some days of a camera paired with a hub are missing: another app was
+  searching the hub at the same time. Open the camera again a minute later.
 - *The recording is still being written, try again once it ends*: wait for its
   end.
 - A warning *Could not read a recording of …* in the log gives the reason the

@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Laitteessa ei ole tallenteita"
     },
+    "recordings_none_found": {
+      "message": "Keskitin ei luettele kameralle yhtään tallennetta: jos toinen sovellus käyttää sitä, yritä uudelleen minuutin kuluttua"
+    },
+    "recordings_none_older": {
+      "message": "Keskitin ei luettele kameralle yhtään vanhempaa tallennetta: jos toinen sovellus käyttää sitä, yritä uudelleen minuutin kuluttua"
+    },
     "recordings_unknown": {
       "message": "Laite ei enää luettele tätä tallennetta"
     },

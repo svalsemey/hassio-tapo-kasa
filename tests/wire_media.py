@@ -36,6 +36,7 @@ import re
 import time
 from typing import Any, Final, Protocol, Self, override
 from unittest.mock import patch
+from urllib.parse import parse_qsl, urlsplit
 
 from custom_components.tapo_kasa.client.crypto import aes_cbc_encrypt
 from custom_components.tapo_kasa.client.models import JsonObject
@@ -44,8 +45,10 @@ from custom_components.tapo_kasa.client.models import JsonObject
 HOST: Final = "192.0.2.40"
 PASSWORD: Final = "synthetic cloud password"
 
-# Device id of a child of a simulated hub.
+# Device id of a child of a simulated hub and its MAC address, as the client
+# keeps it.
 CHILD_ID: Final = "0200000000000000000000000000000000C0FFEE"
+CHILD_MAC: Final = "02:00:00:c0:ff:ee"
 
 # Values of the digest challenge and of the key exchange.
 REALM: Final = "TP-LINK IP-Camera"
@@ -158,6 +161,13 @@ class MediaConnection:
     form: str | None = None
     sessions: int = 0
     closed: bool = False
+
+    @property
+    def query(self) -> dict[str, str]:
+        """Return the members of the query of the request line, in order."""
+        return dict(
+            parse_qsl(urlsplit(self.lines[0].split()[1]).query, keep_blank_values=True)
+        )
 
     @property
     def requests(self) -> list[JsonObject]:

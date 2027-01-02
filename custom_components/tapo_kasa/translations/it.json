@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Il dispositivo non ha registrazioni"
     },
+    "recordings_none_found": {
+      "message": "L'hub non elenca alcuna registrazione della telecamera: se è occupato con un'altra app, riprova tra un minuto"
+    },
+    "recordings_none_older": {
+      "message": "L'hub non elenca alcuna registrazione meno recente della telecamera: se è occupato con un'altra app, riprova tra un minuto"
+    },
     "recordings_unknown": {
       "message": "Il dispositivo non elenca più questa registrazione"
     },

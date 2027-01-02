@@ -159,7 +159,7 @@ from .probe import (
     sweep_hosts,
 )
 from .protocol import TapoKasaProtocol
-from .recordings import TapoKasaRecording, TapoKasaRecordings
+from .recordings import TapoKasaRecording, TapoKasaRecordingDays, TapoKasaRecordings
 from .ring import RING_DEBOUNCE, RING_PORT, TapoKasaRingCallback, TapoKasaRingListener
 from .rtsp_relay import TapoKasaRelay, TapoKasaRelayOutlet, TapoKasaRelayState
 from .stream import RTSP_PORT, TapoKasaStream, rtsp_url
@@ -245,6 +245,7 @@ __all__ = [
     "TapoKasaQuery",
     "TapoKasaRateError",
     "TapoKasaRecording",
+    "TapoKasaRecordingDays",
     "TapoKasaRecordings",
     "TapoKasaRefusedError",
     "TapoKasaRelay",

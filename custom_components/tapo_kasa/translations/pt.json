@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "O dispositivo não tem gravações"
     },
+    "recordings_none_found": {
+      "message": "O hub não indica nenhuma gravação da câmara: se estiver ocupado com outra aplicação, tente novamente dentro de um minuto"
+    },
+    "recordings_none_older": {
+      "message": "O hub não indica nenhuma gravação anterior da câmara: se estiver ocupado com outra aplicação, tente novamente dentro de um minuto"
+    },
     "recordings_unknown": {
       "message": "O dispositivo já não apresenta esta gravação na sua lista"
     },

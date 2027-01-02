@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Dispozitivul nu are înregistrări"
     },
+    "recordings_none_found": {
+      "message": "Hubul nu afișează nicio înregistrare a camerei: dacă este ocupat cu altă aplicație, încearcă din nou peste un minut"
+    },
+    "recordings_none_older": {
+      "message": "Hubul nu afișează nicio înregistrare mai veche a camerei: dacă este ocupat cu altă aplicație, încearcă din nou peste un minut"
+    },
     "recordings_unknown": {
       "message": "Dispozitivul nu mai listează această înregistrare"
     },

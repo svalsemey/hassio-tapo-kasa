@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Enheten har ingen opptak"
     },
+    "recordings_none_found": {
+      "message": "Huben viser ingen opptak for kameraet: Prøv igjen om et minutt hvis den er opptatt med en annen app"
+    },
+    "recordings_none_older": {
+      "message": "Huben viser ingen eldre opptak for kameraet: Prøv igjen om et minutt hvis den er opptatt med en annen app"
+    },
     "recordings_unknown": {
       "message": "Enheten viser ikke lenger dette opptaket"
     },

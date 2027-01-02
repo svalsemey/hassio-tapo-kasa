@@ -381,6 +381,50 @@ async def test_recording(
     assert len(fake_device.requests("searchVideoOfDay")) == searches
 
 
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_recording_of_a_paired_camera(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    media_wire: MediaWire,
+    fake_device: FakeDevice,
+) -> None:
+    """Test a hub that serves its card by the MAC address of the camera alone.
+
+    It accepts the other request as well, to which it never sends anything.
+    """
+    camera = fake_device.children[HUB_CAMERA_ID]
+    camera.set("getClockStatus", device_clock())
+    camera.set(
+        "searchVideoWithUTC",
+        {"playback": {"search_video_results": [video(EIGHT, EIGHT_ONE, vedio_type=2)]}},
+    )
+    device_id = init_integration.runtime_data.coordinators[HUB_CAMERA_ID].device_id
+    assert device_id is not None
+    scripts: dict[str, MediaScript] = {
+        "download": media_wire.scripts["download"],
+        "sdvod": lambda connection, request: [connection.response(request)],
+    }
+    media_wire.scripts["download"] = lambda connection, request: scripts[
+        connection.query["type"]
+    ](connection, request)
+
+    client = await hass_client()
+    recording = await client.get(url(hass, EIGHT, EIGHT_ONE, device_id=device_id))
+    assert recording.status == HTTPStatus.OK
+    assert await recording.read() == b"|".join([b"MP4", b"".join(TS_PAYLOADS)])
+    thumbnail = await client.get(
+        url(hass, EIGHT, EIGHT_ONE, "jpg", device_id=device_id)
+    )
+    assert thumbnail.status == HTTPStatus.OK
+    assert await thumbnail.read() == JPEG
+
+    assert [
+        (connection.query["camera_mac"], connection.query["media_type"])
+        for connection in media_wire.connections
+    ] == [("02000000C420", "0"), ("02000000C420", "2")]
+
+
 @pytest.mark.parametrize(
     ("sampling_rate", "rate"), [("8", "8000"), ("16", "16000"), ("44", "8000")]
 )

@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Zařízení nemá žádné záznamy"
     },
+    "recordings_none_found": {
+      "message": "Hub neuvádí pro kameru žádné záznamy: pokud je zaneprázdněn jinou aplikací, zkuste to znovu za minutu"
+    },
+    "recordings_none_older": {
+      "message": "Hub neuvádí pro kameru žádné starší záznamy: pokud je zaneprázdněn jinou aplikací, zkuste to znovu za minutu"
+    },
     "recordings_unknown": {
       "message": "Zařízení již tento záznam neuvádí"
     },

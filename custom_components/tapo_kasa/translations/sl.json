@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Naprava nima posnetkov"
     },
+    "recordings_none_found": {
+      "message": "Zvezdišče ne prikazuje posnetkov kamere: če ga uporablja druga aplikacija, poskusite znova čez minuto"
+    },
+    "recordings_none_older": {
+      "message": "Zvezdišče ne prikazuje starejših posnetkov kamere: če ga uporablja druga aplikacija, poskusite znova čez minuto"
+    },
     "recordings_unknown": {
       "message": "Naprava tega posnetka ne navaja več"
     },

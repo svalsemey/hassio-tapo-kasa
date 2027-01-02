@@ -32,6 +32,12 @@ connection the device left in a known state is kept for the next operation
 of the same kind; one abandoned in the middle of a stream, or after a
 failure, is aborted.
 
+What a hub keeps on its card for a child can be asked in two ways, and a hub
+may accept the login and the request of one of them without ever sending
+anything. A recording or a thumbnail is therefore asked in the other way
+when the first one brings nothing, and the way that brought something is
+the one used first from then on.
+
 The speaker runs under a lock of its own, on a connection opened for each
 playback and closed at its end, as the device keeps the speaker until then:
 it never waits for a recording being downloaded nor for the live preview.
@@ -55,10 +61,11 @@ from collections.abc import (
     AsyncIterable,
     AsyncIterator,
     Iterable,
+    Iterator,
     Mapping,
 )
-from contextlib import aclosing, asynccontextmanager, suppress
-from dataclasses import dataclass
+from contextlib import aclosing, asynccontextmanager, contextmanager, suppress
+from dataclasses import dataclass, replace
 import logging
 import re
 from secrets import randbelow, token_hex
@@ -142,6 +149,13 @@ _MEDIA_RECORDING: Final = 0
 _MEDIA_THUMBNAIL: Final = 2
 _MEDIA_SNAPSHOT: Final = 3
 
+# Types of stream by which a hub is asked for what its card holds for a
+# child, in the order they are tried. The first one names the child by its
+# MAC address and the second one by its device id, as for a live snapshot.
+_BY_MAC: Final = "download"
+_BY_ID: Final = "sdvod"
+_CARD_STREAMS: Final = (_BY_MAC, _BY_ID)
+
 # Bytes of speaker audio per packetised frame: 40 ms at 8 kHz, as the vendor
 # application sends.
 _TALK_FRAME: Final = 320
@@ -167,26 +181,40 @@ class _Channel:
     """Kind of stream a connection serves.
 
     The method is the member of the request that names the operation, the
-    stream the type a hub expects in the request line of a child and the
-    window the number of data parts after which the client acknowledges.
+    stream the type a hub expects in the request line of a child, the window
+    the number of data parts after which the client acknowledges and the
+    media type what a download brings, None for any other operation.
     """
 
     name: str
     method: str
     stream: str
     window: int
+    media_type: int | None = None
 
 
 # Kinds of stream: live snapshot, recording thumbnail, recording, live
 # preview and speaker. The windows are those of the vendor application.
 _SNAPSHOT: Final = _Channel(
-    name="snapshot", method="download", stream="sdvod", window=50
+    name="snapshot",
+    method="download",
+    stream=_BY_ID,
+    window=50,
+    media_type=_MEDIA_SNAPSHOT,
 )
 _THUMBNAIL: Final = _Channel(
-    name="thumbnail", method="download", stream="sdvod", window=50
+    name="thumbnail",
+    method="download",
+    stream=_BY_ID,
+    window=50,
+    media_type=_MEDIA_THUMBNAIL,
 )
 _DOWNLOAD: Final = _Channel(
-    name="recording", method="download", stream="sdvod", window=200
+    name="recording",
+    method="download",
+    stream=_BY_ID,
+    window=200,
+    media_type=_MEDIA_RECORDING,
 )
 _LIVE: Final = _Channel(name="live view", method="preview", stream="video", window=50)
 _TALK: Final = _Channel(name="speaker", method="talk", stream="video", window=500)
@@ -335,6 +363,33 @@ def _check(message: JsonObject, method: str) -> None:
         )
 
 
+def _conclusive(err: TapoKasaError) -> bool:
+    """Tell whether a failure holds however the device is asked for its media.
+
+    A refused password reads as a device error too, and is never a refusal
+    of what was asked.
+    """
+    return isinstance(err, TapoKasaAuthError) or (
+        isinstance(err, TapoKasaDeviceError) and err.code in MEDIA_BUSY_CODES
+    )
+
+
+@contextmanager
+def _attempt(channel: _Channel, *, last: bool) -> Iterator[None]:
+    """Let a failure to get media pass unless it is conclusive or the last attempt."""
+    try:
+        yield
+    except TapoKasaError as err:
+        if last or _conclusive(err):
+            raise
+        _LOGGER.debug(
+            "No %s from the stream type %s, trying the next one: %s",
+            channel.name,
+            channel.stream,
+            err,
+        )
+
+
 def _finished(message: JsonObject) -> bool:
     """Tell whether a message is the notification that ends a stream."""
     params = as_object(message.get("params"))
@@ -448,24 +503,31 @@ class TapoKasaMediaSession:
         *,
         port: int = MEDIA_PORT,
         child_id: str | None = None,
+        mac: str = "",
         timeout: float = DEFAULT_TIMEOUT,
     ) -> None:
         """Prepare a session with the password of the TP-Link account.
 
         Only the two hashed forms of the password are kept. A child of a hub
-        is reached through the hub, at the host of the hub, by its device
-        id. The time limit bounds each step of a login and each wait for
-        the device during an operation.
+        is reached through the hub, at the host of the hub, by its device id,
+        and by its own MAC address for what the hub recorded of it: without
+        that address, the device id is used for everything. The time limit
+        bounds each step of a login and each wait for the device during an
+        operation.
         """
         self._host = host
         self._port = port
         self._child_id = child_id
+        # The hub expects the twelve digits alone, in upper case.
+        self._mac = mac.replace(":", "").upper()
         self._timeout = timeout
         # Hashed forms of the password, in the order a challenge that asks
         # for the SHA-256 form has them tried.
         self._forms = (sha256_hex(password, upper=True), md5_hex(password, upper=True))
         # Random identity of this client, by which a hub tells its players apart.
         self._player = str(uuid4())
+        # Type of stream that last brought something from the card, if any.
+        self._card_stream: str | None = None
         # Held by the operations of the shared connection, and by a playback
         # of the speaker on its own connection.
         self._lock = asyncio.Lock()
@@ -513,7 +575,7 @@ class TapoKasaMediaSession:
                 {
                     "client_id": user_id,
                     "channels": [0],
-                    "media_type": _MEDIA_SNAPSHOT,
+                    "media_type": _SNAPSHOT.media_type,
                     "start_time": str(int(time.time())),
                     "player_id": self._player,
                 },
@@ -533,21 +595,30 @@ class TapoKasaMediaSession:
         silent, which gives None once the time limit has passed, and so does
         a request the device refuses for a reason other than being busy. A
         refused password still raises TapoKasaAuthError.
-        """
-        async with self._lock:
-            return await self._async_image(
-                _THUMBNAIL,
-                {
-                    "client_id": user_id,
-                    "channels": [0],
-                    "media_type": _MEDIA_THUMBNAIL,
-                    "start_time": str(start),
-                    "player_id": self._player,
-                },
-                quiet=True,
-            )
 
-    def async_download(
+        A hub is silent in the same way for a type of stream it does not
+        serve, so both types are tried until one of them brought something;
+        that one alone is used afterwards, as each silence costs the limit.
+        """
+        values: JsonObject = {
+            "client_id": user_id,
+            "channels": [0],
+            "media_type": _THUMBNAIL.media_type,
+            "start_time": str(start),
+            "player_id": self._player,
+        }
+        async with self._lock:
+            channels = self._card_channels(_THUMBNAIL)
+            if self._card_stream:
+                channels = channels[:1]
+            for channel in channels:
+                with _attempt(channel, last=channel is channels[-1]):
+                    if image := await self._async_image(channel, values, quiet=True):
+                        self._card_stream = channel.stream
+                        return image
+        return None
+
+    async def async_download(
         self, start: int, end: int, *, user_id: int
     ) -> AsyncGenerator[bytes]:
         """Yield the decrypted MPEG-TS of a recording until the device ends it.
@@ -555,19 +626,30 @@ class TapoKasaMediaSession:
         The start and the end are those the device lists for the recording,
         in seconds since the epoch, and the user id is the one the control
         channel reports for the account. The device sends the recording as
-        fast as the network allows.
+        fast as the network allows. A hub that sends nothing of it is asked
+        once more by the other type of stream; a recording that began is
+        never started again.
         """
-        return self._async_stream(
-            _DOWNLOAD,
-            {
-                "client_id": user_id,
-                "channels": [0],
-                "media_type": _MEDIA_RECORDING,
-                "start_time": str(start),
-                "end_time": str(end),
-                "player_id": self._player,
-            },
-        )
+        values: JsonObject = {
+            "client_id": user_id,
+            "channels": [0],
+            "media_type": _DOWNLOAD.media_type,
+            "start_time": str(start),
+            "end_time": str(end),
+            "player_id": self._player,
+        }
+        channels = self._card_channels(_DOWNLOAD)
+        for channel in channels:
+            payload: bytes | None = None
+            async with aclosing(self._async_stream(channel, values)) as stream:
+                with _attempt(channel, last=channel is channels[-1]):
+                    payload = await anext(stream, None)
+                if payload is not None:
+                    self._card_stream = channel.stream
+                    yield payload
+                    async for payload in stream:
+                        yield payload
+                    return
 
     def async_live(self, *, hd: bool = True) -> AsyncGenerator[bytes]:
         """Yield the decrypted MPEG-TS of the live preview until the consumer stops.
@@ -698,13 +780,7 @@ class TapoKasaMediaSession:
         try:
             exchange = await self._async_start(link, values)
         except TapoKasaDeviceError as err:
-            # A refused password reads as a device error too, and is never
-            # a refusal of the image.
-            if (
-                not quiet
-                or err.code in MEDIA_BUSY_CODES
-                or isinstance(err, TapoKasaAuthError)
-            ):
+            if not quiet or _conclusive(err):
                 raise
             return None
         image: bytes | None = None
@@ -754,9 +830,7 @@ class TapoKasaMediaSession:
         """
         self._check_active()
         if (link := self._link) is not None and (
-            link.channel is not channel
-            or link.reader.at_eof()
-            or link.writer.is_closing()
+            link.channel != channel or link.reader.at_eof() or link.writer.is_closing()
         ):
             self._drop(link)
             link = None
@@ -884,16 +958,38 @@ class TapoKasaMediaSession:
             raise TapoKasaAuthError
         return forms, None
 
+    def _card_channels(self, channel: _Channel) -> tuple[_Channel, ...]:
+        """Return the channels that may bring a kind of media from the card.
+
+        Only a child of a hub whose MAC address is known has more than one,
+        the one whose type of stream last brought something first.
+        """
+        if self._child_id is None or not self._mac:
+            return (channel,)
+        return tuple(
+            replace(channel, stream=stream)
+            for stream in sorted(
+                _CARD_STREAMS, key=lambda stream: stream != self._card_stream
+            )
+        )
+
     def _query(self, channel: _Channel) -> str:
         """Return the query of the request line, which only a hub child needs."""
         if self._child_id is None:
             return ""
         return "?" + urlencode(
             {
+                "camera_mac": self._mac,
+                "type": channel.stream,
+                "playerId": self._player,
+                "media_type": channel.media_type,
+            }
+            if channel.stream == _BY_MAC
+            else {
                 "deviceId": self._child_id,
                 "playerId": self._player,
                 "type": channel.stream,
-                **({"start_time": ""} if channel.stream == "sdvod" else {}),
+                **({"start_time": ""} if channel.stream == _BY_ID else {}),
             }
         )
 

@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Das Gerät hat keine Aufnahmen"
     },
+    "recordings_none_found": {
+      "message": "Der Hub listet keine Aufnahmen der Kamera auf: Versuche es in einer Minute erneut, falls er mit einer anderen App beschäftigt ist"
+    },
+    "recordings_none_older": {
+      "message": "Der Hub listet keine älteren Aufnahmen der Kamera auf: Versuche es in einer Minute erneut, falls er mit einer anderen App beschäftigt ist"
+    },
     "recordings_unknown": {
       "message": "Das Gerät führt diese Aufnahme nicht mehr auf"
     },

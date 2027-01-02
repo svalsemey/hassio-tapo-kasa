@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Az eszköznek nincsenek felvételei"
     },
+    "recordings_none_found": {
+      "message": "A hub nem sorol fel felvételt a kamerához: ha éppen egy másik alkalmazás használja, próbálja újra egy perc múlva"
+    },
+    "recordings_none_older": {
+      "message": "A hub nem sorol fel régebbi felvételt a kamerához: ha éppen egy másik alkalmazás használja, próbálja újra egy perc múlva"
+    },
     "recordings_unknown": {
       "message": "Az eszköz már nem listázza ezt a felvételt"
     },

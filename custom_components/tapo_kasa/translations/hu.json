@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Az eszköz használhatatlan választ adott"
     },
+    "login_crossed": {
+      "message": "Az eszköz nem fejezte be a bejelentkezést, legtöbbször azért, mert ugyanabban a pillanatban egy másik alkalmazás is bejelentkezett. Ha ez ismétlődik, zárja be a többi alkalmazást, amely ezt az eszközt használja"
+    },
     "login_suspended": {
       "message": "Az eszköz túl sok sikertelen próbálkozás után felfüggesztette a bejelentkezéseket, a következő próbálkozás {minutes} perc múlva lehetséges"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Az eszköz elutasította a hitelesítő adatokat. Ellenőrizze, hogy a TP-Link fiókja adatait adta-e meg, nem pedig egy kamerafiókét, kamera, ajtócsengő vagy hub esetén pedig azt is, hogy a harmadik féltől származó kompatibilitás engedélyezve van-e a Tapo alkalmazásban",
       "invalid_host": "Adjon meg érvényes IP-címet vagy gépnevet",
       "invalid_stream_auth": "Az eszköz elutasította a kamerafiókot, ellenőrizze a felhasználónevét és a jelszavát: ezek a Speciális beállítások > Kamerafiók menüpontban létrehozott adatok, nem pedig a TP-Link fiókja adatai",
+      "login_crossed": "Az eszköz nem fejezte be a bejelentkezést, legtöbbször azért, mert ugyanabban a pillanatban egy másik alkalmazás is bejelentkezett. Ez nem jelenti azt, hogy a jelszava hibás. Zárja be a Tapo alkalmazást és minden más alkalmazást, amely ezt az eszközt használja, várjon néhány másodpercet, majd próbálja újra",
       "login_scheme": "Az eszköz másik bejelentkezési módra váltott, például egy firmware-frissítés után, és azzal is elutasította a bejelentkezést. Győződjön meg róla, hogy az integráció naprakész, majd adja meg újra az eszköz címét, hogy újból azonosítható legyen",
       "stream_locked": "Az eszköz elutasította a kapcsolatot, és túl sok sikertelen bejelentkezés után zárolhatta a videóját. Állítson le minden más programot, amely hibás jelszót használ a kamerafiókhoz, indítsa újra az eszközt, majd próbálja újra",
       "third_party_compatibility": "Az eszköz elutasítja a helyi alkalmazásokat. A Tapo alkalmazásban, miközben az eszköz online, engedélyezze a harmadik féltől származó kompatibilitást az Én > Harmadik féltől származó szolgáltatások menüpontban, vagy ha már engedélyezve van, kapcsolja ki, majd újra be, és próbálja újra. Ha az eszköz továbbra is elutasítja, indítsa újra",

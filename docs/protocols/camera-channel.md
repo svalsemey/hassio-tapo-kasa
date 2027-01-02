@@ -334,7 +334,7 @@ Secure login (login generation 3, `encrypt_type` `"3"`):
 |---|---|---|
 | 1 | Client → device, login URL | `{"method":"login","params":{"cnonce":C,"encrypt_type":"3","username":"admin"}}` |
 | 2 | Device → client | `{"error_code":-40413,"result":{"data":{"code":-40413,"encrypt_type":["3"],"key":"…","nonce":N,"device_confirm":K‖N‖C}}}` |
-| 3 | Client, no traffic | Checks `device_confirm` against the SHA-256 form, then the MD5 form of the password. No match: the password is wrong and nothing else is sent. |
+| 3 | Client, no traffic | Checks `device_confirm` against the SHA-256 form, then the MD5 form of the password. No match: the password is wrong and nothing else is sent. No confirmation to check, or an empty one: another login crossed this one, and nothing else is sent either (see [Crossed logins](#crossed-logins)). |
 | 4 | Client → device, login URL | `{"method":"login","params":{"cnonce":C,"encrypt_type":"3","username":"admin","digest_passwd":G}}` |
 | 5 | Device → client | `{"error_code":0,"result":{"stok":S,"user_group":"root","start_seq":Q}}` |
 | 6 | Client → device, session URL | `{"method":"securePassthrough","params":{"request":B64(AES(inner))}}` with headers `Seq` and `Tapo_tag` |
@@ -381,7 +381,7 @@ any step of the login.
 
 | Case | Reply | Meaning |
 |---|---|---|
-| (a) Challenge | `{"error_code":-40413,"result":{"data":{"code":<int>,"encrypt_type":["3"],"key":"<base64>","nonce":"<N>","device_confirm":"<D>"}}}` | Secure login offered. `N` is the device nonce (16 upper-case hexadecimal characters on the devices examined; treated as opaque text). `result.data.code` is `-40413` or `-40401` depending on the firmware and carries no meaning. `time` and `max_time` may be present. |
+| (a) Challenge | `{"error_code":-40413,"result":{"data":{"code":<int>,"encrypt_type":["3"],"key":"<base64>","nonce":"<N>","device_confirm":"<D>"}}}` | Secure login offered. `N` is the device nonce (16 upper-case hexadecimal characters on the devices examined; treated as opaque text). `result.data.code` is `-40413` or `-40401` depending on the firmware and carries no meaning. `time` and `max_time` may be present. The same reply with an empty or missing `device_confirm` is not a challenge: see [Crossed logins](#crossed-logins). |
 | (b) Name refused by a secure-login device | `{"error_code":-40401,"result":{"data":{"code":-40411,"encrypt_type":["1","2"],"key":"<base64>","nonce":"<text>"}}}` (C200 hardware 3.0, firmware 1.3.15) or `{"error_code":-40401,"result":{"data":{"code":-60502}}}` (H200, H500) | The account name is not accepted for the secure login, for example an e-mail address given instead of `admin`, which gets the challenge (a). Although the first form lists generations 1 and 2, the device does not grant a plain-hash login. Unconfirmed: a C200 hardware 1.0 on firmware 1.3.17 answers `-60502` with `encrypt_type: ["1","2"]`, `key` and `nonce`. |
 | (c) Plain-hash firmware | `{"error_code":-40401,"result":{"data":{"code":-40401,"time":9,"max_time":10,"sec_left":0,"encrypt_type":["1","2"],"key":"<base64>","nonce":"<text>"}}}` | The firmware expects the plain-hash login. |
 | (d) Plain-hash firmware, name refused | Same as (c) with `result.data.code` `-40411` and without the counters; some firmware sends it with HTTP status 401. | The account name (or the credentials) is refused. As the first form of (b) shows, `-40411` does not tell the login generation of the firmware. |
@@ -413,16 +413,20 @@ then `_verdict`, `_async_login` and `_failure` in `client/passthrough.py`):
    `TapoKasaAuthError` with that code. Cases (b) and (d), whatever the HTTP
    status.
 4. **Challenge.** Top-level `-40413` with `result.data.nonce` and
-   `result.data.device_confirm` both strings: secure login. Case (a).
+   `result.data.device_confirm` both non-empty strings: secure login. Case
+   (a). Top-level `-40413` without one of them, missing, `null`, empty or of
+   another type, raises `TapoKasaCrossedLoginError`: the device proved
+   nothing, so nothing derived from the password is sent (see
+   [Crossed logins](#crossed-logins)).
 5. **Plain-hash invitation.** Top-level `-40401`, the login generation known
    of the device lower than 3 (or unknown), and `"3"` not an element of
    `result.data.encrypt_type`: plain-hash login. Case (c). See
    [Downgrade protection](#downgrade-protection).
 6. **Anything else** (`_failure`): no integer `error_code`, or `0` without a
-   session, raises `TapoKasaResponseError`; `-40401`, `-40413` and the codes
-   of `AUTH_CODES` raise `TapoKasaAuthError`; another code of
-   `RETRYABLE_CODES` raises `TapoKasaRetryableError`; any other code raises
-   `TapoKasaDeviceError`.
+   session, raises `TapoKasaResponseError`; `-40401` and the codes of
+   `AUTH_CODES` raise `TapoKasaAuthError`, and so does `-40413` in answer to
+   the plain-hash login; another code of `RETRYABLE_CODES` raises
+   `TapoKasaRetryableError`; any other code raises `TapoKasaDeviceError`.
 
 Implemented.
 
@@ -458,10 +462,13 @@ exact text equality (case matters).
   form `H` of the session.
 - No match with either form means a wrong password (or another account): the
   digest is not sent, so no second request is spent on a wrong password.
+- An empty or missing `device_confirm` is not a mismatch: there is nothing to
+  compare, and the password is not in question (see
+  [Crossed logins](#crossed-logins)).
 
-Integration: `_async_secure_login` computes `K` for `H256` then `HMD5`
-(`_HASH_FORMS`) and raises `TapoKasaAuthError` (code 0) when neither matches.
-Implemented.
+Integration: `_matched`, called by `_async_secure_login`, computes `K` for
+`H256` then `HMD5` (`_HASH_FORMS`) and raises `TapoKasaAuthError` (code 0) when
+neither matches. Implemented.
 
 ### Digest login request
 
@@ -488,7 +495,7 @@ adds `digest_passwd` (`account | {"digest_passwd": …}`). Implemented.
 | Case | Reply | Integration |
 |---|---|---|
 | Success | `{"error_code":0,"result":{"stok":"<S>","user_group":"root","start_seq":<Q>}}` | Session opened. Some firmware leaves `error_code` out of a success: a `result` object without code counts as a success (`login_result`). |
-| Digest rejected | `{"error_code":-40413,"result":{"data":{"code":-40401,"encrypt_type":["3"],"key":"<base64>","nonce":"<text>","device_confirm":""}}}` | `TapoKasaAuthError` (`_failure`). Only reached if the device rejects a digest whose confirmation matched. |
+| Login crossed by another one | `{"error_code":-40413,"result":{"data":{"code":-40401,"encrypt_type":["3"],"key":"<base64>","nonce":"<text>","device_confirm":""}}}` | `TapoKasaCrossedLoginError`, whatever `result.data` holds besides the codes of an account name or a suspension. The confirmation matched just before, so the password is right (see [Crossed logins](#crossed-logins)). |
 | Logins suspended | Shape (e) above | `TapoKasaLockoutError`. |
 | Other code | — | As step 6 of the classification. |
 
@@ -499,6 +506,84 @@ Members of a successful `result`:
 | `stok` | string | Session token, opaque (see [Session token](#session-token-expiry-and-renewal)). | Required, non-empty; otherwise the reply is a failure. |
 | `user_group` | string | `root` for the administrator. | Any other value raises `TapoKasaAuthError` (the session would not control the device). Missing counts as `root`. |
 | `start_seq` | integer | Number of the first encrypted request; arbitrary (100 on several devices). | Required; otherwise `TapoKasaResponseError`. |
+
+### Crossed logins
+
+When two secure logins overlap on one device, one of them can fail although its
+password is right. An H200 on firmware 1.7.7 answers one of the two with
+`-40413` and an empty `device_confirm`. The Tapo app, another integration, a
+second Home Assistant, or two connections of the same client can be the other
+login.
+
+A camera, whose model is not known, was seen to answer a digest that way, with
+a new `nonce` and `result.data.code` `-40401`, while its client had other logins
+under way.
+
+Neither an empty confirmation nor a digest refused for its nonce tells anything
+about the password. The first proves nothing, the second comes after a
+confirmation that matched. A client must not read them as refused credentials,
+which would ask the user for a password that is right.
+
+A confirmation that is present and matches no form of the password is taken for
+a wrong password, since nothing known tells it from one.
+
+The remedy is a new login from the first request on, with a new `C`. The `nonce`
+that comes with the refusal is of no use, since the client has no confirmation
+to check before it answers.
+
+Unconfirmed:
+
+- at which request of its login the H200 stops, the first one or the digest,
+  and with which `result.data.code`: the client handles both requests the same
+  way;
+- that the digest refused by the camera was crossed: the logins seen at the same
+  moment may have been those of other cameras;
+- that a device keeps a single challenge at a time, so that the challenge given
+  to a second client makes it refuse the digest of the first, which the new
+  `nonce` of the refusal suggests;
+- why a C225 on firmware 1.0.24 gave, as its client restarted, a confirmation
+  that was present and matched no form of the password, although its owner
+  reports that the same account was accepted afterwards. The integration asks
+  for the password again in that case.
+
+Integration:
+
+- `_async_login` raises `TapoKasaCrossedLoginError` for a `-40413` without a
+  usable `nonce` or `device_confirm` in answer to the first request, and
+  `_async_secure_login` for any `-40413` in answer to the digest. Both write
+  the debug line "Login crossed by another one on the device, at its …", which
+  ends with `first request` or `digest`. Lockouts, withdrawn schemes and
+  refused account names are read before, so that none of them passes for a
+  crossed login. Implemented.
+- The class derives from `TapoKasaSessionLostError`, since the request that
+  needed the session was not sent: a read and a write are each repeated once on
+  a new login, after `RETRY_PAUSE` (1 s), within the limits described in
+  [Session token, expiry and renewal](#session-token-expiry-and-renewal).
+  Implemented.
+- When the repeat is crossed too, the failure is raised with the translation
+  key `login_crossed`, never as refused credentials: the setup raises
+  `ConfigEntryNotReady`, a refresh counts as one failed refresh, and an action
+  fails. The next setup attempt or refresh logs in again. Nothing blocks the
+  later logins of the connection, and no reauthentication starts. Implemented.
+- The config flow logs in once (`retries=0`) and shows the form error
+  `login_crossed`, so that the user sends the form again. Implemented.
+- A login takes two requests at most, which some cameras count towards the
+  [lockout](#lockout). While every login is crossed, the first query of a
+  connection makes two of them, hence four requests for each setup attempt, and
+  each later query a single one, until a query succeeds. Implemented.
+- The attempts are spaced (`retry_delay` in `failures.py`), so that they do not
+  add up to a suspension within seconds and the other client gets the time to
+  finish. A setup whose login is crossed is tried again after 30 s
+  (`_CROSSED_DELAY`), or at the growing pace of Home Assistant once that is
+  longer. A refresh that raises the failure is followed by the next one after
+  30 s, even on a hub read every 5 s; a battery powered device keeps its
+  interval of 600 s.
+  The first failed refresh, which keeps the last readings, changes no interval.
+  Implemented.
+- A device that refuses every login all the same may suspend them in the end:
+  an entry that cannot be set up reaches ten login requests after about a
+  minute. The suspension is then waited for as described under
+  [Lockout](#lockout). Implemented.
 
 ### Key and IV derivation
 
@@ -728,7 +813,9 @@ Integration: `async_send` with `_Channel.cipher` `None`. Implemented.
   - an encrypted answer that neither decrypts nor parses.
 - **A login replaces the previous session of the device.** Two clients that
   log in to the same device in turn displace each other's sessions: each sees
-  HTTP 500 or `-40401` and logs in again. Every component that talks to a
+  HTTP 500 or `-40401` and logs in again. When two logins overlap instead of
+  following each other, one of them can fail before it opens a session (see
+  [Crossed logins](#crossed-logins)). Every component that talks to a
   device must therefore share one session with it, including the cameras
   paired with a hub, which are reached through the session of the hub (see
   [Request dialects](requests.md)).
@@ -846,7 +933,8 @@ Integration (`_async_login_step`, `_seconds_left` in `client/transport.py`):
 | Code | Where | Meaning | Integration reaction |
 |---|---|---|---|
 | `-40413` | Top level, first reply | Challenge of the secure login (with `result.data.nonce` and `device_confirm`). | Secure login. |
-| `-40413` | Top level, digest reply or reply without challenge | Digest or nonce refused. | `TapoKasaAuthError`: translation key `invalid_auth`, reauthentication. |
+| `-40413` | Top level, first reply without a usable `nonce` or `device_confirm`, or digest reply | Login crossed by another one (see [Crossed logins](#crossed-logins)). | `TapoKasaCrossedLoginError`: a new login once after 1 s, then translation key `login_crossed`; no reauthentication. |
+| `-40413` | Top level, plain-hash login reply | Login refused. | `TapoKasaAuthError`: translation key `invalid_auth`, reauthentication. |
 | `-40401` | Top level, first reply | Invitation to the plain-hash login (generations 1 and 2 listed). | Plain-hash login when allowed by [downgrade protection](#downgrade-protection), else `TapoKasaAuthError`. |
 | `-40401` | Top level, session request | Invalid `stok`: session expired. | Session forgotten, `TapoKasaSessionLostError`, new login; the request is sent again once, a write included. |
 | `-40404` | Root `data.code`, `result.data.code`, or top level with `result.sec_left` | Logins suspended; `sec_left` seconds left. | `TapoKasaLockoutError`, no login sent until the end (1800 s when no `sec_left` is told). |
@@ -868,17 +956,18 @@ Integration (`_async_login_step`, `_seconds_left` in `client/transport.py`):
 
 How the reactions reach the user: in the config flow (`_error` in
 `config_flow.py`) a lockout shows the form error `account_locked`, a
-`TapoKasaAuthError` `invalid_auth`, a `TapoKasaCompatibilityError`
+`TapoKasaAuthError` `invalid_auth`, a `TapoKasaCrossedLoginError`
+`login_crossed`, a `TapoKasaCompatibilityError`
 `third_party_compatibility`, a `TapoKasaUnsupportedError` naming a scheme
 that the second attempt with that scheme does not clear `login_scheme`,
 another `TapoKasaUnsupportedError` `unsupported_device`, anything else
 `cannot_connect`. On a loaded entry the coordinator and the entity actions
 use the translation keys of `error_translation` in `failures.py`:
 `login_suspended`, `invalid_auth` (and a reauthentication flow),
-`method_refused` with the method `login` and the code, `cannot_connect`,
-`invalid_response`, `third_party_compatibility`, `unsupported_device`; the
-setup raises the repair issues `device_locked`, `third_party_compatibility`
-and `login_scheme` (see
+`login_crossed`, `method_refused` with the method `login` and the code,
+`cannot_connect`, `invalid_response`, `third_party_compatibility`,
+`unsupported_device`; the setup raises the repair issues `device_locked`,
+`third_party_compatibility` and `login_scheme` (see
 [discovery.md](discovery.md#identification-again-after-a-firmware-update)).
 
 The detail codes `-40405` to `-40409`, `-40414`, `-60506`, `-90000` and
@@ -886,8 +975,8 @@ The detail codes `-40405` to `-40409`, `-40414`, `-60506`, `-90000` and
 where they sit in the reply (top level or `result.data.code`) and what the
 top-level code of such a reply is; the integration reads every detail code
 before the top-level code, so their classification above holds wherever they
-sit, except that a top-level `-40401` or `-40413` beside them makes the reply
-an authentication failure.
+sit, except that a top-level `-40401` beside them makes the reply an
+authentication failure, and a top-level `-40413` a crossed login.
 
 ## The discover sub-method on port 443
 
@@ -966,6 +1055,9 @@ lockout.
   whose text would quote the URL. Implemented.
 - `_LOGGER.debug("Session opened, %s", …)` tells only whether the session is
   encrypted. Implemented.
+- `_LOGGER.debug("Login crossed by another one on the device, at its %s", …)`
+  names the login request it was the answer to, `first request` or `digest`.
+  Implemented.
 - The texts of the client exceptions are fixed and never contain device data
   (`client/errors.py`); translation placeholders are limited to a code, a
   method name or minutes (`error_translation`). Implemented.
@@ -1119,7 +1211,8 @@ The plain-hash login of password `secret pw` therefore sends
 | TLS without verification, extra cipher suites | Implemented | `client/http.py` (`_tls_context`, `_LEGACY_CIPHERS`) |
 | Vendor application headers, explicit `Host` and `Referer` | Implemented | `client/passthrough.py` (`_HEADERS`), `client/const.py` (`APP_HEADERS`) |
 | First login request and reply classification | Implemented | `client/passthrough.py` (`_async_login`, `_verdict`, `_failure`) |
-| Secure login with local check of `device_confirm`, both hash forms | Implemented | `_async_secure_login`, `_HASH_FORMS` |
+| Secure login with local check of `device_confirm`, both hash forms | Implemented | `_async_secure_login`, `_matched`, `_HASH_FORMS` |
+| Login crossed by another one told from a wrong password | Implemented | `_async_login`, `_async_secure_login`, `_crossed`, `retry_delay` in `failures.py` |
 | Refusal of sessions whose `user_group` is not `root` | Implemented | `_granted`, `_ADMIN_GROUP` |
 | Plain-hash login | Implemented | `_async_login` |
 | Downgrade protection | Implemented | `_async_login`, `proven`, `TapoKasaProtocol.vouch`, `renewed_connection` in `client/probe.py` |
@@ -1161,6 +1254,11 @@ The plain-hash login of password `secret pw` therefore sends
 - Whether the password hash form follows the login generation.
 - What tells login generation 1 from generation 2.
 - How long a challenge stays valid before `-40409`.
+- Whether a device keeps a single challenge at a time, and which request of a
+  login is answered with an empty `device_confirm` while another login is under
+  way.
+- What makes a camera give a confirmation that matches no form of a password it
+  accepts afterwards, as a C225 on 1.0.24 was reported to do.
 - The failure count that triggers a suspension, whether requests during a
   suspension prolong it, and whether a success resets the counter.
 - The location and the top-level code of the replies carrying `-40405` to

@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Il dispositivo ha restituito una risposta inutilizzabile"
     },
+    "login_crossed": {
+      "message": "Il dispositivo non ha completato l'accesso, il più delle volte perché un'altra app stava effettuando l'accesso nello stesso momento. Se continua a succedere, chiudi le altre app che usano questo dispositivo"
+    },
     "login_suspended": {
       "message": "Il dispositivo ha sospeso gli accessi dopo troppi tentativi falliti, prossimo tentativo tra {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Il dispositivo ha rifiutato le credenziali. Verifica che siano quelle del tuo account TP-Link, non quelle dell'account della telecamera, e, per una telecamera, un campanello o un hub, che la compatibilità con terze parti sia attivata nell'app Tapo",
       "invalid_host": "Inserisci un indirizzo IP o un nome host valido",
       "invalid_stream_auth": "Il dispositivo ha rifiutato l'account della telecamera, verifica il nome utente e la password: sono quelli creati in Impostazioni avanzate > Account della telecamera, non quelli del tuo account TP-Link",
+      "login_crossed": "Il dispositivo non ha completato l'accesso, il più delle volte perché un'altra app stava effettuando l'accesso nello stesso momento. Questo non significa che la tua password sia errata. Chiudi l'app Tapo e qualsiasi altra app che usa questo dispositivo, attendi qualche secondo, poi riprova",
       "login_scheme": "Il dispositivo è passato a un altro metodo di accesso, ad esempio dopo un aggiornamento del firmware, e ha rifiutato l'accesso anche con quello. Assicurati che l'integrazione sia aggiornata, poi inserisci di nuovo l'indirizzo del dispositivo perché venga identificato di nuovo",
       "stream_locked": "Il dispositivo ha rifiutato la connessione e potrebbe aver bloccato il suo video dopo troppi accessi falliti. Chiudi qualsiasi altro programma che usa una password errata per l'account della telecamera, riavvia il dispositivo, poi riprova",
       "third_party_compatibility": "Il dispositivo respinge le applicazioni locali. Nell'app Tapo, con il dispositivo online, attiva la Compatibilità con terze parti in Io > Servizi di terze parti, oppure disattivala e riattivala se è già attiva, poi riprova. Riavvia il dispositivo se continua a rifiutare",

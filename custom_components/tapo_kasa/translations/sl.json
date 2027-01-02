@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Naprava je vrnila odgovor, ki ga ni mogoče uporabiti"
     },
+    "login_crossed": {
+      "message": "Naprava ni dokončala prijave, najpogosteje zato, ker se je v istem trenutku prijavljala druga aplikacija. Če se to ponavlja, zaprite druge aplikacije, ki uporabljajo to napravo"
+    },
     "login_suspended": {
       "message": "Naprava je po preveč neuspelih poskusih začasno onemogočila prijave, naslednji poskus čez {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Naprava je zavrnila poverilnice. Preverite, ali so to poverilnice vašega računa TP-Link in ne računa kamere, pri kameri, zvoncu ali zvezdišču pa tudi, ali je v aplikaciji Tapo omogočena možnost Third-Party Compatibility (združljivost z drugimi ponudniki)",
       "invalid_host": "Vnesite veljaven IP-naslov ali ime gostitelja",
       "invalid_stream_auth": "Naprava je zavrnila račun kamere, preverite njegovo uporabniško ime in geslo: to so podatki, ustvarjeni v razdelku Advanced settings > Camera account, ne pa podatki vašega računa TP-Link",
+      "login_crossed": "Naprava ni dokončala prijave, najpogosteje zato, ker se je v istem trenutku prijavljala druga aplikacija. To ne pomeni, da je vaše geslo napačno. Zaprite aplikacijo Tapo in vse druge aplikacije, ki uporabljajo to napravo, počakajte nekaj sekund in nato poskusite znova",
       "login_scheme": "Naprava je prešla na drug način prijave, na primer po posodobitvi vdelane programske opreme, in je zavrnila prijavo tudi z njim. Prepričajte se, da je integracija posodobljena, nato znova vnesite naslov naprave, da se znova prepozna",
       "stream_locked": "Naprava je zavrnila povezavo in je po preveč neuspelih prijavah morda zaklenila svoj video. Ustavite vsak drug program, ki za račun kamere uporablja napačno geslo, znova zaženite napravo in nato poskusite znova",
       "third_party_compatibility": "Naprava zavrača lokalne aplikacije. V aplikaciji Tapo, ko je naprava povezana, vklopite možnost Third-Party Compatibility (združljivost z drugimi ponudniki) v meniju Me > Third-Party Services ali jo izklopite in znova vklopite, če je že vklopljena, nato poskusite znova. Če naprava še vedno zavrača, jo znova zaženite",

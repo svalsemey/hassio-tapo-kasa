@@ -109,7 +109,7 @@ from .conftest import (
 )
 from .fake_device import FakeCall, FakeDevice
 from .strategies import DECODED_VALUES
-from .wire_passthrough import PassthroughWire
+from .wire_passthrough import PassthroughWire, WireStep
 
 # Entities of the camera reached directly and of the camera paired with a hub.
 PRIVACY_MODE: Final = "switch.living_room_camera_privacy_mode"
@@ -547,6 +547,40 @@ async def test_write_on_session_dropped_twice_not_sent_again(
 
     await _switch(hass, SERVICE_TURN_ON, PRIVACY_MODE)
     assert [call.method for call in fake_device.writes()] == ["setLensMaskConfig"]
+
+
+@pytest.mark.parametrize("step", WireStep)
+async def test_write_whose_login_is_crossed(
+    hass: HomeAssistant,
+    init_integration: TapoKasaConfigEntry,
+    camera_wire: PassthroughWire,
+    fake_device: FakeDevice,
+    step: WireStep,
+) -> None:
+    """Test a write that loses its session to another client, whose login it then meets.
+
+    The write uses its attempt on a new session up and fails without having
+    been run, with the cause and without any reauthentication. The write
+    after it logs in and goes through.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    camera_wire.expire()
+    camera_wire.cross(step)
+
+    with pytest.raises(HomeAssistantError) as raised:
+        await _switch(hass, SERVICE_TURN_ON, PRIVACY_MODE)
+    await hass.async_block_till_done()
+
+    assert raised.value.translation_domain == DOMAIN
+    assert raised.value.translation_key == "login_crossed"
+    assert raised.value.translation_placeholders == {}
+    assert not fake_device.writes()
+    assert not flow_sources(hass)
+
+    await _switch(hass, SERVICE_TURN_ON, PRIVACY_MODE)
+    assert [call.method for call in fake_device.writes()] == ["setLensMaskConfig"]
+    assert coordinator.last_update_success
+    assert coordinator.failures == 0
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])

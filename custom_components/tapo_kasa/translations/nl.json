@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Het apparaat gaf een onbruikbaar antwoord"
     },
+    "login_crossed": {
+      "message": "Het apparaat heeft het inloggen niet voltooid, meestal omdat een andere app op hetzelfde moment aan het inloggen was. Als dit blijft gebeuren, sluit dan de andere apps die dit apparaat gebruiken"
+    },
     "login_suspended": {
       "message": "Het apparaat heeft inloggen geblokkeerd na te veel mislukte pogingen, volgende poging over {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Het apparaat heeft de inloggegevens geweigerd. Controleer of het die van je TP-Link-account zijn, niet die van een camera-account, en, bij een camera, een deurbel of een hub, of compatibiliteit met derden is ingeschakeld in de Tapo-app",
       "invalid_host": "Voer een geldig IP-adres of een geldige hostnaam in",
       "invalid_stream_auth": "Het apparaat heeft het camera-account geweigerd, controleer de gebruikersnaam en het wachtwoord: dit zijn de gegevens die zijn aangemaakt onder Geavanceerde instellingen > Camera-account, niet die van je TP-Link-account",
+      "login_crossed": "Het apparaat heeft het inloggen niet voltooid, meestal omdat een andere app op hetzelfde moment aan het inloggen was. Dit betekent niet dat je wachtwoord onjuist is. Sluit de Tapo-app en elke andere app die dit apparaat gebruikt, wacht een paar seconden en probeer het daarna opnieuw",
       "login_scheme": "Het apparaat is overgestapt op een andere inlogmethode, bijvoorbeeld na een firmware-update, en heeft het inloggen daarmee ook geweigerd. Zorg ervoor dat de integratie up-to-date is en voer daarna het adres van het apparaat opnieuw in, zodat het opnieuw wordt geïdentificeerd",
       "stream_locked": "Het apparaat heeft de verbinding geweigerd en heeft zijn video mogelijk geblokkeerd na te veel mislukte inlogpogingen. Stop elk ander programma dat een onjuist wachtwoord voor het camera-account gebruikt, herstart het apparaat en probeer het daarna opnieuw",
       "third_party_compatibility": "Het apparaat weigert lokale toepassingen. Schakel in de Tapo-app, terwijl het apparaat online is, Compatibiliteit met derden in onder Ik > Diensten van derden, of schakel het uit en weer in als het al is ingeschakeld, en probeer het daarna opnieuw. Herstart het apparaat als het blijft weigeren",

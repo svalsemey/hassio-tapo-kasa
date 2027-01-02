@@ -1142,6 +1142,8 @@ async def test_unknown_credential_derivation(
         {"dev_confirm": None},
         {"dev_confirm": 5},
         {"dev_confirm": "a"},
+        {"dev_confirm": ""},
+        {"dev_confirm": "===="},
         {"stok": None},
         {"stok": ""},
         {"stok": 5},

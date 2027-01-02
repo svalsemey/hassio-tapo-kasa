@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Laite palautti vastauksen, jota ei voi käyttää"
     },
+    "login_crossed": {
+      "message": "Laite ei saanut kirjautumista valmiiksi, useimmiten siksi, että toinen sovellus kirjautui samalla hetkellä. Jos tämä toistuu, sulje muut sovellukset, jotka käyttävät tätä laitetta"
+    },
     "login_suspended": {
       "message": "Laite keskeytti kirjautumiset liian monen epäonnistuneen yrityksen jälkeen, seuraava yritys {minutes} min kuluttua"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Laite hylkäsi tunnistetiedot. Tarkista, että ne ovat TP-Link-tilisi tunnistetiedot eivätkä kameratilin, ja kameran, ovikellon tai keskittimen kohdalla myös, että kolmannen osapuolen yhteensopivuus on käytössä Tapo-sovelluksessa",
       "invalid_host": "Anna kelvollinen IP-osoite tai isäntänimi",
       "invalid_stream_auth": "Laite hylkäsi kameratilin, tarkista sen käyttäjätunnus ja salasana: ne on luotu kohdassa Lisäasetukset > Kameratili, eivätkä ne ole TP-Link-tilisi tunnukset",
+      "login_crossed": "Laite ei saanut kirjautumista valmiiksi, useimmiten siksi, että toinen sovellus kirjautui samalla hetkellä. Tämä ei tarkoita, että salasanasi on väärä. Sulje Tapo-sovellus ja kaikki muut sovellukset, jotka käyttävät tätä laitetta, odota muutama sekunti ja yritä sitten uudelleen",
       "login_scheme": "Laite on siirtynyt toiseen kirjautumistapaan esimerkiksi laiteohjelmiston päivityksen jälkeen ja hylkäsi kirjautumisen myös sillä. Varmista, että integraatio on ajan tasalla, ja anna sitten laitteen osoite uudelleen, jotta se tunnistetaan uudelleen",
       "stream_locked": "Laite hylkäsi yhteyden ja on saattanut lukita videonsa liian monen epäonnistuneen kirjautumisen jälkeen. Pysäytä kaikki muut ohjelmat, jotka käyttävät kameratiliä väärällä salasanalla, käynnistä laite uudelleen ja yritä sitten uudelleen",
       "third_party_compatibility": "Laite torjuu paikalliset sovellukset. Ota Tapo-sovelluksessa laitteen ollessa verkossa käyttöön Kolmannen osapuolen yhteensopivuus kohdassa Minä > Kolmannen osapuolen palvelut, tai poista se käytöstä ja ota uudelleen käyttöön, jos se on jo käytössä, ja yritä sitten uudelleen. Käynnistä laite uudelleen, jos se hylkää edelleen",

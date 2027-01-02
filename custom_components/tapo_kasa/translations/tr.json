@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Cihaz kullanılamayan bir yanıt döndürdü"
     },
+    "login_crossed": {
+      "message": "Cihaz oturum açmayı tamamlamadı, bunun nedeni çoğunlukla aynı anda başka bir uygulamanın oturum açmasıdır. Bu durum tekrarlanırsa bu cihazı kullanan diğer uygulamaları kapatın"
+    },
     "login_suspended": {
       "message": "Cihaz çok fazla başarısız denemeden sonra oturum açmayı askıya aldı, sonraki deneme {minutes} dk sonra"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Cihaz kimlik bilgilerini reddetti. Bilgilerin bir kamera hesabına değil, TP-Link hesabınıza ait olduğunu ve kamera, kapı zili veya hub için Tapo uygulamasında üçüncü taraf uyumluluğunun etkin olduğunu kontrol edin",
       "invalid_host": "Geçerli bir IP adresi veya ana bilgisayar adı girin",
       "invalid_stream_auth": "Cihaz kamera hesabını reddetti, kullanıcı adını ve şifresini kontrol edin: bunlar TP-Link hesabınıza ait olanlar değil, Gelişmiş ayarlar > Kamera hesabı altında oluşturulanlardır",
+      "login_crossed": "Cihaz oturum açmayı tamamlamadı, bunun nedeni çoğunlukla aynı anda başka bir uygulamanın oturum açmasıdır. Bu, şifrenizin yanlış olduğu anlamına gelmez. Tapo uygulamasını ve bu cihazı kullanan diğer tüm uygulamaları kapatın, birkaç saniye bekleyin, ardından tekrar deneyin",
       "login_scheme": "Cihaz, örneğin bir donanım yazılımı güncellemesinden sonra başka bir oturum açma yöntemine geçti ve bu yöntemle de oturum açmayı reddetti. Entegrasyonun güncel olduğundan emin olun, ardından cihazın yeniden tanımlanması için adresini tekrar girin",
       "stream_locked": "Cihaz bağlantıyı reddetti ve çok fazla başarısız oturum açma denemesinden sonra videosunu kilitlemiş olabilir. Kamera hesabı için yanlış şifre kullanan diğer tüm programları durdurun, cihazı yeniden başlatın, ardından tekrar deneyin",
       "third_party_compatibility": "Cihaz yerel uygulamaları geri çeviriyor. Tapo uygulamasında, cihaz çevrimiçiyken Ben > Üçüncü taraf hizmetleri altında Üçüncü taraf uyumluluğunu etkinleştirin veya zaten etkinse kapatıp yeniden açın, ardından tekrar deneyin. Cihaz hâlâ reddediyorsa yeniden başlatın",

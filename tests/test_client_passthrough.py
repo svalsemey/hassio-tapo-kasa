@@ -24,6 +24,7 @@ from custom_components.tapo_kasa.client.crypto import md5_hex, sha256_hex
 from custom_components.tapo_kasa.client.errors import (
     TapoKasaAuthError,
     TapoKasaConnectionError,
+    TapoKasaCrossedLoginError,
     TapoKasaDeviceError,
     TapoKasaError,
     TapoKasaLockoutError,
@@ -34,7 +35,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
 )
-from custom_components.tapo_kasa.client.http import TapoKasaHttpResponse, async_post
+from custom_components.tapo_kasa.client.http import async_post
 from custom_components.tapo_kasa.client.models import (
     JsonObject,
     TapoKasaDialect,
@@ -56,6 +57,7 @@ from .wire_passthrough import (
     PassthroughWire,
     WireMode,
     WireReply,
+    WireStep,
 )
 
 # Nonce of the client in every known answer.
@@ -245,6 +247,42 @@ VECTORS: Final = {
         ),
     ),
 }
+
+
+# Hash the camera proves the first password with, in its SHA-256 form.
+PROOF: Final = VECTORS["sha256_compact"].proof
+
+
+def challenge(**members: object) -> JsonObject:
+    """Return the challenge of the first known answer with some members changed.
+
+    A member given as an ellipsis is left out.
+    """
+    return {
+        "error_code": -40413,
+        "result": {
+            "data": {
+                key: value
+                for key, value in (
+                    {"nonce": NONCE, "device_confirm": PROOF + NONCE + CNONCE} | members
+                ).items()
+                if value is not ...
+            }
+        },
+    }
+
+
+# Each code of a refused account name, in an answer that would otherwise be the
+# one of a crossed login, as a case of the reply tests.
+NAMES_REFUSED: Final = [
+    pytest.param(
+        (200, challenge(code=code, device_confirm="")),
+        TapoKasaAuthError,
+        code,
+        id=f"account_name_refused_by{code}",
+    )
+    for code in (-60502, -40411)
+]
 
 
 @pytest.fixture
@@ -505,6 +543,37 @@ async def test_wrong_password(session: ClientSession, wire: PassthroughWire) -> 
 
 
 @pytest.mark.parametrize(
+    "confirm",
+    [
+        pytest.param(f"{PROOF[:-1]}1{NONCE}{CNONCE}", id="one_character_changed"),
+        pytest.param(f"{PROOF.lower()}{NONCE}{CNONCE}", id="lower_case"),
+        pytest.param(f"{PROOF}{CNONCE}{NONCE}", id="nonces_swapped"),
+        pytest.param(f"{PROOF}{NONCE}{NONCE}", id="nonce_of_another_login"),
+        pytest.param(PROOF, id="nonces_left_out"),
+        pytest.param(" ", id="blank"),
+    ],
+)
+async def test_wrong_proof(
+    session: ClientSession, wire: PassthroughWire, confirm: str
+) -> None:
+    """Test that a proof that is there and matches no form refuses the password.
+
+    The refusal costs one request, and the transport sends no other login.
+    """
+    wire.fail_login((200, challenge(device_confirm=confirm)))
+    transport = make_transport(session, wire)
+
+    with patch.object(passthrough_module, "token_hex", return_value=CNONCE.lower()):
+        for _ in range(2):
+            with pytest.raises(TapoKasaAuthError) as raised:
+                await transport.async_send(REQUEST)
+            assert type(raised.value) is TapoKasaAuthError
+            assert (raised.value.code, raised.value.method) == (0, "login")
+
+    assert len(wire.logins) == 1
+
+
+@pytest.mark.parametrize(
     ("secure", "code"), [(True, -60502), (False, -40411)], ids=["secure", "old"]
 )
 async def test_wrong_username(
@@ -754,6 +823,26 @@ async def test_plain_hash_ignores_envelopes(
     }
 
 
+async def test_plain_hash_refused_as_a_nonce(
+    session: ClientSession, old_wire: PassthroughWire
+) -> None:
+    """Test that the code of a nonce answered to the MD5 form refuses the password.
+
+    The device compares the password in that request without proving that it
+    knows it, so the refusal may be the one of a wrong password.
+    """
+    old_wire.fail_login(None, (200, {"error_code": -40413}))
+    transport = make_transport(session, old_wire)
+
+    for _ in range(2):
+        with pytest.raises(TapoKasaAuthError) as raised:
+            await transport.async_send(REQUEST)
+        assert type(raised.value) is TapoKasaAuthError
+        assert (raised.value.code, raised.value.method) == (-40413, "login")
+
+    assert len(old_wire.logins) == 2
+
+
 async def test_plain_hash_wrong_password(
     session: ClientSession, old_wire: PassthroughWire
 ) -> None:
@@ -874,50 +963,80 @@ async def test_generation_a_login_proves(
     assert transport.proven is known
 
 
-async def test_digest_rejected(session: ClientSession, wire: PassthroughWire) -> None:
-    """Test that a digest the device refuses is an authentication failure."""
-    wire.nonce = "0011223344556677"
+@pytest.mark.parametrize("repeated", [1, 3])
+@pytest.mark.parametrize(
+    ("step", "requests"), [(WireStep.ACCOUNT, 1), (WireStep.DIGEST, 2)]
+)
+async def test_login_crossed_by_another(
+    session: ClientSession,
+    wire: PassthroughWire,
+    caplog: pytest.LogCaptureFixture,
+    step: WireStep,
+    requests: int,
+    repeated: int,
+) -> None:
+    """Test logins other ones cross, then the one the same transport opens.
+
+    The device answers the first request without its proof, or refuses the
+    digest for the nonce of a challenge another one replaced. Neither tells
+    anything about the password: nothing keeps the next login back. The log
+    tells the step at which the login was crossed, and nothing secret.
+    """
+    caplog.set_level(logging.DEBUG, logger="custom_components.tapo_kasa")
+    wire.cross(step, repeated)
     transport = make_transport(session, wire)
 
-    async def swap_nonce(*args: Any, **kwargs: Any) -> TapoKasaHttpResponse:
-        """Let the device change its nonce between the challenge and the digest."""
-        answer = await async_post(*args, **kwargs)
-        wire.nonce = NONCE
-        return answer
+    for attempt in range(1, repeated + 1):
+        with pytest.raises(TapoKasaError) as raised:
+            await transport.async_send(REQUEST)
+        assert type(raised.value) is TapoKasaCrossedLoginError
+        assert (raised.value.code, raised.value.method) == (0, "login")
+        assert str(raised.value) == "Login crossed by another one on the device"
+        assert len(wire.logins) == attempt * requests
 
-    with (
-        patch.object(transport_module, "async_post", side_effect=swap_nonce),
-        pytest.raises(TapoKasaAuthError) as raised,
-    ):
-        await transport.async_send(REQUEST)
-
-    assert type(raised.value) is TapoKasaAuthError
-    assert (raised.value.code, raised.value.method) == (-40413, "login")
-    assert len(wire.logins) == 2
+    assert sum("digest_passwd" in login for login in wire.logins) == (
+        repeated * (requests - 1)
+    )
     assert wire.granted == 0
     assert transport.media_hash is None
+    assert [
+        message for message in caplog.messages if message.startswith("Login crossed")
+    ] == [f"Login crossed by another one on the device, at its {step}"] * repeated
+    assert not any(
+        secret in caplog.text
+        for secret in (
+            PASSWORD,
+            USERNAME,
+            wire.hashed,
+            NONCE,
+            NONCE[::-1],
+            *(login["cnonce"] for login in wire.logins),
+        )
+    )
+
+    assert await transport.async_send(REQUEST) == ANSWER
+    assert transport.media_hash == wire.hashed
 
 
 @pytest.mark.parametrize(
     ("reply", "error", "code"),
     [
-        ((200, {"error_code": -40413}), TapoKasaAuthError, -40413),
-        (
-            (200, {"error_code": -40413, "result": {"data": {"nonce": NONCE}}}),
-            TapoKasaAuthError,
-            -40413,
+        *(
+            pytest.param((200, reply), TapoKasaCrossedLoginError, 0, id=name)
+            for name, reply in {
+                "proof_empty": challenge(device_confirm=""),
+                "proof_null": challenge(device_confirm=None),
+                "proof_missing": challenge(device_confirm=...),
+                "proof_number": challenge(device_confirm=1),
+                "nonce_empty": challenge(nonce=""),
+                "nonce_null": challenge(nonce=None),
+                "nonce_missing": challenge(nonce=...),
+                "nonce_number": challenge(nonce=1),
+                "challenge_empty": challenge(nonce=..., device_confirm=...),
+                "challenge_missing": {"error_code": -40413},
+            }.items()
         ),
-        (
-            (
-                200,
-                {
-                    "error_code": -40413,
-                    "result": {"data": {"nonce": 1, "device_confirm": ""}},
-                },
-            ),
-            TapoKasaAuthError,
-            -40413,
-        ),
+        *NAMES_REFUSED,
         ((200, {"error_code": -1501}), TapoKasaAuthError, -1501),
         ((200, {"error_code": 9999}), TapoKasaRetryableError, 9999),
         ((200, {"error_code": -1}), TapoKasaRetryableError, -1),
@@ -950,7 +1069,9 @@ async def test_first_reply_failures(
     """Test how the first reply of a login is classified when it lets nobody in.
 
     After refused credentials, the transport sends no other login; any other
-    failure leaves the next attempt free to log in.
+    failure leaves the next attempt free to log in. An account name refused
+    in an answer that looks like the one of a crossed login is refused all
+    the same.
     """
     wire.fail_login(reply)
     transport = make_transport(session, wire)
@@ -1001,6 +1122,7 @@ async def test_first_reply_failures(
             TapoKasaResponseError,
             None,
         ),
+        *NAMES_REFUSED,
         ((200, {"error_code": -40421}), TapoKasaRetryableError, -40421),
         ((200, {"error_code": 1111}), TapoKasaAuthError, 1111),
         ((200, {"error_code": -40406}), TapoKasaDeviceError, -40406),
@@ -1014,7 +1136,11 @@ async def test_digest_reply_failures(
     error: type[TapoKasaError],
     code: int | None,
 ) -> None:
-    """Test how the reply to the digest is classified when it opens no session."""
+    """Test how the reply to the digest is classified when it opens no session.
+
+    Refused credentials, an account name refused in an answer that looks like
+    the one of a crossed login included, keep the next login from being sent.
+    """
     wire.fail_login(None, reply)
     transport = make_transport(session, wire)
 
@@ -1027,6 +1153,7 @@ async def test_digest_reply_failures(
     assert not wire.requests
     assert transport._channel is None
     assert transport.media_hash is None
+    assert (transport._refusal is None) is (error is not TapoKasaAuthError)
 
 
 @pytest.mark.parametrize("secure", [True, False], ids=["secure", "old"])
@@ -1505,3 +1632,78 @@ async def test_under_the_request_layer(
     assert wire.granted == 2
     await protocol.async_close()
     assert transport._channel is None
+
+
+@pytest.mark.parametrize(
+    ("step", "requests"), [(WireStep.ACCOUNT, 1), (WireStep.DIGEST, 2)]
+)
+@pytest.mark.parametrize(
+    ("method", "priority"),
+    [
+        pytest.param("getLedStatus", TapoKasaPriority.STATE, id="read"),
+        pytest.param("setLedStatus", TapoKasaPriority.WRITE, id="write"),
+    ],
+)
+async def test_crossed_login_repeated_once(
+    session: ClientSession,
+    aioclient_mock: AiohttpClientMocker,
+    step: WireStep,
+    requests: int,
+    method: str,
+    priority: TapoKasaPriority,
+) -> None:
+    """Test that a read or a write whose login another one crosses gets a second login.
+
+    The request had not been sent, so that the device runs it once. The
+    second login goes out after the pause of a lost session.
+    """
+    device = FakeDevice(responses={"getLedStatus": LED_RESULT, "setLedStatus": 0})
+    wire = PassthroughWire(aioclient_mock, device)
+    protocol = TapoKasaProtocol(
+        make_transport(session, wire),
+        TapoKasaDialect.CAMERA,
+        pause=(pause := AsyncMock()),
+    )
+    wire.cross(step)
+
+    await protocol.async_call(method, LED_PARAMS, priority=priority)
+
+    pause.assert_awaited_once_with(RETRY_PAUSE)
+    assert len(wire.logins) == requests + 2
+    assert wire.granted == 1
+    assert len(device.requests(method)) == 1
+
+
+@pytest.mark.parametrize(
+    ("step", "requests"), [(WireStep.ACCOUNT, 1), (WireStep.DIGEST, 2)]
+)
+async def test_crossed_logins_in_a_row(
+    session: ClientSession, wire: PassthroughWire, step: WireStep, requests: int
+) -> None:
+    """Test the logins sent while every one of them is crossed, then the recovery.
+
+    The device counts the requests of its logins: the first query makes two
+    logins and every later one a single login, until one goes through. A
+    query whose session is then lost to another client logs in again as
+    before.
+    """
+    protocol = TapoKasaProtocol(
+        make_transport(session, wire),
+        TapoKasaDialect.CAMERA,
+        pause=(pause := AsyncMock()),
+    )
+    wire.cross(step, 4)
+
+    for logins in (2, 3, 4):
+        with pytest.raises(TapoKasaCrossedLoginError):
+            await protocol.async_call("getLedStatus", LED_PARAMS)
+        assert len(wire.logins) == logins * requests
+        pause.assert_awaited_once_with(RETRY_PAUSE)
+
+    assert await protocol.async_call("getLedStatus", LED_PARAMS) == LED_RESULT
+    pause.assert_awaited_once_with(RETRY_PAUSE)
+
+    wire.expire()
+    assert await protocol.async_call("getLedStatus", LED_PARAMS) == LED_RESULT
+    assert pause.await_count == 2
+    assert wire.granted == 2

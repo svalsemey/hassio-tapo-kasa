@@ -1102,17 +1102,18 @@ class TapoKasaProtocol:
         A request refused for coming less than a second after the same one is
         sent again once, after a pause, on the same session: the device ran
         nothing. A write the device turned down for a session it no longer
-        knows, which it ran nothing for either, is sent again once on a new
-        session after the pause that lets the device drop the old one. Any other
-        failure but a refused connection ends a write at once, as the device may
-        have run it. A read whose connection broke, or that a device too busy to
-        answer turned down, is tried again on the same session after a short
-        pause that gives the device a moment. A read whose session is lost, or
-        that ran out of time, is tried again on a new session after a longer
-        pause, which lets the device drop the old one, except for a relayed read
-        that ran out of time, whose parent was waiting for its child and keeps
-        its session. The retries bound the attempts after the first one, the
-        repeat of a request sent too soon apart.
+        knows, or whose login another one crossed, which it ran nothing for
+        either, is sent again once on a new session after the pause that lets
+        the device drop the old one. Any other failure but a refused connection
+        ends a write at once, as the device may have run it. A read whose
+        connection broke, or that a device too busy to answer turned down, is
+        tried again on the same session after a short pause that gives the
+        device a moment. A read whose session is lost or never opened, or that
+        ran out of time, is tried again on a new session after a longer pause,
+        which lets the device drop the old one, except for a relayed read that
+        ran out of time, whose parent was waiting for its child and keeps its
+        session. The retries bound the attempts after the first one, the repeat
+        of a request sent too soon apart.
 
         A connection the device refused to open is opened again after each of
         the growing pauses in turn, for a read and a write alike, once a query

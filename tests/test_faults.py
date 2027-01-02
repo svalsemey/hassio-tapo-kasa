@@ -108,7 +108,6 @@ from custom_components.tapo_kasa.client import (
 from custom_components.tapo_kasa.client.const import (
     AUTH_CODES,
     CODE_DEVICE_TIMEOUT,
-    CODE_INVALID_NONCE,
     CODE_SESSION_EXPIRED,
     CODE_TPAP_CREDENTIALS,
     DEFAULT_RETRIES,
@@ -480,12 +479,6 @@ SETTLE: Final = (
 # passes one refresh interval at a time, so that every timer due meanwhile
 # runs when it is due, as in the clean run.
 LOCKOUT_PAUSE: Final = timedelta(seconds=LOCKOUT_DELAY)
-
-# Codes of a lost session that the login of a camera or of a SPAKE2+ device
-# reads as refused credentials, no session existing yet while it logs in: a
-# fault of a lost session answered to such a login may end on a
-# reauthentication flow.
-LOGIN_REFUSALS: Final = frozenset({CODE_SESSION_EXPIRED, CODE_INVALID_NONCE})
 
 # Method by which a SMART hub lists the devices it pairs, a page at a time.
 CHILD_LIST_METHOD: Final = CHILD_LIST[TapoKasaDialect.SMART]
@@ -1959,13 +1952,13 @@ def _without_apart(outcome: Outcome, clean: Run) -> Outcome:
 def _refuses(fault: Fault, fired: Step | None) -> bool:
     """Tell whether a fault may refuse the credentials at the step it fired at.
 
-    A fault of the credentials may wherever it fires, and so may a code of
-    a lost session answered to a login posted to the root of a device, which
-    reads it as refused credentials since no session exists yet.
+    A fault of the credentials may wherever it fires, and so may the code of
+    an expired session answered to a login posted to the root of a device,
+    which reads it as refused credentials since no session exists yet.
     """
     return fault.family is Family.CREDENTIAL or (
         fault.family is Family.SESSION
-        and fault.code in LOGIN_REFUSALS
+        and fault.code == CODE_SESSION_EXPIRED
         and fired is not None
         and fired.form is Form.LOGIN
     )
@@ -2789,7 +2782,7 @@ def test_kept_problems(
         ("code-1501", None, True),
         ("foreign-proof", Form.KLAP_HANDSHAKE, True),
         ("code-40401", Form.LOGIN, True),
-        ("code-40413", Form.LOGIN, True),
+        ("code-40413", Form.LOGIN, False),
         ("code-40401", Form.AES_LOGIN, False),
         ("code-40401", None, False),
         ("code9999", Form.LOGIN, False),
@@ -2801,10 +2794,11 @@ def test_faults_that_refuse_the_credentials(
 ) -> None:
     """Test which faults may end a run on a reauthentication flow.
 
-    Refused credentials may wherever they come, and the codes of a lost
-    session that a login posted to the root of a device reads as refused
-    credentials only there. A form of None stands for a fault that fired at
-    no step.
+    Refused credentials may wherever they come, and the code of an expired
+    session, which a login posted to the root of a device reads as refused
+    credentials, only there. The code of an invalid nonce tells a camera
+    login another one crossed, whatever the credentials. A form of None
+    stands for a fault that fired at no step.
     """
     fired = None if form is None else Step(0, StepKind.LOGIN, "/", form=form)
 

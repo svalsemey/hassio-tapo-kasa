@@ -54,6 +54,7 @@ from custom_components.tapo_kasa.const import (
     CONF_STREAM_PASSWORD,
     CONF_STREAM_USERNAME,
     DOMAIN,
+    UPDATE_INTERVAL,
 )
 from custom_components.tapo_kasa.coordinator import TapoKasaCoordinator
 from custom_components.tapo_kasa.diagnostics import TO_REDACT
@@ -115,7 +116,7 @@ from .fake_device import (
 )
 from .faults import FAMILIES, Family, Fault, FaultPlan
 from .test_coordinator import _card
-from .wire_passthrough import HOST, PASSWORD, PassthroughWire
+from .wire_passthrough import HOST, NONCE, PASSWORD, PassthroughWire, WireStep
 
 # Every fixture file of a device the integration sets up, and those of a hub.
 ALL_FIXTURES: Final = fixtures_to_set_up()
@@ -1141,6 +1142,46 @@ async def test_first_refresh_refused(
     assert second["devices"] == first["devices"]
     for diagnostics in (first, second):
         _assert_nothing_sensitive(diagnostics, fixture_name)
+
+
+@pytest.mark.parametrize("step", WireStep)
+async def test_login_crossed(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    init_integration: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    step: WireStep,
+) -> None:
+    """Test the diagnostics of a device whose readings are kept through a crossed login.
+
+    They name the failure, which no entity shows yet, and nothing of the login.
+    """
+    coordinator = _root(init_integration)
+    camera_wire.expire()
+    camera_wire.cross(step)
+    await coordinator.async_refresh()
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, init_integration
+    )
+
+    assert diagnostics["devices"][0]["coordinator"] == {
+        "online": True,
+        "last_update_success": True,
+        "last_exception": "TapoKasaCrossedLoginError",
+        "failures": 1,
+        "update_interval": UPDATE_INTERVAL.total_seconds(),
+    }
+    text = dumps(diagnostics)
+    assert not any(
+        secret in text
+        for secret in (
+            camera_wire.hashed,
+            NONCE,
+            NONCE[::-1],
+            *(login["cnonce"] for login in camera_wire.logins),
+        )
+    )
 
 
 async def test_unloaded_entry(

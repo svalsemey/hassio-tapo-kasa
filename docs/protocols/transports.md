@@ -1157,6 +1157,10 @@ place of the request:
   session code, `-40418` and `-2101` without lockout details included (see
   [tpap.md](tpap.md#lockout)).
 
+A login of the camera channel that another one crossed counts as well: the
+request that needed the session was not sent (see
+[Crossed logins](camera-channel.md#crossed-logins)).
+
 A write is never sent again after HTTP 500 without a code, an answer that
 cannot be read, a time limit reached or a connection that broke once the
 request was written: the device may have run it.
@@ -1368,7 +1372,7 @@ none for a write:
 | `TapoKasaOtherDeviceError` (another device at the address) | Read or write, raised at once, on the same session |
 | Any other `TapoKasaConnectionError` | A read is attempted again after `CONNECTION_PAUSE = 0.25` s, on the same session; a write is raised |
 | `TapoKasaTimeoutError` | A relayed request is raised on the same session. Otherwise the session is reset and a read is attempted again on a new one after `RETRY_PAUSE` |
-| `TapoKasaSessionLostError` (subclass of `TapoKasaRetryableError`) | As `TapoKasaRetryableError` for a read. A write gets one attempt of its own: it is sent again once, on a new session, after `RETRY_PAUSE` |
+| `TapoKasaSessionLostError` (subclass of `TapoKasaRetryableError`) | As `TapoKasaRetryableError` for a read. A write gets one attempt of its own: it is sent again once, on a new session, after `RETRY_PAUSE`. The same for its subclass `TapoKasaCrossedLoginError`, whose login opened no session |
 | `TapoKasaRetryableError` | The session is reset; a read is attempted again on a new one after `RETRY_PAUSE`, unless a session opened for another attempt has not served a query yet; a write is raised |
 | `TapoKasaAuthError` (credentials refused) and `TapoKasaLockoutError` | Handed to the transport (`note_refusal`), see [Login guard and suspended logins](#login-guard-and-suspended-logins); session reset, raised at once |
 | Any other `TapoKasaError` (compatibility, scheme moved, unusable answer, device error) | Session reset, raised at once |
@@ -1395,6 +1399,7 @@ Described under "In the integration" in
 | `TapoKasaDeviceError` with `code` and `method` | A request refused with an error code |
 | `TapoKasaRetryableError` (subclass of `TapoKasaDeviceError`) | A lost session |
 | `TapoKasaSessionLostError` (subclass of `TapoKasaRetryableError`) | A request the device turned down, before running it, for a session it no longer knows (see [What a client does](#what-a-client-does)) |
+| `TapoKasaCrossedLoginError` (subclass of `TapoKasaSessionLostError`) | A camera login that failed because of another login on the same device, which tells nothing about the password (see [Crossed logins](camera-channel.md#crossed-logins)) |
 | `TapoKasaRateError` (subclass of `TapoKasaRetryableError`) | A request repeated less than a second after the same one |
 | `TapoKasaMethodError`, `TapoKasaInvalidParamsError`, `TapoKasaChildFailureError` (subclasses of `TapoKasaDeviceError`) | A method the device does not have, parameters it refuses, a method that failed on a paired device this time only |
 | `TapoKasaAuthError` (subclass of `TapoKasaDeviceError`), and its subclass `TapoKasaLockoutError` with `seconds` | Refused credentials, suspended logins |

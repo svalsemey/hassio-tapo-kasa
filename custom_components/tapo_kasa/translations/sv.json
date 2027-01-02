@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Enheten returnerade ett svar som inte kan användas"
     },
+    "login_crossed": {
+      "message": "Enheten slutförde inte inloggningen, oftast för att en annan app loggade in i samma ögonblick. Om det fortsätter att hända stänger du de andra apparna som använder den här enheten"
+    },
     "login_suspended": {
       "message": "Enheten har spärrat inloggningar efter för många misslyckade försök, nästa försök om {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Enheten avvisade inloggningsuppgifterna. Kontrollera att det är uppgifterna till ditt TP-Link-konto, inte till ett kamerakonto, och, för en kamera, en dörrklocka eller en hubb, att kompatibilitet med tredje part är aktiverad i Tapo-appen",
       "invalid_host": "Ange en giltig IP-adress eller ett giltigt värdnamn",
       "invalid_stream_auth": "Enheten avvisade kamerakontot, kontrollera användarnamnet och lösenordet: det är de som skapades under Avancerade inställningar > Kamerakonto, inte de för ditt TP-Link-konto",
+      "login_crossed": "Enheten slutförde inte inloggningen, oftast för att en annan app loggade in i samma ögonblick. Det betyder inte att ditt lösenord är fel. Stäng Tapo-appen och alla andra appar som använder den här enheten, vänta några sekunder och försök sedan igen",
       "login_scheme": "Enheten har bytt till en annan inloggningsmetod, till exempel efter en firmwareuppdatering, och avvisade inloggningen även med den. Se till att integrationen är uppdaterad och ange sedan enhetens adress igen så att den identifieras på nytt",
       "stream_locked": "Enheten avvisade anslutningen och kan ha spärrat sin video efter för många misslyckade inloggningar. Stoppa alla andra program som använder ett felaktigt lösenord för kamerakontot, starta om enheten och försök sedan igen",
       "third_party_compatibility": "Enheten avvisar lokala program. Aktivera Kompatibilitet med tredje part i Tapo-appen under Jag > Tredjepartstjänster medan enheten är online, eller stäng av den och aktivera den igen om den redan är aktiverad, och försök sedan igen. Starta om enheten om den fortfarande avvisar",

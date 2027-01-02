@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Urządzenie zwróciło odpowiedź, której nie można użyć"
     },
+    "login_crossed": {
+      "message": "Urządzenie nie dokończyło logowania, najczęściej dlatego, że w tej samej chwili logowała się inna aplikacja. Jeśli to się powtarza, zamknij inne aplikacje, które używają tego urządzenia"
+    },
     "login_suspended": {
       "message": "Urządzenie zawiesiło logowanie po zbyt wielu nieudanych próbach, następna próba za {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Urządzenie odrzuciło dane uwierzytelniające. Sprawdź, czy są to dane Twojego konta TP-Link, a nie konta kamery, a w przypadku kamery, dzwonka do drzwi lub huba także to, czy w aplikacji Tapo jest włączona zgodność z usługami innych firm",
       "invalid_host": "Wprowadź prawidłowy adres IP lub nazwę hosta",
       "invalid_stream_auth": "Urządzenie odrzuciło konto kamery, sprawdź jego nazwę użytkownika i hasło: są to dane utworzone w sekcji Ustawienia zaawansowane > Konto kamery, a nie dane Twojego konta TP-Link",
+      "login_crossed": "Urządzenie nie dokończyło logowania, najczęściej dlatego, że w tej samej chwili logowała się inna aplikacja. Nie oznacza to, że Twoje hasło jest błędne. Zamknij aplikację Tapo i każdą inną aplikację, która używa tego urządzenia, odczekaj kilka sekund, a następnie spróbuj ponownie",
       "login_scheme": "Urządzenie przeszło na inny sposób logowania, na przykład po aktualizacji oprogramowania sprzętowego, i odrzuciło logowanie również w ten sposób. Upewnij się, że integracja jest aktualna, a następnie wprowadź ponownie adres urządzenia, aby zostało zidentyfikowane od nowa",
       "stream_locked": "Urządzenie odrzuciło połączenie i mogło zablokować swoje wideo po zbyt wielu nieudanych logowaniach. Zatrzymaj każdy inny program, który używa błędnego hasła do konta kamery, uruchom ponownie urządzenie, a następnie spróbuj jeszcze raz",
       "third_party_compatibility": "Urządzenie odrzuca aplikacje lokalne. W aplikacji Tapo, gdy urządzenie jest online, włącz zgodność z usługami innych firm w sekcji Ja > Usługi innych firm lub, jeśli jest już włączona, wyłącz ją i włącz ponownie, a następnie spróbuj jeszcze raz. Uruchom ponownie urządzenie, jeśli nadal odmawia",

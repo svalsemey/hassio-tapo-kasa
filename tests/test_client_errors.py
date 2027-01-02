@@ -45,6 +45,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaChildOfflineError,
     TapoKasaCompatibilityError,
     TapoKasaConnectionError,
+    TapoKasaCrossedLoginError,
     TapoKasaDeviceError,
     TapoKasaError,
     TapoKasaInvalidParamsError,
@@ -97,6 +98,7 @@ REFUSAL_CODES: Final = (
         (TapoKasaUnsupportedError, (TapoKasaError,)),
         (TapoKasaRateError, (TapoKasaRetryableError,)),
         (TapoKasaSessionLostError, (TapoKasaRetryableError,)),
+        (TapoKasaCrossedLoginError, (TapoKasaSessionLostError,)),
         (TapoKasaMethodError, (TapoKasaDeviceError,)),
         (TapoKasaInvalidParamsError, (TapoKasaDeviceError,)),
         (TapoKasaChildFailureError, (TapoKasaDeviceError,)),
@@ -131,6 +133,10 @@ def test_hierarchy(
         (TapoKasaDeviceError(), "Request refused by the device"),
         (TapoKasaRetryableError(), "Session lost or refused by the device"),
         (TapoKasaSessionLostError(), "Session no longer known by the device"),
+        (
+            TapoKasaCrossedLoginError(method="login"),
+            "Login crossed by another one on the device",
+        ),
         (TapoKasaAuthError(), "Credentials refused by the device"),
         (
             TapoKasaLockoutError(seconds=1799),

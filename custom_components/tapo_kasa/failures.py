@@ -22,6 +22,7 @@ from .client import (
     TapoKasaChildOfflineError,
     TapoKasaCompatibilityError,
     TapoKasaConnectionError,
+    TapoKasaCrossedLoginError,
     TapoKasaDeviceError,
     TapoKasaError,
     TapoKasaInvalidParamsError,
@@ -61,6 +62,12 @@ _REFUSAL_KEYS: Final = {
     72102: QUICK_RESPONSE_UNKNOWN,
 }
 
+# Seconds to leave a device alone after a login another one crossed. Each
+# login takes up to two requests, and some cameras suspend their logins after
+# ten: the attempts must not add up to a suspension within seconds, and the
+# other client gets the time to finish.
+_CROSSED_DELAY: Final = 30
+
 
 class TapoKasaTranslation(TypedDict):
     """Arguments that make a Home Assistant exception translated."""
@@ -92,6 +99,19 @@ def lockout_delay(err: TapoKasaError) -> int | None:
     usual duration of a suspension.
     """
     return _lockout_seconds(err) if isinstance(err, TapoKasaLockoutError) else None
+
+
+def retry_delay(err: TapoKasaError, interval: float = 0) -> int | None:
+    """Return the seconds to wait before another attempt, None for the usual wait.
+
+    The end of a suspension is waited for. A login another one crossed is
+    spaced from the next one, unless the seconds the caller leaves between
+    its attempts anyway are more: a battery powered device is not woken up
+    sooner for it.
+    """
+    if isinstance(err, TapoKasaCrossedLoginError):
+        return _CROSSED_DELAY if interval <= _CROSSED_DELAY else None
+    return lockout_delay(err)
 
 
 def credentials_refused(err: TapoKasaError) -> bool:
@@ -144,6 +164,8 @@ def error_translation(err: TapoKasaError) -> TapoKasaTranslation:
             placeholders = {"minutes": lockout_minutes(err)}
         case TapoKasaAuthError():
             key = "invalid_auth"
+        case TapoKasaCrossedLoginError():
+            key = "login_crossed"
         case TapoKasaChildOfflineError():
             key = "child_offline"
         case TapoKasaDeviceError(code=code) if code in _REFUSAL_KEYS:

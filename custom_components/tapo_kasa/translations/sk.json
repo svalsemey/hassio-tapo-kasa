@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Zariadenie vrátilo odpoveď, ktorú nemožno použiť"
     },
+    "login_crossed": {
+      "message": "Zariadenie nedokončilo prihlásenie, najčastejšie preto, že sa v rovnakej chvíli prihlasovala iná aplikácia. Ak sa to opakuje, zatvorte ostatné aplikácie, ktoré toto zariadenie používajú"
+    },
     "login_suspended": {
       "message": "Zariadenie po príliš mnohých neúspešných pokusoch pozastavilo prihlasovanie, ďalší pokus o {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Zariadenie odmietlo prihlasovacie údaje. Skontrolujte, či ide o údaje vášho účtu TP-Link, nie účtu kamery, a pri kamere, zvončeku alebo hube aj to, či je v aplikácii Tapo povolená kompatibilita s produktmi tretích strán",
       "invalid_host": "Zadajte platnú IP adresu alebo názov hostiteľa",
       "invalid_stream_auth": "Zariadenie odmietlo účet kamery, skontrolujte jeho používateľské meno a heslo: sú to údaje vytvorené v časti Rozšírené nastavenia > Účet kamery, nie údaje vášho účtu TP-Link",
+      "login_crossed": "Zariadenie nedokončilo prihlásenie, najčastejšie preto, že sa v rovnakej chvíli prihlasovala iná aplikácia. Neznamená to, že je vaše heslo nesprávne. Zatvorte aplikáciu Tapo a všetky ostatné aplikácie, ktoré toto zariadenie používajú, počkajte niekoľko sekúnd a skúste to znova",
       "login_scheme": "Zariadenie prešlo na iný spôsob prihlasovania, napríklad po aktualizácii firmvéru, a odmietlo prihlásenie aj týmto spôsobom. Uistite sa, že integrácia je aktuálna, a potom znova zadajte adresu zariadenia, aby bolo znova identifikované",
       "stream_locked": "Zariadenie odmietlo pripojenie a po príliš mnohých neúspešných prihláseniach možno zablokovalo svoje video. Ukončite každý iný program, ktorý pre účet kamery používa nesprávne heslo, reštartujte zariadenie a skúste to znova",
       "third_party_compatibility": "Zariadenie odmieta miestne aplikácie. V aplikácii Tapo, keď je zariadenie online, zapnite kompatibilitu s produktmi tretích strán v ponuke Ja > Služby tretích strán, alebo ju vypnite a znova zapnite, ak už zapnutá je, a potom to skúste znova. Ak zariadenie stále odmieta, reštartujte ho",

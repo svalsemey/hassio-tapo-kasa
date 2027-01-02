@@ -497,8 +497,10 @@ A wrong credential is answered with a refusal instead (see
 
 Integration (`_async_handshake`):
 
-- A `dev_confirm` that is missing or not Base64, a missing or empty `stok`,
-  or a `start_seq` that is not an integer raise `TapoKasaResponseError`.
+- A `dev_confirm` that is missing, empty or not Base64, a missing or empty
+  `stok`, or a `start_seq` that is not an integer raise
+  `TapoKasaResponseError`. An empty confirmation is not a mismatch: nothing
+  was compared.
 - `dev_confirm` is compared with the expected value in constant time
   (`bytes_eq`). A mismatch means a device that accepted the proof without
   holding the password: `TapoKasaAuthError` is raised and no other passcode

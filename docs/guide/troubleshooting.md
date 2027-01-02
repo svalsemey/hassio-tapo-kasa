@@ -152,6 +152,19 @@ Credentials refused:
   a camera, a doorbell or a hub on which it is off may refuse the password
   itself.
 
+Login not finished:
+
+- *The device did not finish the login, most often because another app was
+  logging in at the same moment*: when two logins overlap, the device may let
+  only one of them through. Your password is not in question, and no
+  reauthentication is asked for.
+- While you add or reconfigure a device, close the Tapo app and any other
+  program that uses the device, wait a few seconds, then send the form again.
+- A configured entry tries again by itself, usually about half a minute later.
+  An action that failed with this message is not sent again later: repeat it.
+- If it keeps happening, look for what logs in to the device all the time:
+  another integration, another Home Assistant or a script.
+
 Logins suspended:
 
 - *The device suspended logins after too many failed attempts, try again in
@@ -162,7 +175,8 @@ Logins suspended:
 - Make sure no other application, such as another integration or a script,
   tries to log in to the device with an old password.
 
-Details: [lockout of the camera channel](../protocols/camera-channel.md#lockout),
+Details: [crossed logins](../protocols/camera-channel.md#crossed-logins),
+[lockout of the camera channel](../protocols/camera-channel.md#lockout),
 [lockout of the SPAKE2+ login](../protocols/tpap.md#lockout) and
 [login guard and suspended logins](../protocols/transports.md#login-guard-and-suspended-logins).
 

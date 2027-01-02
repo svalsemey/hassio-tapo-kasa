@@ -151,6 +151,7 @@ from .client import (
     TapoKasaCompatibilityError,
     TapoKasaConnection,
     TapoKasaCredentials,
+    TapoKasaCrossedLoginError,
     TapoKasaDeviceInfo,
     TapoKasaDeviceKind,
     TapoKasaDialect,
@@ -578,7 +579,8 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
         the announcement of a scheme once that scheme was tried tells a
         device that moved to another login scheme, whereas the same
         announcement during the identification names a scheme the client
-        does not drive.
+        does not drive. Only a login can be crossed by another one: the
+        identification opens no session.
         """
         match err:
             case TapoKasaLockoutError():
@@ -588,6 +590,8 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
                 return "account_locked"
             case TapoKasaAuthError():
                 return "invalid_auth"
+            case TapoKasaCrossedLoginError() if login:
+                return "login_crossed"
             case TapoKasaCompatibilityError():
                 return "third_party_compatibility"
             case TapoKasaUnsupportedError(scheme=str()) if login:

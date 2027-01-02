@@ -1432,7 +1432,9 @@ Each device has its own `TapoKasaCoordinator`
   `custom_components/tapo_kasa/failures.py`, the time the device told, or
   `LOCKOUT_DELAY`, 1800 seconds, from `custom_components/tapo_kasa/client/const.py`,
   when it told none) and
-  raises the repair issue `device_locked`; a changed login scheme, or a
+  raises the repair issue `device_locked`; a login another one crossed puts
+  the next refresh of a device read more often off to 30 seconds
+  (`retry_delay`); a changed login scheme, or a
   device that turns local applications away, reloads the entry once it is
   loaded. Met at the first refresh of the camera, or of a camera paired with a
   hub, which logs in on the connection of the hub, it reloads nothing and fails

@@ -17,9 +17,17 @@ confirmed yet are listed in
   created in the Tapo app, under the settings of the device,
   **Advanced settings → Camera account**.
 - Cameras accept only a few simultaneous video streams, the Tapo app and the
-  recorders included. A C260 paired with an H500 serves two viewers of its
-  high definition stream at once; whether the hub that records the camera
-  takes a place is unconfirmed.
+  recorders included. A C200, a C260 and a C310 serve two viewers of their high
+  definition stream at once, whoever they are. TP-Link states that a camera
+  gives up to two streams in high definition and two in standard definition,
+  generally to three local viewers at most, and that a cloud subscription takes
+  one of those in high definition.
+- TP-Link also states that only two of these work together on a camera: the
+  cloud storage, the recording on a memory card or a hub, and a program that
+  reads its streams over the local network, such as Home Assistant. When the
+  first two are on, the live video can stop or not open. Unconfirmed: whether
+  the hub that records a camera takes the place of a viewer; a C260 paired with
+  an H500 still serves two.
 - Home Assistant takes one stream per camera entity while it plays, however
   many screens, recordings and other integrations read it. The *SD stream* and
   *Second lens* cameras each take one of their own. A *Second lens* camera also
@@ -37,7 +45,8 @@ confirmed yet are listed in
   the one that let the video open at once: for about three seconds, or about
   nine with a `lookback` of six seconds or more.
 - The high definition stream of some cameras is H.265, which not every browser
-  plays over WebRTC. The *SD stream* camera is H.264, which every browser
+  plays over WebRTC: Chrome plays it from version 136 and Safari from version
+  18, Firefox does not. The *SD stream* camera is H.264, which every browser
   plays, on the models seen so far.
 - The live video is served on the machine of Home Assistant alone. A WebRTC
   server that runs on another machine, or in a container with a network of its
@@ -103,32 +112,38 @@ Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-tr
 
 ## Doorbell rings
 
-- Unconfirmed: a doorbell announces its rings on the local network only
-  while a chime or a hub is paired with it. A D205 on firmware 1.2.8 paired
-  with nothing sent no announcement on a press. Without an announcement,
-  the rings are only learned from the last alarm of the doorbell, at its
-  next read. The doorbell keeps only its last alarm: a ring followed by
-  another alarm, such as a motion, before that read is missed. Unconfirmed:
-  that every doorbell reports its rings as its last alarm; a sleeping
-  battery doorbell may not update it, and its rings can then be missed.
+- A chime or a hub has to be paired with the doorbell in the Tapo app for its
+  rings to be announced on the local network. A D205, a D235 and a D260
+  announced nothing until one was. The chime can be unplugged afterwards.
+  Unconfirmed: that a D130, a D210 and a D225 need one too.
+- Without an announcement, expect the rings to be missed. They could only be
+  learned from the last alarm of the doorbell, at its next read, and no
+  doorbell was seen to report a press there (see
+  [Test status](test-status.md#behaviours-not-confirmed-on-real-devices)). The
+  doorbell keeps only its last alarm: a ring followed by another alarm, such as
+  a motion, before that read would be missed in any case.
+- A doorbell on your Wi-Fi announces its rings itself, even when a hub rings
+  for it. An H200 announces those of a D230, which has no address on your
+  network. Unconfirmed: that an H500 does as well.
 - The announcement of a hub tells that one of its doorbells rang, not which
-  one. With several doorbells on one hub, those added on their own
-  included, the ring is given to the doorbell whose last alarm reports it; a
-  doorbell whose firmware does not report its rings there loses the rings
-  announced through the hub. A doorbell added on its own learns the rings
-  its hub announces from its last alarm, at its next read, unless it
-  announces them itself.
+  one. With several doorbells on one hub, those added on their own included,
+  the ring is given to the doorbell whose last alarm reports it. Since no
+  doorbell was seen to report its rings there, expect the rings announced
+  through a hub with several doorbells to be lost.
 - When UDP port 20005 cannot be opened, for example because another program
   holds it without sharing it, a warning is logged and the rings are only
   looked for when the doorbells are read, up to 30 seconds later (10 minutes
-  for a battery doorbell). The port is tried again every 30 seconds, and so is
-  a socket lost while running, which is logged as a warning.
-- While a doorbell, or its hub, does not answer, the ring still arrives when
-  it is announced, and the *Doorbell* event stays available for it. That
-  takes an open UDP port 20005, and a hub with a single doorbell. Otherwise
-  the event is unavailable like the rest of the doorbell. The ring then comes
-  once the doorbell is read again, and is missed when another alarm followed
-  it.
+  for a battery doorbell): expect most of them to be missed. The port is tried
+  again every 30 seconds, and so is a socket lost while running, which is
+  logged as a warning.
+- While a doorbell, or its hub, does not answer, the ring still arrives when it
+  is announced, and the *Doorbell* event stays available for it. That takes an
+  open UDP port 20005, and a hub with a single doorbell. Otherwise the event is
+  unavailable like the rest of the doorbell, and the rings made meanwhile are
+  most likely missed.
+- Nothing is announced while the doorbell is off or out of reach of the Wi-Fi,
+  nor, for a D230, while its H200 is off or restarts, which takes about a
+  minute.
 - After a restart of Home Assistant or a reload of the entry, this only works
   once the doorbell, and its hub, have answered. The rings made before that
   are lost.
@@ -174,16 +189,16 @@ What a hub relays:
   hub when the device wakes up, which can take long: the installation
   started from Home Assistant may end before the device runs the new
   version.
-- The restart of a paired device and the minimum and maximum temperatures
-  of a valve are disabled by default, and so are the comfort sensors of a
-  temperature and humidity sensor. Unconfirmed: that a paired device
-  restarts on request, the lowest and highest temperatures a valve accepts,
-  and that *Humidity comfort* shows *Too dry*, not *Too humid*, when the air
-  is drier than the comfort range (see
+- The restart of a paired device and the minimum and maximum temperatures of a
+  valve are disabled by default, and so are the comfort sensors of a
+  temperature and humidity sensor. Unconfirmed: that a paired device restarts
+  on request, and that a valve set to another range takes back the ends of its
+  own, 5 and 30 °C (see
   [Test status](test-status.md#behaviours-not-confirmed-on-real-devices)).
-- A hub may keep listing a device as within reach for a while after it
-  stopped answering, for example once its battery is flat: the *Battery
-  low* sensor gives the earlier warning.
+- A hub can keep listing a device as within reach for hours after it stopped
+  answering, for example once its battery is flat, with its last readings: a
+  T100 without its battery stayed so for at least 13 hours. The *Battery low*
+  sensor gives the earlier warning.
 
 One device per product:
 
@@ -228,8 +243,9 @@ Search of the cameras a hub lists:
   hub when the hub is on another network; any other is added by its address.
 - A battery camera that sleeps is found later than the others: about a quarter
   of an hour later at the soonest, or 6 hours later when the hub is on another
-  network. Unconfirmed: that a battery camera asleep answers the search at
-  all; one that is not offered is added by its address.
+  network. It answers the search without waking, as seen on a C425, a C460 and
+  a TD21 attached to no hub. Unconfirmed: that it does while it is attached to
+  a hub; one that is not offered is added by its address.
 - Two devices that answer with the same MAC address are both ignored: give
   the camera a fixed address in your router and add it by that address.
 - An offer keeps the address its device was found at, even when the device
@@ -319,15 +335,17 @@ Details: [infrared functions of the H110](../devices/ir-hubs.md),
   cameras, hubs and doorbells: set each device up in only one integration,
   or ignore its discovery in the other. A device set up in both is reported
   by a warning in the log.
-- Unconfirmed: a hub accepts few sessions, so that another program that
-  logs in to it locally with the same account can end the session of this
-  integration every few seconds. The integration then logs in again, sends
-  once more a request the hub turned down without carrying it out, never
-  sends twice a change the hub may already have made and never fires an
-  event twice, but its entities can become unavailable meanwhile. Set each
-  hub up in one integration only.
+- An H200 keeps one session per account, as seen on firmware 1.7.7: another
+  program that logs in to it locally with the same account, the Tapo app
+  included, ends the session of this integration, and the other way round.
+  Unconfirmed: that the other hubs do the same. The integration then logs in
+  again, sends once more a request the hub turned down without carrying it out,
+  never sends twice a change the hub may already have made and never fires an
+  event twice, but its entities can become unavailable meanwhile. Set each hub
+  up in one integration only.
 
-Details: [quirks and failure modes of a hub](../devices/hubs.md#quirks-and-failure-modes).
+Details: [quirks and failure modes of a hub](../devices/hubs.md#quirks-and-failure-modes) and
+[sessions of a camera hub](../devices/camera-hubs.md#refresh-constraints-of-children).
 
 ## Features not offered
 

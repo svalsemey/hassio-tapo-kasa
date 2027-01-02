@@ -236,11 +236,25 @@ Effects of privacy mode on other functions:
   while privacy mode is on (see [ptz.md](ptz.md#privacy-mode-and-the-motor)).
   The legacy motor capability of the C200 says so with `lens_mask_no_moving`
   `"1"`.
-- A C260 keeps its RTSP streams open: it goes on sending pictures at its usual
-  rate, entirely black, in high and in standard definition, and shows its view
-  again in the same session once privacy mode is off. Unconfirmed: whether
-  other models do the same; the live video of one watched as privacy mode is
-  switched on would tell.
+- What the RTSP streams become depends on the model and on its firmware:
+  - a C260 keeps them open: it goes on sending pictures at its usual rate,
+    entirely black, in high and in standard definition, and shows its view
+    again in the same session once privacy mode is off. A C216 (hardware 1.0,
+    firmware 1.3.2) sends black pictures as well;
+  - a C200 (hardware 1.0, firmware 1.0.14) and a C225 (hardware 1.0, and
+    hardware 2.0 from firmware 1.0.11) send a still picture that tells of
+    privacy mode, on both streams of the C200, and the normal video comes back
+    once the mode is off;
+  - a C110 goes on sending its picture and its sound tracks, at about
+    106 kbit/s instead of 1200. Unconfirmed: what they then hold;
+  - a C225 (hardware 2.0) on firmware 1.0.7 stopped its streams.
+
+  Unconfirmed: the other models; the live video of one watched as privacy mode
+  is switched on would tell.
+- On TCP port 8800, a C225 on 1.3.2 accepts a live view while its lens is masked
+  and sends nothing, when its RTSP streams go on. Unconfirmed: whether the
+  stills asked of the same service fail too; a still asked while privacy mode is
+  on would tell.
 - Some image actions are refused with the same code `-64324`. Unconfirmed:
   which ones; a write of each image setting while privacy mode is on would
   tell.
@@ -261,7 +275,7 @@ What the integration does:
 | Entity | Behaviour | Status |
 |---|---|---|
 | Switch `privacy_mode` (Privacy mode), configuration category | Reads `LENS_MASK` at `lens_mask.lens_mask_info.enabled`; on when `"on"`. Writes `setLensMaskConfig` with `"on"` or `"off"` (`switch.py`, `SWITCHES`). | Implemented |
-| Camera entities | Shown on while privacy mode is off. Turning a camera entity off switches privacy mode on, turning it on switches it off. Home Assistant opens no live video of a camera that is off: it answers "Camera <entity> is off" and logs it as an error. A live video already shown goes on, black, on a C260. The on/off feature is offered only while the device reports privacy mode (`camera.py`, `TapoKasaCamera._apply`, `async_turn_on`, `async_turn_off`). | Implemented |
+| Camera entities | Shown on while privacy mode is off. Turning a camera entity off switches privacy mode on, turning it on switches it off. Home Assistant opens no live video of a camera that is off: it answers "Camera <entity> is off" and logs it as an error. What a live video already shown becomes depends on the model: black on a C260, a still picture or an interruption on others (see above). The on/off feature is offered only while the device reports privacy mode (`camera.py`, `TapoKasaCamera._apply`, `async_turn_on`, `async_turn_off`). | Implemented |
 | Pan and tilt buttons, preset and patrol selects, calibration button | Unavailable while privacy mode is on (`entity.py`, `privacy_off`). | Implemented |
 | Error `-64324` | Raised as the translated error `privacy_mode_on` ("The device refuses this request while privacy mode is on") (`failures.py`, `_REFUSAL_KEYS`). | Implemented |
 
@@ -1111,3 +1125,6 @@ second lens of a multi-lens camera.
 21. The component and the models of the night light, and its types
     besides `cold`.
 22. Whether hub children can have a floodlight or a night light.
+23. What the RTSP streams become in privacy mode on models other than the
+    C110, the C200, the C216, the C225 and the C260, and whether the stills of
+    the media service fail meanwhile.

@@ -58,7 +58,7 @@ locally with the requests below.
 |---|---|---|---|---|
 | Settings reads (`getDetectionConfig`, `getPersonDetectionConfig`, ...) | Whether each detection is enabled, its sensitivity | Every device of the camera dialect | Read at each refresh: 30 s on mains devices, 600 s on battery devices | Implemented: `switch`, `select`, `number` |
 | ONVIF pull-point events | Start and end of motion, person, vehicle, pet, line crossing, intrusion, tamper, package | Mains powered cameras and doorbells, with the camera account | About one second | Implemented: `binary_sensor` |
-| `getLastAlarmInfo` (`system.last_alarm_info`) | Time of the last detection | Cameras and doorbells, including battery cameras and hub children (battery doorbells do not update it) | Read at each refresh | Implemented: `sensor` `last_alert` |
+| `getLastAlarmInfo` (`system.last_alarm_info`) | Time of the last detection | Cameras and doorbells, including battery cameras and hub children (one D210 on battery does not update it) | Read at each refresh | Implemented: `sensor` `last_alert` |
 | `searchDetectionList` (playback index) | History of the detections, with their type | Devices with a memory card | Once the clip is written | Not implemented |
 | Discovery answer on UDP 20004 (`last_alarm_time`) | Time of the last alarm of a sleeping device | Battery powered devices | When asked | Not implemented |
 
@@ -556,9 +556,10 @@ and the write of the schedule (most likely the same method with an
 confirm them.
 
 **Alarm, events.** ONVIF item `IsLineCross` under the vendor topics,
-including `tns1:RuleEngine/LineCrossDetector/LineCross` (C210) and
-`CellMotionDetector/LineCross` (C310, C520WS); recording event type 4. The device reports the crossing as an instant: the end of the event
-may never come. Alarm trigger: Unconfirmed.
+including `tns1:RuleEngine/LineCrossDetector/LineCross` (C210, C120 on 1.9.2;
+announced by a C575D on 1.0.5) and `CellMotionDetector/LineCross` (C310,
+C520WS); recording event type 4. The device reports the crossing as an
+instant: the end of the event may never come. Alarm trigger: Unconfirmed.
 
 **Models.** C220, C225, C320WS hardware 2.0, C325WB, C520WS, C720, D130,
 TC65.
@@ -578,10 +579,19 @@ in the Tapo app.
 
 **Component.** `intrusionDetection` (version 2).
 
-**Requests.** Unconfirmed: the requests of its settings; by analogy with the
-line crossing detection, they would be `getIntrusionDetectionConfig` and
-`setIntrusionDetectionConfig` with a module `intrusion_detection`, which a
-capture on a TC65 would confirm.
+**Requests.**
+
+| Direction | Method | Parameters |
+|---|---|---|
+| Read | `getIntrusionDetectionConfig` | `{"intrusion_detection": {"name": ["detection", "arming_schedule"]}}`, as the Tapo app sends it |
+
+A C200 hardware 5.0 on 1.5.7 refuses the read. Unconfirmed: what a camera that
+has the detection answers to it (a `detection` and an `arming_schedule` section
+like those of the line crossing detection are expected), the write
+(`setIntrusionDetectionConfig` is expected), and the requests of the area
+(`getIntrusionDetectionRegion` and `addIntrusionDetectionRegion` are expected);
+the read on a TC65 or on a C320WS hardware 2.0, and a capture of the Tapo app
+saving each setting, would tell.
 
 **Events.** ONVIF item `IsIntrusion` under the vendor topics and under any
 other detector topic of the rule engine, and item `IsInside` of
@@ -590,7 +600,9 @@ other detector topic of the rule engine, and item `IsInside` of
 hardware 2.0 with 1.3.11. Unconfirmed: the child topic and the item a
 C325WB sends under the `IntrusionDetector` topic it announces.
 
-**Models.** TC65 and the C320WS hardware 2.0 list the component.
+**Models.** TC65 and the C320WS hardware 2.0 list the component. Other models
+name the detection in their `module_spec` alone (see
+[Models and components](#models-and-components)).
 
 **Integration.**
 
@@ -620,17 +632,22 @@ the wire (every other detection uses a text), and whether the firmware
 accepts 0; a read and a write on a D130 would tell.
 
 **Events.** ONVIF items `IsPackageDeliver` and `IsPackagePickup` under the
-vendor topics; recording event types 15 (delivered) and 16 (picked up). Both
-are instants.
+vendor topics, `tns1:RuleEngine/TPSmartEventDetector/TPSmartEvent` on a D130;
+recording event types 15 (delivered) and 16 (picked up). Both tell a moment,
+not the presence of the parcel: a D130 sends `true` about once a second for 14
+to 17 seconds, then `false` once, even while the parcel is still there, and
+labels every message `Initialized`. Neither calls for the other: the same D130
+told pickups without a delivery before them, and deliveries without a pickup
+after them. Unconfirmed: whether other models end their package detections.
 
-**Models.** D130 and D230.
+**Models.** D130 and D230. A C200 hardware 5.0 on 1.5.7 refuses the read.
 
 **Integration.**
 
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
-| Package delivery | `binary_sensor` | `package_delivery` (Package delivery) | `package_delivery` of `DETECTIONS`, created when the device announces `packageDetection`, on for 30 s | Implemented, for mains powered devices with the camera account |
-| Package pickup | `binary_sensor` | `package_pickup` (Package pickup) | `package_pickup` of `DETECTIONS`, disabled by default, on for 30 s | Implemented, same condition |
+| Package delivery | `binary_sensor` | `package_delivery` (Package delivery) | `package_delivery` of `DETECTIONS`, created when the device announces `packageDetection`, turned off 30 s after the last message of the detection unless the device reports the end first | Implemented, for mains powered devices with the camera account |
+| Package pickup | `binary_sensor` | `package_pickup` (Package pickup) | `package_pickup` of `DETECTIONS`, disabled by default, turned off in the same way | Implemented, same condition |
 | Package detection on or off and sensitivity | none | none | none | Not implemented |
 
 ### PIR sensor (battery devices)
@@ -702,8 +719,10 @@ password created in the Tapo app under the advanced settings of the camera
 (not the cloud account). Detections are delivered through a pull-point
 subscription of the ONVIF event service: the client creates the
 subscription, pulls the pending messages, and renews it before its lifetime
-ends. Battery powered devices, the cameras and doorbells paired with a hub,
-and the D235 have no ONVIF service.
+ends. Battery powered devices, and the cameras and doorbells an H200 relays,
+have no ONVIF service; a camera attached to an H500 keeps its own. A D225 on
+firmware 1.2.2 has one, and a D235 on 1.2.3 was found without it (see
+[hybrid devices](power.md#hybrid-devices)).
 
 Each message names a topic and carries simple items whose value is `true`
 while the detection lasts and `false` when it ends (`1` and `0` are read the
@@ -711,9 +730,11 @@ same way for the items named `Is` followed by a capital letter). The
 firmware sends one message per lens and per rule; at each subscription,
 renewal or synchronization point it resends the current state of every item
 with the property operation `Initialized`, which some firmware (a TC55, a
-C260) also gives to live changes. A C260 (firmware 1.4.3) resends nothing
-while nothing moves, and tells a detection again at every pull for as long as
-it lasts.
+C210, a C260, a D130) also gives to live changes. A C260 (firmware 1.4.3)
+resends nothing while nothing moves, and tells a detection again at every pull
+for as long as it lasts. A C210 (firmware 1.2.5), a C320WS (hardware 2.0,
+firmware 1.3.5) and a D130 also tell a detection many times while it lasts,
+then its end once.
 
 | Topic | Items | Detection |
 |---|---|---|
@@ -732,7 +753,9 @@ sound detections (baby cry, dog bark, cat meow, glass break) are not
 published over ONVIF. An end message comes once: a client that misses it, as
 when the camera gives it to another client, which a C260 does, sees the item
 `true` until the next message about it, which a new subscription brings on
-firmware that then sends its states again. On a camera
+firmware that then sends its states again. A C120 and a C125 on 1.1.12 also left
+detections on, or never told them, while a second client was connected, and
+worked again without it; two C110 served both clients well. On a camera
 that repeats a detection while it lasts, the end shows in another way, the
 repeats having stopped (see
 [end by silence](../../protocols/events.md#end-by-silence)). The details of the
@@ -807,16 +830,23 @@ Status: **Implemented**.
 
 The answer, `system.last_alarm_info`, holds `last_alarm_time`, the time of
 the last detection in Unix seconds as text (`""` or `"0"` when there is
-none), and `last_alarm_type` (`motion` is the only value seen on cameras; a
-doorbell reports its rings there too, see [../doorbells.md](../doorbells.md)).
-The device updates it within about a second of a detection and keeps moving
-it forward while the motion lasts; no memory card is needed. The same instant
-is announced by sleeping devices in their discovery answer on UDP port 20004
-(`last_alarm_time`, see
-[../../protocols/discovery.md](../../protocols/discovery.md)). Unconfirmed:
-the battery doorbell D210 updates its last alarm neither in this read nor in
-the discovery answer; a read of both after a detection on a D210 would
-confirm it.
+none), and `last_alarm_type`. `motion` is the only type seen, on cameras and on
+doorbells, whatever the detection: one C545D told a person that way, and a C840
+a person and a baby cry. The device updates it within about a second of a
+detection and keeps moving it forward while the motion lasts; no memory card is
+needed. The same instant is announced by sleeping devices in their discovery
+answer on UDP port 20004 (`last_alarm_time`, see
+[../../protocols/discovery.md](../../protocols/discovery.md)).
+
+Two doorbells did otherwise:
+
+- a D210 on battery does not update its last alarm in this read, and its
+  discovery answer carries a new one only now and then;
+- a D130 read within seconds of each of three presses of its button answered
+  `motion` every time, with a time that did not move and was older than the
+  presses. Unconfirmed: whether the press shows there later, and whether another
+  doorbell tells it, under the type `ring` or `doorbell`; reads over the minutes
+  that follow a press would tell. See [../doorbells.md](../doorbells.md).
 
 The same method with `{"msg_alarm": {"name": ["chn1_msg_alarm_info"]}}`
 reads the alarm settings of older firmware instead (see
@@ -827,7 +857,7 @@ reads the alarm settings of older firmware instead (see
 | Entity | Platform | Translation key (English name) | Symbol | Status |
 |---|---|---|---|---|
 | Time of the last detection | `sensor` | `last_alert` (Last alert), device class timestamp | `last_alert` of `SENSORS` in `custom_components/tapo_kasa/sensor.py`, from the read `LAST_ALARM` (gated by the component `detection`) | Implemented; read at each refresh, so it lags by up to one refresh interval (30 s, 600 s on battery devices); it is the only trace of a detection that battery devices and hub children leave between two refreshes |
-| Type of the last detection | none | none | none | Not implemented (only used to tell a doorbell ring, see [../doorbells.md](../doorbells.md)) |
+| Type of the last detection | none | none | none | Not implemented (only used to tell a ring, on a doorbell that would report the type `ring` or `doorbell`, see [../doorbells.md](../doorbells.md)) |
 | Last alarm of the discovery answer | none | none | none | Not implemented |
 
 ### Recording index
@@ -1013,8 +1043,8 @@ components.
 - The ONVIF detections of a device can stay on when an end message is lost,
   or given to another client: until the next message about them, or until the
   events stop working, on a camera that does not repeat its detections, and for
-  the time of a few pulls on one that does, as a C260 (firmware 1.4.3). A
-  subscription replaced at once keeps them.
+  the time of a few pulls on one that does, as a C260 (firmware 1.4.3) at every
+  pull. A subscription replaced at once keeps them.
 - Battery devices are read every 600 s, which lets them sleep between two
   reads (`BATTERY_UPDATE_INTERVAL` in `custom_components/tapo_kasa/const.py`):
   a change made in the Tapo app shows up to 10 minutes later.
@@ -1039,12 +1069,12 @@ sensors to 0.
 | Dog bark, cat meow, glass break detections | `get`/`setBarkDetectionConfig`, `get`/`setMeowDetectionConfig`, `get`/`setGlassDetectionConfig` | `switch` `bark_detection`, `meow_detection`, `glass_break_detection`; `select` `*_detection_sensitivity` | Implemented |
 | Tamper detection | `getTamperDetectionConfig` / `setTamperDetectionConfig` | `switch` `tamper_detection`, `select` `tamper_detection_sensitivity` | Implemented |
 | Line crossing detection | `getLinecrossingDetectionConfig` / `setLinecrossingDetectionConfig` | `switch` `line_crossing_detection` | Partially implemented: on or off only; the line and the schedule are not handled |
-| Area intrusion detection | Unknown | none for the settings | Not implemented (its event is) |
+| Area intrusion detection | `getIntrusionDetectionConfig`; the write is unknown | none for the settings | Not implemented (its event is) |
 | Package detection | `getPackageDetectionConfig` / `setPackageDetectionConfig` | none for the settings | Not implemented (its events are) |
 | PIR sensitivity and wake-up | `getPirSensitivity`, `getPirDetConfig`, `getWakeUpConfig` and their writes | none | Not implemented |
 | Regions of the detections | Unknown | none | Not implemented |
 | Second lens of multi-lens cameras | Per-lens form | none | Partially implemented: only the main lens is shown and written |
-| Live detections | ONVIF pull-point | `binary_sensor` `motion`, `person`, `vehicle`, `pet`, `line_crossing`, `intrusion`, `tamper`, `package_delivery`, `package_pickup` | Implemented for mains powered devices with the camera account; Not implemented for battery devices, which have no ONVIF, and for hub children, which have no address of their own on the LAN (Unconfirmed: whether their hub serves their detections over ONVIF, see [camera hubs](../camera-hubs.md#events)) |
+| Live detections | ONVIF pull-point | `binary_sensor` `motion`, `person`, `vehicle`, `pet`, `line_crossing`, `intrusion`, `tamper`, `package_delivery`, `package_pickup` | Implemented for mains powered devices with the camera account; Not implemented for battery devices, which have no ONVIF, and for hub children, which have no address of their own on the LAN and whose H200 serves no ONVIF (Unconfirmed: whether an H500 does, see [camera hubs](../camera-hubs.md#events)) |
 | Live sound detections | None exists locally | none | Not implemented |
 | Last detection time | `getLastAlarmInfo` | `sensor` `last_alert` | Implemented |
 | Detection history | `searchDetectionList` | none | Not implemented |
@@ -1068,9 +1098,11 @@ sensors to 0.
 - The requests, coordinate system and limits of the detection regions; the
   line and direction of the line crossing detection; the write of its
   schedule.
-- The requests of the area intrusion settings.
+- What a camera answers to the read of the area intrusion settings, and the
+  requests that write them and draw the area.
 - Whether the package sensitivity is a number or a text on the wire, and its
-  exact range.
+  exact range; whether doorbells other than the D130 end their package
+  detections.
 - The scale of the PIR sensitivity of the C720, the write of
   `setPirDetConfig` on any model, and the full list of models with
   `pirDetection`.
@@ -1078,8 +1110,8 @@ sensors to 0.
   the number on the wire.
 - Whether a C560WS reports its AI person detection as bit 19 of `events_1`
   (type 20, face); the names of the event types 29, 32, 34 and 35.
-- Whether the D210 ever updates its last alarm, in `getLastAlarmInfo` or in
-  the discovery answer.
+- Whether the last alarm of a doorbell tells a press of its button some time
+  after it, and under which type.
 - The meaning and the requests of `markerBox` and `antiTheft`.
 - The names of the alarm triggers other than `motion` and `people`, and
   which detections set off the alarm on firmware without a trigger list.
@@ -1087,7 +1119,8 @@ sensors to 0.
 - Whether any Tapo firmware sends the `MyRuleDetector` and `UserAlarm/IVA`
   ONVIF topics, which no Tapo device read announces.
 - Which models other than the C260 give each ONVIF message to a single client,
-  and which repeat a detection while it lasts.
+  and which models other than the C210, the C260, the C320WS and the D130
+  repeat a detection while it lasts.
 - Whether `alarmDetection` is the smoke and CO alarm sound detection; whether
   any model offers loitering or sound level detection; the requests of the
   face and baby monitor detections.

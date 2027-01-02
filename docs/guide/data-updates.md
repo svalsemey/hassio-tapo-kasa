@@ -132,13 +132,14 @@ and [one device per product](../devices/camera-hubs.md#one-device-per-product).
   takes a part of them for 10 to 20 minutes, a repair issue tells it. Some
   detections then arrive late or are missed, and the end of one can show late
   (see [Detections](troubleshooting.md#detections)).
-- Doorbell rings are announced by the doorbell, or by the hub it is paired
-  with, on UDP port 20005, where a single listener of Home Assistant receives
-  them for every entry. Announcements of one device less than 2 seconds
-  apart count as one ring. The last alarm of each doorbell is also read at
-  each refresh, which can catch a ring whose announcement was missed, unless
-  another alarm followed it. Unconfirmed: that every doorbell reports its
-  rings there (see [Doorbell rings](limitations.md#doorbell-rings)).
+- Doorbell rings are announced on UDP port 20005, where a single listener of
+  Home Assistant receives them for every entry: by the doorbell itself when it
+  is on your Wi-Fi, and by an H200 for the D230 it relays. The doorbell needs a
+  chime or a hub paired with it for that. Announcements of one device less than
+  2 seconds apart count as one ring. The last alarm of each doorbell is also
+  read at each refresh, but seldom makes up for a missed announcement: no
+  doorbell was seen to report a press there (see
+  [Doorbell rings](limitations.md#doorbell-rings)).
 - The announcements do not need the refreshes: while the doorbell does not
   answer, its *Doorbell* event stays available as long as they ring it at
   once.

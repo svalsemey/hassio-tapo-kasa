@@ -26,8 +26,8 @@ dialect or control channel is known for it, and it is Not supported (see
 
 | Model | Name | Family | Transport | Firmware seen | Children | Status |
 |---|---|---|---|---|---|---|
-| H200 | Tapo Smart Hub | `SMART.TAPOHUB` | Camera dialect over HTTPS, TCP 443, secure password login (`encrypt_type` `["3"]`); TPAP on later firmware | 1.3.2, 1.3.6 (EU and US), 1.6.1, 1.6.5, 1.7.5 and 1.7.7 (EU), hardware 1.0 | Battery cameras (C420), battery doorbells (D230), sub-GHz sensors and buttons (S200B, T110, T310, T315) in its child list; from firmware 1.6, Wi-Fi cameras that use it as storage in its list of cameras listed apart | Supported |
-| H500 | Tapo Smart HomeBase | `SMART.TAPOHUB` | Camera dialect over HTTPS, TCP 443, secure password login (`encrypt_type` `["3"]`) on the firmware seen; TPAP when announced | 1.3.8, 1.3.18 and 1.3.20 (EU), 1.3.12 and 1.3.18 (US), hardware 1.0 | Wi-Fi and battery cameras and doorbells, listed apart from its child list; sub-GHz sensors in its child list (a T100 seen), which may come without any list (see [Answers without a list](#answers-without-a-list)); Unconfirmed: sub-GHz buttons, switches and radiator valves | Supported |
+| H200 | Tapo Smart Hub | `SMART.TAPOHUB` | Camera dialect over HTTPS, TCP 443, secure password login (`encrypt_type` `["3"]`); one on 1.7.5 refuses the SPAKE2+ login of TPAP (`-40401`) | 1.2.23, 1.3.0, 1.3.2, 1.3.3, 1.3.6 (EU and US), 1.6.1, 1.6.5, 1.7.5 and 1.7.7 (EU), hardware 1.0 | Battery cameras (C400, C420), battery doorbells (D230), sub-GHz sensors and buttons (S200B, T100, T110, T310, T315) in its child list; from firmware 1.6, Wi-Fi cameras that use it as storage in its list of cameras listed apart | Supported |
+| H500 | Tapo Smart HomeBase | `SMART.TAPOHUB` | Camera dialect over HTTPS, TCP 443, secure password login (`encrypt_type` `["3"]`) on the firmware seen; TPAP when announced | 1.3.8, 1.3.18 and 1.3.20 (EU), 1.3.12 and 1.3.18 (US), 1.3.24, hardware 1.0 | Wi-Fi and battery cameras and doorbells, listed apart from its child list; sub-GHz sensors in its child list (a T100 seen), which may come without any list (see [Answers without a list](#answers-without-a-list)); Unconfirmed: sub-GHz buttons, switches and radiator valves | Supported |
 
 A camera hub reports the same family string as the sensor hubs
 (`SMART.TAPOHUB`). What tells them apart is the transport announced at
@@ -145,9 +145,12 @@ these differences:
 
 ### Storage
 
-The SD card of the hub holds the recordings of its cameras. Unconfirmed: that
-it does for each camera of its child list, rather than a card of the camera
-itself (see [Unconfirmed points](#unconfirmed-points)).
+The SD card of the hub holds the recordings of its cameras. The C400, C420
+and D230 of its child list have no card slot, and record on the card of the
+hub: the recordings of a C400 and of a D230 were listed and played through an
+H200 on firmware 1.7.7, and TP-Link states that the card of a C420 is the one
+of its hub. Unconfirmed: where a camera of the child list that has a slot of
+its own records (see [Unconfirmed points](#unconfirmed-points)).
 
 ```json
 {"method": "getSdCardStatus", "params": {"harddisk_manage": {"table": ["hd_info"]}}}
@@ -160,20 +163,39 @@ Answer of a hub without card:
                                                 "detect_status": "offline", "loop_record_status": "1"}}]}}
 ```
 
-The hub reports four members only: the name and state of the card
+A hub without card reports four members only: the name and state of the card
 (`disk_name`, `status`, `detect_status`) and `loop_record_status` (`"1"`
-on a hub without card; see
+with or without a card; see
 [cameras/storage-and-recordings.md](cameras/storage-and-recordings.md#memory-card)
-for its meaning); it does not report the sizes that a camera reports
-(`total_space`, `free_space`…). An H200 with a card reports its capacity
-as text with a space before the unit (`221.2 GB`, where cameras write
-`221.2GB`; seen on firmware 1.5.1). Unconfirmed: the other members of an
-answer with a card inserted and their format; such an answer would confirm
-them. The H500 writes the sizes of its disk that
-way, a number, a space and a unit (see [H500](#h500)). The integration reads
-a size with or without the space before its unit (`_SIZE` in
-`custom_components/tapo_kasa/sensor.py`), in binary multiples as for a
-camera.
+for its meaning).
+
+An H200 with a card answers twelve members, all strings (firmware 1.2.23,
+1.3.0 and 1.3.3):
+
+```json
+{"harddisk_manage": {"hd_info": [{"hd_info_1": {
+  "disk_name": "1", "loop_record_status": "1", "rw_attr": "rw", "total_space": "238.23 GB",
+  "write_protect": "0", "type": "local", "status": "normal", "detect_status": "normal",
+  "percent": "100", "free_space": "192.46 GB", "video_total_space": "226.32 GB",
+  "video_free_space": "180.55 GB"}}]}}
+```
+
+- The sizes are written with a space before the unit, where cameras write
+  `238.2GB`. The H500 writes the sizes of its disk the same way, in the same
+  twelve members (see [H500](#h500)).
+- `percent` is `"100"` on an almost empty card as on a used one: it tells
+  nothing of the space in use, which comes from the sizes.
+
+The integration reads a size with or without the space before its unit
+(`_SIZE` in `custom_components/tapo_kasa/sensor.py`), in binary multiples as
+for a camera, and computes the usage from the sizes.
+
+An H200 tells the space each of its cameras uses on the card with
+`getSdCardChildUsedSpace` and `{"harddisk_manage": {"device_list": []}}`,
+which answers
+`{"harddisk_manage": {"device_list": [{"device_id": "<child id>", "used_space": "140.50 MB"}]}}`,
+one entry per camera (two C420 seen). The integration does not send this
+read (**Not implemented**).
 
 Besides the recordings of its paired cameras, the card of an H200 on
 firmware 1.6 or later holds those of the Wi-Fi cameras that store on it,
@@ -207,7 +229,7 @@ The siren reads of a hub take `{"siren": {}}` as parameters and answer flat:
 
 | Write | Parameters |
 |---|---|
-| `setSirenStatus` | `{"siren": {"status": "on"}}` or `"off"`: sound or stop the siren. |
+| `setSirenStatus` | `{"siren": {"status": "on"}}` or `"off"`: sound or stop the siren. A start answers the seconds left (`{"time_left": 60}` seen on an H200). |
 | `setSirenConfig` | `{"siren": {"siren_type": "Alarm 1"}}`, `{"siren": {"volume": "6"}}`, `{"siren": {"duration": 60}}`, or several settings in one request (`{"siren": {"siren_type": "Alarm 1", "volume": "6", "duration": 60}}`), each value with the type it is read with. |
 
 A sounding siren stops by itself once its duration has passed. Details of
@@ -216,19 +238,32 @@ alarms in [cameras/alarm.md](cameras/alarm.md).
 ### Chime functions
 
 The sound list of the hub holds ten doorbell tones (`Doorbell Ring 1` to
-`Doorbell Ring 10`). Unconfirmed: when a paired doorbell is pressed, an H200
-sends a ring announcement to UDP port 20005 from its own address (see
-[events](#events)). Unconfirmed: that the hub also plays a tone for the
-doorbells paired with it and keeps a ring history (`ringLog`), the read of
-that history, how the tone and volume it plays are chosen per doorbell, and
-that an H500 announces the rings of its doorbells the same way; the requests
-of the Tapo app and a capture of a press would confirm them. An H500 lists
-the components `chime` (version 2) and `ringLog` (version 1). Unconfirmed:
-on an H500 with firmware 1.3.20 no read of the chime, of the ring history or
-of the event centre (`eventCenter`) answered, every name tried being refused
-with `-40106`, and no section of the `subg` module, which carries the link
-to its battery doorbells, is readable on the LAN. The D100C chime is a
-separate device, see [chimes.md](chimes.md).
+`Doorbell Ring 10`), and the hub rings for its doorbells: an H200 rang for
+its D230 while both were cut off from the vendor cloud, and an H500 for a
+D235, together with a D100C chime. TP-Link asks for the hub to be added as a
+chime of the doorbell in the Tapo app when a D230 paired with an H500 does
+not ring on it.
+
+Who announces a ring on the LAN depends on the doorbell (see
+[events](#events)):
+
+- **D230 paired with an H200:** the hub sends the ring announcement to UDP
+  port 20005 from its own address, since the doorbell has no address on the
+  LAN. Nothing is announced while the hub restarts, which takes an H200 off
+  the network for about one minute and an H500 for about two.
+- **Wi-Fi doorbell:** it sends the announcement itself, from its own address,
+  when a hub rings for it as when a chime does (a D260 seen with an H100).
+
+Unconfirmed: that an H500 announces the rings of a D230 paired with it the
+way an H200 does, that the hub keeps a ring history (`ringLog`), the read of
+that history, and how the tone and volume it plays are chosen per doorbell;
+the requests of the Tapo app and a capture of a press would confirm them. An
+H500 lists the components `chime` (version 2) and `ringLog` (version 1), but
+on firmware 1.3.20 no read of the chime, of the ring history or of the event
+centre (`eventCenter`) answered, every name tried being refused with
+`-40106`, and no section of the `subg` module, which carries the link to its
+battery doorbells, is readable on the LAN. The D100C chime is a separate
+device, see [chimes.md](chimes.md).
 
 ### Matter
 
@@ -275,20 +310,20 @@ The H500 answers like the H200, with these differences (firmware 1.3.8,
 | Identity | `basic_info` and `info` identical, 25 members each: `avatar` (`hub_h500`), `bind_status` (boolean), `child_num` (integer), `dev_id`, `device_alias`, `device_info` (`H500 1.0`), `device_model`, `device_name`, `device_type`, `has_set_location_info` (integer), `hw_id`, `hw_version`, `latitude` and `longitude` (integers, the place of the home), `local_ip`, `mac`, `matter_controller_leader_dev_id` (an identifier, see [Matter](#matter)), `matter_controller_occupation` (`leader` seen), `need_sync_sha1_password` (integer), `oem_id`, `product_name` (`Smart HomeBase`), `region` (`EU`, `US`), `status` (`configured`), `subg_phyid` (short text), `sw_version` (`<major>.<minor>.<patch> Build <YYYYMMDD> rel.<number>`). Unconfirmed: the meaning of `subg_phyid`, whose values begin with `f863` on a European unit and `f920` on American ones, as the sub-GHz band of each region does | `product_name` `Tapo Smart Hub`, `avatar` `hub_h200`; no Matter role, no `subg_phyid` |
 | `child_num` | 0, 1, 2, 3 and 6 seen, each time the number of cameras attached: 0 on a hub without camera and 1 once one was paired after a factory reset, 2 with two C260, 3 with three cameras and a T100 sensor, 6 with six cameras | 0, 1 and 2 seen |
 | Child lists | No camera seen there. A hub on 1.3.18 with a T100 motion sensor paired answered the child list with that sensor, in the entry shape of a smart hub (`sum` 1), and the component list with its components. Otherwise both reads answer `{"start_index": 0, "sum": 0}`, without their list member, inside a successful answer, on every firmware whose answer is known (1.3.12, 1.3.18, 1.3.20): with cameras paired or none, whatever `child_num` says, at every read, through factory resets and new pairings, and whatever way a camera was attached (bound to the hub for storage or paired with it directly). No answer is known on 1.3.8. See [Answers without a list](#answers-without-a-list) | Complete lists |
-| Cameras and doorbells | Listed apart, by `getGeneralDeviceList` (component `generalCameraManage`, listed on every firmware seen), with 16 members per device (see [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)). Unconfirmed: the read and its answer were seen on 1.3.20 only; one hub on 1.3.18 answered that the method is not supported, to a request whose parameters are not known | Battery cameras and doorbells in the child list; from firmware 1.6, the Wi-Fi cameras that store on it listed apart |
+| Cameras and doorbells | Listed apart, by `getGeneralDeviceList` (component `generalCameraManage`, listed on every firmware seen), with 16 members per device (see [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)). The read and its answer were seen on 1.3.20 only. One American hub on 1.3.18, with six cameras, refused the read as a method it does not support (`-40106`) while it answered its child lists. Unconfirmed: the reason, since the parameters of that request are not known and another shape may be accepted | Battery cameras and doorbells in the child list; from firmware 1.6, the Wi-Fi cameras that store on it listed apart |
 | Relay | Unconfirmed: on 1.3.20, `controlChild` aimed at a camera the hub lists apart answers `-50021` (model not supported) for every method, whereas on 1.3.18 it may work with a `device_id` known from elsewhere. The recording searches name such a camera inline instead, with `child_device_id` (its `device_id`) and `child_device_mac` inside the module of the method (seen for `searchVideoWithUTC` and `searchDateWithVideo`) | `controlChild` to every camera of the child list |
-| Cameras on the LAN | A camera attached to an H500 keeps its own address on the LAN and is reached directly, as a camera of its own (two C260 seen). Unconfirmed: that some cameras attached to a hub refuse a direct login | The battery cameras of the child list have no address on the LAN |
-| Categories it can pair | `getSupportChildDeviceCategory` (1.3.18): `ipcamera`, `subg.plugswitch`, `subg.trigger`; no `subg.trv`. Unconfirmed: whether an H500 accepts a radiator valve, which this list leaves out, as one paired with an H500 suggests | No answer known |
+| Cameras on the LAN | A camera attached to an H500 keeps its own address on the LAN and is reached directly, as a camera of its own, while it is on the home Wi-Fi (C260 and C530WS seen, and cameras of hubs on 1.3.8 and 1.3.18) | The cameras and doorbells on the private Wi-Fi of the hub have no address on the LAN (C420, D230); those that only store on it keep theirs (see [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)) |
+| Categories it can pair | `getSupportChildDeviceCategory` (1.3.18): `ipcamera`, `subg.plugswitch`, `subg.trigger`; no `subg.trv`. TP-Link states that the H500 takes the S210 and S220 (hardware 1.10 and later), the T110, T310 and T315 (hardware 1.20 and later), the T100, the T300, the smart buttons and, from firmware 1.3.20, the T150, and that a KE100 valve needs a KH100 (an H100 pairs one all the same, see [hub-children.md](hub-children.md)). Unconfirmed: whether an H500 accepts a radiator valve: this list leaves them out, while one home has a valve paired with an H500 | No answer known |
 | Login | The user name `admin` with the password of the TP-Link account is accepted, and on 1.3.18 the e-mail address of the account is refused (`-40401` with the inner code `-60502`, without `sec_left`). Unconfirmed: the same refusal of the e-mail address on 1.3.20, and on 1.3.12 the e-mail address met the same refusal before another attempt succeeded. Third-Party Compatibility may have to be switched on in the Tapo app before the first local login | User name `admin` |
 | Connection | `getConnectionType`: `link_type` `ethernet`; on Wi-Fi, `link_type` `wifi` with `rssiValue` (integer) and `ssid` | Same |
-| Storage | Component `hardDisk` 1 instead of `sdCard` 2: a built-in disk. `getSdCardStatus` answers `harddisk_manage.hd_info`, a list of one object keyed `hd_info_1` with twelve members, all strings: `detect_status`, `disk_name`, `free_space`, `loop_record_status`, `percent`, `rw_attr`, `status`, `total_space`, `type`, `video_free_space`, `video_total_space`, `write_protect`; the sizes are a number, a space and a unit (`"<n> GB"`). `getCircularRecordingConfig`: `harddisk_manage.harddisk.loop` `on` | Four members (see [Storage](#storage)) |
+| Storage | Component `hardDisk` 1 instead of `sdCard` 2: a built-in disk. `getSdCardStatus` answers `harddisk_manage.hd_info`, a list of one object keyed `hd_info_1` with twelve members, all strings: `detect_status`, `disk_name`, `free_space`, `loop_record_status`, `percent`, `rw_attr`, `status`, `total_space`, `type`, `video_free_space`, `video_total_space`, `write_protect`; the sizes are a number, a space and a unit (`"<n> GB"`). `getCircularRecordingConfig`: `harddisk_manage.harddisk.loop` `on` | The same twelve members with a card, four without one (see [Storage](#storage)) |
 | Siren | Component `siren` 2. `getSirenConfig`: `duration` an integer (300 seen), `siren_type` one of the sounds, `volume` a digit written as text (`"6"`); `getSirenStatus`: `status` (`off`) and `time_left` (integer); `getSirenTypeList`: `siren_type_list`, the same 19 sounds as the H200 (`Doorbell Ring 1` to `Doorbell Ring 10`, `Phone Ring`, `Dripping Tap`, `Alarm 1` to `Alarm 5`, `Connection 1`, `Connection 2`) | Same shapes |
 | Chime, ring history, events | Components `chime` 2, `ringLog` 1 and `eventCenter` 2 listed; Unconfirmed: none of their reads answered on 1.3.20 (see [Chime functions](#chime-functions)) | `ringLog` |
 | Matter | Components `matter` 1 and `matterControl` 1; `getMatterSetupInfo` answers `setup_code` and `setup_payload`, two strings and two secrets (see [Matter](#matter)) | `matter` only |
 | Firmware | `getFirmwareAutoUpgradeConfig`: `auto_upgrade.common` with `enabled` `on`, `random_range` an integer (30 or 120), `time` as `HH:MM`; `getFirmwareUpdateStatus`: `cloud_config.upgrade_status` with `state` `normal` and `lastUpgradingSuccess` a boolean | Same |
 | Other reads answered | `getAlertConfig` (`{}`), `getClockStatus` (`system.clock_status` with `local_time`, a string, and `seconds_from_1970`, an integer), `getTimezone` (`system.basic` with `timezone` as `UTC±HH:MM` and `zone_id` an IANA zone name, both of which tell the region of the home), `getLedStatus` (`led.config` with `.name`, `.type` and `enabled`), `getMediaEncrypt` (`cet.media_encrypt.enabled`); on 1.3.20 also `getConnectStatus` (`onboarding.get_connect_status` with `current_ssid`, `err_code` and `status`) and `scanApList` (`onboarding.scan.ap_list`, objects with `auth`, `bssid`, `encryption`, `rssi` and `ssid` in Base64, next to `public_key` and `wpa3_supported`) | Same family of reads |
 | Components | 41 on 1.3.8; 44 on 1.3.12, which adds `audioSourceCapability`, `setDetailLanguage` and `tssDeviceManage`; 46 on 1.3.18, which also adds `eventCenter` 2 and `recordDownload` 2; 47 on 1.3.20, which adds `support_presence_sensor`. `localSmart` is at version 1 on 1.3.8 and 1.3.12, 2 on 1.3.18 and 1.3.20. Against the H200, the H500 adds `AIEnhance`, `aovStorage`, `audioSourceCapability`, `chime` 2, `eventCenter` 2, `faceDetection`, `faceTracking`, `hardDisk`, `matterControl`, `migrate`, `mirrorscreen`, `multiLensCamMgmt`, `playbackDelete`, `recordDownload` 2, `setDetailLanguage`, `snapshot` 2, `tssDeviceManage`, `usbsharemanage`, `usrDefAudio` and `support_presence_sensor`; `hubRecord` and `localSmart` at version 2; no `sdCard`. 1.3.20 lists among others `childControl` 1, `childQuickSetup` 1, `childInherit` 1, `subg` 2, `generalCameraManage` 1, `hubRecord` 2, `hubPlayback` 1, `playback` 6, `system` 4 and `firmware` 2 | See [Components](#components) |
-| Detections of its cameras | Unconfirmed (firmware 1.3.20): known only from the detection list of the recordings (`searchDetectionList`), each item with `alarm_type` and `events_1`, a bit mask of everything that fired together; 17 is a doorbell press, 19 a theft or a tamper, 8 a vehicle, 9 a pet, 20 a recognised face (the only one with a `face_id`), 2 a motion (present on nearly every item); 6 is believed to be a person and 22 an unknown face; 10 always comes with 17 and has no known name. No faster source of events (ring history, event centre) answers on the LAN | See [Events](#events) |
+| Detections of its cameras | Unconfirmed (firmware 1.3.20): known only from the detection list of the recordings (`searchDetectionList`), each item with `alarm_type` and `events_1`, a bit mask of everything that fired together; 17 is a doorbell press (checked against a real press of a TD21), 19 a theft or a tamper, 8 a vehicle, 9 a pet, 20 a recognised face (the only one with a `face_id`), 2 a motion (present on nearly every item); 6 is believed to be a person and 22 an unknown face; 10 always comes with 17 and has no known name. No faster source of events (ring history, event centre) answers on the LAN | See [Events](#events) |
 
 The child lists matter most: no H500 was seen to list a camera there, and
 one answers its two child reads with the same counters whether or not
@@ -309,14 +344,14 @@ they were, and nothing is added or removed, whatever `child_num` says, which
 the integration reads nowhere. Its cameras and doorbells come from its list
 of cameras listed apart, each a device of its own in the entry of the hub
 (see [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)).
-An H500 that refuses that read as a method it does not have or parameters
-it does not take, as one on 1.3.18 may (Unconfirmed), at any read before it
-answered the list on the connection, is taken not to have the list: it is
-not asked again until a new connection or another firmware, and has no
-camera listed apart within reach meanwhile. One that fails the read in
-any other way, a lost session included, is asked again after each hold,
-the cameras it listed earlier on the same connection being kept as they
-were meanwhile; one that never answered it shows no camera in its entry.
+An H500 that refuses that read as a method it does not have or parameters it
+does not take, as one on 1.3.18 did, at any read before it answered the list
+on the connection, is taken not to have the list: it is not asked again until
+a new connection or another firmware, and has no camera listed apart within
+reach meanwhile. One that fails the read in any other way, a lost session
+included, is asked again after each hold, the cameras it listed earlier on the
+same connection being kept as they were meanwhile; one that never answered it
+shows no camera in its entry.
 Entries of category `camera` and `ipcamera` in a child list both become
 cameras or doorbells, told apart by their family and their model
 (`_child_kind` in `custom_components/tapo_kasa/client/device.py`, with the
@@ -368,10 +403,11 @@ Flat answer, paged:
 - A list that ends before `sum` (an empty page, a page whose `start_index`
   is not the one asked, or a client's page cap) is incomplete, not shorter:
   the children beyond it are unknown, not gone. Unconfirmed: the hub of a
-  C400 version 2 kit reported `child_num` 2 with an empty child list, and an
-  H200 on firmware 1.7.7 answered both lists empty while two C420 were
-  paired; the same reads repeated on those hubs would show whether the
-  lists come back.
+  C400 version 2 kit reported `child_num` 2 with an empty child list; the
+  same read repeated on that hub would show whether the list comes back.
+- An H200 kept busy by a long recording search may fail the read of its
+  child list meanwhile, and answers the next ones (one hub on 1.7.7; see
+  [Limits](#limits)).
 - While a child is being paired, a page can come without its
   `child_device_list` member. Unconfirmed: how long this lasts.
 - A successful answer can hold the counters without any list, on a hub
@@ -398,7 +434,7 @@ Members of a camera or doorbell entry (placeholder values):
   "hw_id": "00112233445566778899AABBCCDDEEFF",
   "oem_id": "FFEEDDCCBBAA99887766554433221100",
   "mac": "00:00:5E:00:53:42",
-  "ext_addr": "0000000000000001",
+  "ext_addr": "00005E0053420000",
   "short_addr": 0,
   "ipaddr": "192.0.2.41",
   "region": "EU",
@@ -429,7 +465,7 @@ Members of a camera or doorbell entry (placeholder values):
 
 | Member | Type | Meaning |
 |---|---|---|
-| `device_id` | string, 40 hex digits | Identifier of the child, the id the relay takes. Unconfirmed: that it is the `dev_id` the child reports in its own identity. |
+| `device_id` | string, 40 hex digits | Identifier of the child, the id the relay takes. It is the `dev_id` the child reports in its own identity (a C420 on firmware 1.2.14 behind an H200 on 1.2.23). |
 | `parent_device_id` | string | `dev_id` of the hub. |
 | `category` | string | `camera` for cameras and doorbells. |
 | `device_type` | string | `SMART.IPCAMERA` or `SMART.TAPODOORBELL`. A doorbell can have either. |
@@ -441,8 +477,8 @@ Members of a camera or doorbell entry (placeholder values):
 | `hw_ver`, `sw_ver` | string | Hardware and firmware versions (named `hw_version` and `sw_version` in the child's own identity). |
 | `hw_id`, `oem_id` | string | As on a camera. |
 | `mac` | string | MAC address, upper case with *colons* (the camera's own identity uses dashes). |
-| `ext_addr`, `short_addr` | string, integer | Unconfirmed: believed to be the address of the child on the sub-GHz link. |
-| `ipaddr` | string | Address of the child on the private Wi-Fi network of the hub. This network is internal to the hub (a private range such as 172.16.0.0/12); the address is not reachable from the LAN. Shown here as a placeholder. |
+| `ext_addr`, `short_addr` | string, integer | `ext_addr` is the MAC address of the child without separators, followed by `0000`; `short_addr` is `0` (every C420 and D230 seen). Unconfirmed: what the hub uses them for. |
+| `ipaddr` | string | Address of the child on the private Wi-Fi network of the hub. This network is internal to the hub (a private range, 172.23.30.0/24 seen); the address is not reachable from the LAN. Shown here as a placeholder. |
 | `region` | string | Market region. |
 | `status` | string | `configured` once paired. |
 | `online` | boolean | Whether the hub currently reaches the child. |
@@ -668,18 +704,26 @@ a read of its own (component `generalCameraManage`):
 
 - An H200 from firmware 1.6 lists there the Wi-Fi cameras and doorbells,
   mains-powered or on battery, that keep their recordings on its card (a
-  C210, a C410 and two C425 were seen). Unconfirmed: that a battery
+  C210, a C410, a C460 and two C425 were seen). Unconfirmed: that a battery
   doorbell is listed there as well, as a D235 on battery is believed to be.
-  Such a camera stays on the LAN with its own address and is reached
-  directly; it is not a child of the hub and does not appear in
-  `getChildDeviceList`.
+  Such a camera is not a child of the hub and does not appear in
+  `getChildDeviceList`. It keeps its own address on the LAN and is reached
+  directly while it is on the home Wi-Fi (three C425, a C410 and a C460
+  seen). The battery cameras are off the network most of the time, and the
+  C410 and C460 take the control login but never open their RTSP port (554).
 - An H500 lists there every camera and doorbell attached to it, none of
   which its child list was seen to hold (see [H500](#h500)). They keep
-  their own address on the LAN too (two C260 seen). Unconfirmed: every fact
-  of this section that concerns the H500, seen on firmware 1.3.20 only,
-  with two TD21 doorbells and later a wired dual-lens C575D. One hub on
-  1.3.18 answered that the method is not supported, to a request whose
-  parameters are not known.
+  their own address on the LAN too (C260 and C530WS seen). Unconfirmed on
+  other firmware: the facts of this section that concern the list of an
+  H500, seen on 1.3.20 only, with two TD21 doorbells and later a wired
+  dual-lens C575D. One hub on 1.3.18 refused the read as a method it does
+  not support (`-40106`), to a request whose parameters are not known,
+  while it answered its child lists.
+
+One C410 on firmware 1.2.1, attached to an H200 on 1.7.7, refused the
+password of the TP-Link account at its own login, even after a factory reset,
+while the hub, a D230 and a C216 of the same home took it. Unconfirmed: why,
+and whether the hub has a part in it.
 
 ```json
 {"method": "getGeneralDeviceList", "params": {"general_camera_manage": {"paired_general_device_list": {}}}}
@@ -725,7 +769,7 @@ for other cameras or on other firmware.
 | `paired_general_device_list[].ai_hub_support`, `ai_enhance`, `AI_enhance_enabled` | Unconfirmed: believed to tell whether the hub runs smart detections for the camera, and whether the AI enhancement of the hub (component `AIEnhance`) is offered and on for it. |
 | `paired_general_device_list[].hub_storage_enabled` | Whether the camera records on the hub. |
 | `paired_general_device_list[].plan_24h_record` | Whether the camera records continuously on the hub. |
-| `paired_general_device_list[].network_mode`, `backup_wifi`, `wifi_backup_enabled` | `network_mode` and `backup_wifi` are texts (`network_mode` `wireless` seen on an H200; `backup_wifi` empty, `auto` or the name of a network), `wifi_backup_enabled` a boolean. Unconfirmed: the value `NONE` of `network_mode`, and the meaning of the three members, believed to describe how the camera reaches the hub and a backup Wi-Fi link through it. |
+| `paired_general_device_list[].network_mode`, `backup_wifi`, `wifi_backup_enabled` | `network_mode` and `backup_wifi` are texts (`network_mode` `wireless` seen on an H200; `backup_wifi` empty, `auto` or the name of a network), `wifi_backup_enabled` a boolean. Unconfirmed: the value `NONE` of `network_mode`, and the meaning of the three members, believed to describe how the camera reaches the hub and its [Wi-Fi Backup](#wi-fi-backup-and-storage-of-a-camera-listed-apart). |
 | `current_bound`, `max_bound` | Cameras bound to the hub storage, and their maximum (4). |
 | `cur_24h_record_dev`, `max_24h_record_dev` | Cameras recording continuously on the hub, and their maximum (4). |
 
@@ -740,9 +784,8 @@ for other cameras or on other firmware.
   Wi-Fi camera of the same hub was only in this one. On other H200 hubs,
   C410 and C460 class battery cameras recording to the hub were no
   children at all (child list `sum` 0, `controlChild` refused with
-  `-50021`) and came only from this list, and one H200 on 1.7.7 with two
-  C420 answered both lists empty. Unconfirmed: which models land in which
-  list. An H500 on firmware 1.3.18 with three cameras recording on it
+  `-50021`) and came only from this list. Unconfirmed: which models land in
+  which list. An H500 on firmware 1.3.18 with three cameras recording on it
   listed none of them in its child list, which held its T100 sensor alone.
   Unconfirmed: whether an H500 can hold cameras in its child list.
 - A camera listed here and absent from `getChildDeviceList` (or the
@@ -768,6 +811,23 @@ for other cameras or on other firmware.
   `ai_enhance` and `AI_enhance_enabled`, whether the read exists on an H200
   below 1.6, and whether an H500 keeps the counters; the answer of a hub
   with cameras bound, on each of those firmware, would confirm them.
+
+#### Wi-Fi Backup and storage of a camera listed apart
+
+TP-Link states the following of these cameras:
+
+- **Wi-Fi Backup:** the hub acts as a Wi-Fi access point, and the camera joins
+  the hub or the router, whichever has the stronger signal. The sub-GHz
+  cameras and doorbells of the child list have no such backup.
+- **Storage:** the owner of a camera with a card slot, such as the C425,
+  chooses in the Tapo app between the storage of the hub and the card of the
+  camera. Changing it deletes nothing. The camera records on its own card
+  while the hub is out of reach.
+
+Unconfirmed: whether a camera that joined the access point of the hub leaves
+its address on the LAN. Its own entry would then be unavailable, and its
+announcements and detections lost, although the camera works; a look at the
+address of such a camera in the router would tell.
 
 Integration, **Partially implemented**: the cameras and
 doorbells of the list are devices of Home Assistant with three settings
@@ -826,10 +886,10 @@ hub keeps for them are not offered.
   it (see [One device per product](#one-device-per-product));
   a later connection on which the hub answers the list in full brings it
   back under the same registry device when the list holds it, and
-  otherwise lets it go after 3 complete lists without it. Unconfirmed:
-  whether any hub refuses the read at all; an H500 on firmware 1.3.18
-  answered that the method is not supported, to a request whose
-  parameters are not known.
+  otherwise lets it go after 3 complete lists without it. One H500 on
+  firmware 1.3.18 refused the read this way, with `-40106`. Unconfirmed:
+  whether it refuses the request the integration sends, since the
+  parameters of the one it refused are not known.
 - Other failures: a read that fails for any other reason (a refusal with
   another code, a method or parameters refusal after the hub answered the
   list since the connection, a lost session, an answer cut at the time
@@ -995,10 +1055,16 @@ of the Tapo app during a pairing would confirm them. The smart-dialect pairing o
   attached; the only entries seen in its child list are sub-GHz devices
   (see [Answers without a list](#answers-without-a-list)). Unconfirmed: the
   child list comes without its list member while a child is being paired.
-- A hub serves the media of its children one session at a time per client.
-  Unconfirmed: an H500 on firmware 1.3.24 refuses a second media session for
-  the same camera with the HTTP status 503 while one of its recordings is being
-  downloaded.
+- One H500 on firmware 1.3.24 refused a second media session for the same
+  camera with the HTTP status 503 while one of its recordings was being
+  downloaded, and the download went on. One H500 on firmware 1.3.20 gave the
+  same status five times for the recordings of a C575D, while it sent one of a
+  TD21. Unconfirmed: what this status means, whether an H200 has it, and
+  whether the limit holds for the whole hub or per camera, which would fit
+  both cases; two recordings of two cameras asked at once would tell. The
+  integration keeps a media session for each camera it reaches through a hub,
+  so two cameras can have one each at once (see
+  [media.md](../protocols/media.md#recordings-stored-on-a-camera-hub)).
 - A search of the days with recordings over a long span keeps an H200 busy:
   it gives up after about 10 s, then answers every search with an empty
   result for about a minute (see
@@ -1113,12 +1179,13 @@ The general rules of relays are in [requests.md](../protocols/requests.md).
 
 | Identifier | Where | Use |
 |---|---|---|
-| `device_id` (40 hex digits) | Child list; Unconfirmed: the same value as `dev_id` of the child identity | Relay (`controlChild`), media service (`deviceId`), and the match with a config entry of the same product |
+| `device_id` (40 hex digits) | Child list, with the value of `dev_id` in the child identity | Relay (`controlChild`), media service (`deviceId`), and the match with a config entry of the same product |
 | `parent_device_id` | Child list and child identity | `dev_id` of the hub |
 | `mac` | Child list (colons), child identity (dashes) | The one of the child list: identifier and connection of the registry device, start of the unique ids of its entities, and the match with a config entry of the same product (see [Device registry](#device-registry)); the child is not reachable at an address of its own |
 | `ipaddr` | Child list | Address on the private network of the hub; not reachable from the LAN |
 
-A paired camera has no address on the LAN: every request goes to the hub.
+A paired camera on the private Wi-Fi of its hub (C420, D230) has no address on
+the LAN: every request goes to the hub.
 A camera a hub lists apart from its child list keeps its own address on the
 LAN and is reached there, as a camera of its own (see
 [Cameras listed apart](#cameras-listed-apart-getgeneraldevicelist)).
@@ -1154,19 +1221,19 @@ What is available through the hub and what is not:
 |---|---|---|
 | Identity, components | Yes | Components come from the hub's component list, not from a relayed `getAppComponentList`. |
 | Time zone, clock | Yes | Same shapes as a camera. |
-| Firmware state and offer | Yes | Unconfirmed: that a paired camera installs firmware on a relayed `startFirmwareUpgrade` or `do` request. |
+| Firmware state and offer | Yes | The Tapo app updates these cameras; one C420 stayed on 1.3.1 while the app, which had offered 1.4.2, said it was up to date. Unconfirmed: that a paired camera installs firmware on a relayed `startFirmwareUpgrade` or `do` request. |
 | LED, privacy mode, notifications, record plan, audio, video | Yes | Same shapes as a camera. |
 | Detections (motion, person, vehicle, pet) | Yes | The motion detection switch is written with its sensitivity in the same request. |
 | Image settings (flip, night vision, light frequency, lens distortion correction, spotlight) | Yes, one field per read | Each image read answers only the field it is named after: `getRotationStatus` → `{"image": {"switch": {"flip_type": "off"}}}`, `getNightVisionModeConfig` → `{"image": {"switch": {"night_vision_mode": "wtl_night_vision"}}}`, `getLdc` → `{"image": {"switch": {"ldc": "off"}}}`, `getLightFrequencyInfo` → `{"image": {"common": {"light_freq_mode": "50"}}}`, `getWhitelampConfig` → `{"image": {"switch": {"wtl_force_time": "300", "wtl_intensity_level": "5"}}}`. |
-| Alarm | Yes, flat | `getAlarmConfig` `{"msg_alarm": {}}` → `{"enabled": "off", "alarm_mode": ["siren", "light"], "light_type": "0", "siren_type": "Alarm 1", "siren_duration": 30, "siren_volume": "5"}`; `getSirenStatus` → `{"status": "off", "time_left": 0}`; `getSirenTypeList`, `getLightTypeList` flat lists. Unconfirmed: a C420 refused an alarm write that used the mode `sound` (code 66507), where it reports its modes as `siren` and `light`. |
+| Alarm | Yes, flat | `getAlarmConfig` `{"msg_alarm": {}}` → `{"enabled": "off", "alarm_mode": ["siren", "light"], "light_type": "0", "siren_type": "Alarm 1", "siren_duration": 30, "siren_volume": "5"}`; `getSirenStatus` → `{"status": "off", "time_left": 0}`; `getSirenTypeList`, `getLightTypeList` flat lists. A write names the modes as the camera reports them: a C420 behind an H200 on 1.7.7 refused every alarm write that used the mode `sound` (code 66507), where it reports `siren` and `light`. |
 | Last alarm | Yes | `getLastAlarmInfo` with `{"system": {"name": ["last_alarm_info"]}}`. |
-| SD card state | Yes | Unconfirmed: whether it describes the camera's own card or the hub's. |
+| SD card state | Yes | It tells nothing of the card of the hub, where these cameras record: a C400 behind an H200 on 1.7.7 answered an empty `harddisk_manage` while its recordings were on the card of the hub. Other children answer the four members of a device without card, `status` `offline`. Unconfirmed: what a child with a card slot of its own answers. |
 | Recordings | Yes | The days are searched by month, and a day by Unix times only (not by date); see [cameras/storage-and-recordings.md](cameras/storage-and-recordings.md). The C400, C420 and D230 have no card slot: their recordings are on the card of the hub. Unconfirmed: whether a child with a slot of its own records there. |
 | Stills, live view, recordings, speaker | Yes, through the media service of the hub | The hub's media port (8800) with `deviceId` in the request line, or `camera_mac` for the recordings; see [media](#media-of-a-child). |
 | Connection (`getConnectionType`), IP address, daylight saving rule, diagnose mode, automatic firmware upgrade, scheduled reboot | No | The child does not answer them; its signal is in its identity. |
 | `getAlertConfig`, tamper detection | No | The flat alarm read stands in. |
 | Restart, SD card format | Not through the relay | Unconfirmed: whether a paired camera accepts `rebootDevice` relayed. |
-| RTSP, ONVIF | No | A paired camera has no address of its own on the LAN to serve them. Unconfirmed: whether the hub serves them for its children (see [Events](#events)). |
+| RTSP, ONVIF | No | A paired camera has no address of its own on the LAN to serve them, and an H200 does not serve them for it. Unconfirmed: whether an H500 does (see [Events](#events)). |
 
 ### Media of a child
 
@@ -1201,6 +1268,11 @@ Unconfirmed: on an H200 with firmware 1.7.7, the media session of a paired
 C420 connects but no byte arrives (live view and stills), or stills time
 out; captures on that firmware would confirm it.
 
+One H500 on firmware 1.3.20 accepted a live session (`type=video`) for the
+cameras it lists apart, a battery TD21 and a wired C575D, then sent no video
+within 40 to 90 seconds: the live view of such a camera comes from the camera
+itself.
+
 ## Refresh constraints of children
 
 - A paired camera sleeps like any battery camera. A relayed request wakes
@@ -1214,6 +1286,12 @@ out; captures on that firmware would confirm it.
 - Requests to the hub and to its children share one session and one
   connection: they must not interleave, and a slow relay to a sleeping child
   delays the reads of the hub.
+- An H200 keeps one session per account: two clients that log in with the
+  same account, the Tapo app included, end each other's session, and the one
+  displaced gets `-40401` (firmware 1.7.7). One H200 on 1.7.5 also refused
+  new logins for at least six minutes after a client was stopped without
+  closing its session, without announcing suspended logins, and took one at
+  once after a clean close.
 - Child lists are paged by 10; a hub with many children costs one request
   per page.
 - Media sessions to children go through the hub; stills of a child wake it
@@ -1247,35 +1325,44 @@ out; captures on that firmware would confirm it.
 - **No ONVIF.** A paired camera has no address of its own on the LAN, so
   no ONVIF service of its own can be reached, and the integration opens no
   ONVIF session to a hub or its children: no detection of theirs is pushed.
-  Unconfirmed: whether a hub serves the detections of its children over
-  ONVIF on its own address; an ONVIF client pointed at port 2020 of a hub
-  with cameras paired with it, asked for the event service, would tell.
-  Unconfirmed: a connection to port 2020 of an H200 is not refused but times
-  out, so a client that waits on it (when it stops, for example) hangs; a
-  connection attempt would confirm it.
+  An H200 has no ONVIF service: a port scan shows TCP 443 and 8800 open and
+  the other ports filtered, so that a connection to port 2020 is not refused
+  but times out (seen on firmware 1.7.7 too), and a client that waits on it,
+  when it stops for example, hangs.
+  Unconfirmed: whether an H500 serves the detections of its cameras over
+  ONVIF on its own address; a port scan of an H500, or an ONVIF client
+  pointed at its port 2020, would tell.
 - **Last alarm.** The detections of a paired camera are only known from its
   `getLastAlarmInfo` at each refresh, from `last_activity_timestamp` in
   its identity, and from the detection list of its recordings
   (`searchDetectionList`, see
   [events.md](../protocols/events.md#detection-list-of-the-memory-card)).
-  Unconfirmed: that the detection list answers through the hub; a relayed
-  search would confirm it.
-- **Cameras listed apart.** Unconfirmed (H500 on firmware 1.3.20): the
-  detections of the cameras and doorbells an H500 lists apart
-  are only known from the detection list of their recordings, read through
-  the hub, whose codes are in [H500](#h500); no faster source answers on
-  the LAN. The integration reads no event of these cameras through the hub.
+  The detection list answers through the hub: a C420 behind an H200 answered
+  a relayed search with its detections (`alarm_type` 6, a person).
+- **Cameras listed apart.** Through the hub, the detections of the cameras
+  and doorbells an H500 lists apart are only known from the detection list
+  of their recordings, whose codes are in [H500](#h500) (firmware 1.3.20);
+  no faster source of the hub answers on the LAN. The integration reads no
+  event of these cameras through the hub.
+  A camera attached to an H500 keeps giving its own ONVIF detections at its
+  own address (C260, C530WS and C560WS seen). Unconfirmed: that the
+  AI-Empowered detection of an H500 delays them; in one home, those of a
+  C530WS came after about 2 seconds without it and 6 seconds or more with it.
   An H500 is no client of the ONVIF events of its cameras, as measured with a
   C260 on firmware 1.4.3: it takes none of the detections the camera gives to
   Home Assistant (see
   [events.md](../protocols/events.md#behaviour-and-quirks)).
-- **Rings.** Unconfirmed: when a paired doorbell is pressed, an H200 sends
-  a datagram to UDP port 20005 (see [events.md](../protocols/events.md)),
-  and an H500 does the same. The datagram tells that one of the hub's doorbells
-  rang, not which one: with a single doorbell the ring is that doorbell's;
-  with several, each doorbell's last alarm tells which one rang.
-  Unconfirmed: some battery doorbells do not record the ring in their last
-  alarm, and the hub keeps the rings in a ring history (`ringLog`).
+- **Rings.** When a D230 paired with an H200 is pressed, the hub sends a
+  datagram to UDP port 20005 from its own address (see
+  [events.md](../protocols/events.md)). A Wi-Fi doorbell sends its own, even
+  when a hub rings for it (see [Chime functions](#chime-functions)). The
+  datagram of a hub tells that one of its doorbells rang, not which one: with
+  a single doorbell the ring is that doorbell's; with several, each
+  doorbell's last alarm tells which one rang.
+  Unconfirmed: that an H500 announces the rings of a D230 paired with it.
+  No doorbell was seen to report a press in its last alarm (see
+  [doorbells.md](doorbells.md#last-alarm-read)), so expect such a ring to be
+  lost. Unconfirmed: the hub keeps the rings in a ring history (`ringLog`).
 - **Siren.** The siren state is polled (`getSirenStatus`); a siren started
   from the Tapo app or by an automation of the hub shows at the next read.
 
@@ -1597,8 +1684,9 @@ An entry stands for a camera when the registry device of the camera carries
 its unique id, when the identifier the device reported at its login, which the
 entry keeps (`device_id`), is the one the hub lists, or when its unique id is
 the MAC address of the camera; when several entries do, the first one that is
-not disabled, in this order, may own the device. Unconfirmed: that a hub
-lists a camera under the `device_id` the camera reports itself; the MAC
+not disabled, in this order, may own the device. The `device_id` of the child
+list is the one the camera reports itself. Unconfirmed: the same for a camera
+listed apart, whose `device_id` has the form of a camera's own; the MAC
 address alone tells otherwise.
 
 What this gives in practice:
@@ -1679,7 +1767,9 @@ entry has connected to it, its device stays with that entry.
   Deleting the hub above.
 - **A camera paired again** with the same hub may be listed under a new
   `device_id` (Unconfirmed: whether a hub keeps the identifier of a camera
-  paired again). While the hub may still list the earlier one, the new
+  paired again; the one it lists is the camera's own, but TP-Link asks for a
+  camera to be removed or reset before it joins another hub, and a reset may
+  change it). While the hub may still list the earlier one, the new
   listing waits, without entities ("Showing %s again once %s drops its
   earlier listing", info); the camera then finds its device again by its MAC
   address. A camera known by no address of its own gets a new device.
@@ -1770,9 +1860,12 @@ its MAC address is looked for again by the identifier it reports once the
 account is accepted: a hub that lists that identifier is named right then
 (step `hub_confirm`), before the camera account is asked for.
 
-Unconfirmed: that every camera and doorbell a hub lists apart is on the home
-network and answers the datagram there. A capture of the answers with the
-camera attached to the hub would confirm it.
+A battery camera or doorbell asleep answers the datagram on UDP 20004 without
+waking (C425, C460 and TD21, none of them attached to a hub). One datagram may
+stay without answer, and a first answer may take 1 to 2 seconds. A camera on a
+guest network, or on the private Wi-Fi of the hub, is not expected to answer.
+Unconfirmed: that the cameras and doorbells a hub lists apart answer the same
+way while they are attached to it. A capture of their answers would confirm it.
 
 ### Availability
 
@@ -1871,7 +1964,7 @@ rings it announces through a hub it shares with another doorbell
 | Pairing of children | Implemented: Pair button of the hub |
 | Unpairing of children | Implemented for sub-GHz children (their Unpair button); Not implemented for cameras and doorbells, which are unpaired in the Tapo app |
 | Cameras and doorbells listed apart (`getGeneralDeviceList`) | Partially implemented: a device each, with three settings as binary sensors, disabled by default, kept as they are while the hub fails the read on a connection on which it answered the list in full before, and left with their registry device and their entities unavailable on a connection on which the hub has not answered the list in full yet, as after a restart whose reads of the list all failed so far, the read being asked again after each hold, and unavailable while the hub refuses the read as a request it does not know before it answered it, which is asked again only at the next connection or once a read of the identity of the hub reports another firmware; their devices stay, linked to the hub until 3 lists read in full miss them; no still, stream, event or control through the hub, and the recordings the hub keeps for them are not offered (Not implemented) |
-| One device per product | Implemented: one registry device for life, owned by the own entry of the camera or by the hub, with the entities of both; Unconfirmed: that a hub lists a camera under the identifier the camera reports itself |
+| One device per product | Implemented: one registry device for life, owned by the own entry of the camera or by the hub, with the entities of both; Unconfirmed: that a hub lists a camera listed apart under the identifier the camera reports itself |
 | Relayed takeover of a camera its own entry cannot reach | Implemented for the child list |
 | Two hubs listing one camera | Implemented: the hub that links the camera keeps it, the other takes over once that one no longer shows it |
 | Search of the network for the cameras listed apart | Implemented, over IPv4 (see [Cameras found on the network](#cameras-found-on-the-network)) |
@@ -1906,13 +1999,16 @@ rings it announces through a hub it shares with another doorbell
   `getChildDeviceList` as it lists its sensors, and whether it accepts a
   radiator valve, while its categories have no `subg.trv`.
 - `getGeneralDeviceList` on an H500: answered on 1.3.20, refused as not
-  supported by one hub on 1.3.18 to a request whose parameters are not
-  known; the 16 members of its entries, the types of `ai_hub_support`,
-  `ai_enhance` and `AI_enhance_enabled`, the meaning of the members, and
-  the section names it accepts, all seen on 1.3.20 only.
+  supported (`-40106`) by one hub on 1.3.18, to a request whose parameters
+  are not known; the 16 members of its entries, the types of
+  `ai_hub_support`, `ai_enhance` and `AI_enhance_enabled`, the meaning of
+  the members, and the section names it accepts, all seen on 1.3.20 only.
 - Whether `controlChild` reaches a camera an H500 lists apart (refused with
-  `-50021` on 1.3.20, possibly working on 1.3.18), and whether a camera
-  attached to a hub can refuse a direct login.
+  `-50021` on 1.3.20, possibly working on 1.3.18).
+- Why one C410 on 1.2.1 attached to an H200 refuses the password of the
+  account at its own login.
+- Whether a camera that joined the access point of its hub (Wi-Fi Backup)
+  keeps its address on the LAN.
 - Whether an H500 refuses the e-mail address of the account on every
   firmware, as it does on 1.3.18, and whether Third-Party Compatibility
   must be on.
@@ -1921,18 +2017,18 @@ rings it announces through a hub it shares with another doorbell
 - The detection codes of the cameras an H500 lists apart, 6, 10 and 22
   above all, seen on firmware 1.3.20 only.
 - Whether a hub keeps the `device_id` of a camera, a doorbell or a sub-GHz
-  device paired again, whether it ever lists one product twice, and whether
-  it ever lists a camera with its own MAC address, which no list seen does.
-- Whether every camera a hub lists apart answers the discovery datagram on
-  the home network.
+  device paired again, after a reset above all, whether it ever lists one
+  product twice, and whether it ever lists a camera with the MAC address of
+  the hub, which no list seen does.
+- Whether the cameras and doorbells a hub lists apart answer the discovery
+  datagram while they are attached to it, as battery cameras on their own do
+  even asleep.
 - Whether hubs other than an H200 on firmware 1.7.5 close their HTTP
   connection after each answer.
 - The meaning of `need_sync_sha1_password`, and of the `childInherit`,
   `localSmart`, `preWakeUp`, `deviceLoad`, `supportRE` and `batCam…`
   components; which children the Matter function bridges.
 - Which radio link carries which traffic, and how children are woken.
-- The members an H200 with a card reports besides its capacity, and their
-  format.
 - The error code of
   `getMatterSetupInfo` on a hub that is not provisioned, and the scan
   categories and answers of the pairing methods (`startScanChildDevice`,
@@ -1940,12 +2036,11 @@ rings it announces through a hub it shares with another doorbell
 - Whether an H500 keeps the four counters of `getGeneralDeviceList`, and
   whether the read and the hub storage search exist on an H200 below 1.6.
 - What a siren volume of 0 does.
-- The empty child lists of a C400 version 2 kit hub (`child_num` 2) and of
-  an H200 on 1.7.7 with two C420 paired.
+- The empty child list of a C400 version 2 kit hub (`child_num` 2).
 - The `-40106` refusal of `control_child` by an H200.
 - The categories a camera hub scans when pairing, and its answers.
-- Whether a camera hub lists a camera, in either list, under the
-  `device_id` the camera reports in its own identity.
+- Whether `getGeneralDeviceList` names a camera by the `dev_id` the camera
+  reports in its own identity, as the child list of an H200 does.
 - Whether a hub that refuses `getGeneralDeviceList` answers it later, after
   a while, after a restart or after a firmware update, and with which code
   a hub that does not have it refuses it (a method it does not have or
@@ -1953,20 +2048,24 @@ rings it announces through a hub it shares with another doorbell
 - Whether a hub ever lists a device with a member of another type than
   those of [Malformed entries](#malformed-entries).
 - Whether an H500, and an H200 older than 1.6, send the recordings of a child
-  asked by its MAC address, and what a hub answers to a second media session.
-- The read of the ring history and how the tone the hub plays is chosen per
-  doorbell.
+  asked by its MAC address.
+- Whether a hub serves one media session per camera or one in all: an H500 on
+  1.3.20 and one on 1.3.24 refused a session (`503`) beside another one, and
+  nothing is known of an H200.
+- Whether an H500 announces on UDP port 20005 the rings of a D230 paired with
+  it, the read of the ring history, and how the tone the hub plays is chosen
+  per doorbell.
 - How long a child list comes without its list member during a pairing.
 - The maximum number of children per model.
 - The code the hub answers for a child out of reach.
-- The meaning of `ext_addr`, `short_addr`, `uptime` and `cam_uptime`, and of
-  `a_type` and `c_opt` in a child identity.
-- Whether the SD card state of a paired camera is that of the hub's card or
-  of the camera's own card, and where a paired camera with a card slot
-  records.
+- What the hub uses `ext_addr` and `short_addr` for, and the meaning of
+  `uptime` and `cam_uptime`, and of `a_type` and `c_opt` in a child identity.
+- What the SD card state of a paired camera with a card slot of its own
+  describes, and where such a camera records.
 - Whether a paired camera accepts a relayed restart or firmware
   installation.
 - The media stalls of hub firmware 1.7.7, and which hub firmware still
   serves the older media request shape.
-- Whether a hub serves the detections of its children over ONVIF, and
-  whether its port 2020 times out rather than refusing a connection.
+- Whether an H500 serves the detections of its cameras over ONVIF on its own
+  address, and whether its AI-Empowered detection delays those the cameras
+  give themselves.

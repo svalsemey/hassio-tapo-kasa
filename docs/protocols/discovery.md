@@ -124,9 +124,9 @@ unsigned and big-endian.
 | 1 | 1 | Message type | `0x00` | `0x00` |
 | 2 | 2 | Operation | `0x0001` (probe) | `0x0001` |
 | 4 | 2 | Length of the payload in bytes | `N` | length of the JSON that follows |
-| 6 | 1 | Flags | `0x11` (decimal 17) for a probe that carries a key | `0x00` in captured answers |
+| 6 | 1 | Flags | `0x11` (decimal 17) for a probe that carries a key | `0x00` in captured answers of devices awake, `0x02` in the answer of a C460 asleep (firmware 1.2.2) |
 | 7 | 1 | Reserved | `0x00` | `0x00` |
-| 8 | 4 | Serial number | 4 random bytes, drawn anew for each discovery run | `0x00000000` in captured answers |
+| 8 | 4 | Serial number | 4 random bytes, drawn anew for each discovery run | `0x00000000` in captured answers of devices awake; the serial number of the probe in the answer of a C460 asleep (firmware 1.2.2) |
 | 12 | 4 | Checksum | CRC-32, see below | CRC-32 |
 | 16 | N | Payload | compact JSON, UTF-8 | JSON, UTF-8 |
 
@@ -208,7 +208,7 @@ answer of a smart-home device seen so far.
 |---|---|---|---|
 | `device_type` | string | always | Family of the device: `SMART.IPCAMERA`, `SMART.TAPOPLUG`, `IOT.SMARTPLUGSWITCH`, ... (see [Families](#families)) |
 | `device_model` | string | always | Model. Most non-camera devices add the region between brackets: `P110(EU)`, `H100(EU)`, `D100C(US)`, `RV20 Max Plus(EU)`. Cameras and camera hubs usually carry no region: `C210`, `H200`. The short model is the text before the first `(`, trimmed |
-| `device_id` | string | always | 32 hexadecimal digits. A hashed identifier: it is not the 40-digit `device_id` that authenticated requests return, so it cannot be used to match a device already known |
+| `device_id` | string | always | 32 hexadecimal digits: the MD5 of the 40-digit `device_id` that authenticated requests return, taken as the text of its upper-case digits. It thus tells whether the device is one whose identifier is already known. Upper case on a C206 and two H200, lower case on a P110 (EU): compare it without regard to case. Unconfirmed: the same link on other models, which both identifiers of one device would tell |
 | `ip` | string | always | IPv4 address the device believes it has. Informative: the address to use is the source address of the datagram |
 | `mac` | string | always | MAC address, upper-case hexadecimal pairs separated by hyphens: `00-00-5E-00-53-01` |
 | `mgt_encrypt_schm` | object | every smart-home device; absent from non-smart-home products | Scheme block of the management channel, see [`mgt_encrypt_schm`](#scheme-block-mgt_encrypt_schm) |
@@ -218,7 +218,7 @@ answer of a smart-home device seen so far.
 | `firmware_version` | string | cameras, doorbells, camera hubs | `1.4.7 Build 250625 Rel.58841n`; some firmware appends a build counter between brackets: `1.3.11 Build 231121 Rel.39429n(4555)` |
 | `hardware_version` | string | cameras, doorbells, camera hubs | `1.0`, `2.0`, ... |
 | `hw_ver` | string | first-generation Kasa devices answering this probe | Hardware revision: `4.1`, `2.0` |
-| `owner` | string | most non-camera devices; cameras and camera hubs carry it in the encrypted block instead | 32 upper-case hexadecimal digits, or an empty string on a device not bound to an account. Identifies the account the device is bound to. Unconfirmed: that it is the MD5 of the account e-mail address; comparing it with the MD5 of the e-mail of a known account would confirm it |
+| `owner` | string | most non-camera devices; cameras and camera hubs carry it in the encrypted block instead, except battery cameras and doorbells asleep, which send it here | 32 upper-case hexadecimal digits, or an empty string on a device not bound to an account. Identifies the account the device is bound to. Unconfirmed: that it is the MD5 of the account e-mail address; comparing it with the MD5 of the e-mail of a known account would confirm it |
 | `factory_default` | boolean | most devices | `true` on a device that was never set up |
 | `is_support_iot_cloud` | boolean | most devices | `true` whenever present |
 | `obd_src` | string | most non-camera devices | Onboarding source: `tplink`, `apple`, `matter`, `tss` |
@@ -269,7 +269,7 @@ Values seen:
 | Plugs and wall switches on firmware 1.4.x | `{"is_support_https":false,"encrypt_type":"TPAP","http_port":80,"lv":2}` | `{"dac":0,"noc":0,"pake":[2],"port":80,"tls":0}`, `{"dac":1,"noc":1,"pake":[2],"port":80,"tls":0}` or `{"dac":1,"noc":1,"pake":[2,5],"port":80,"tls":0}` | `true` |
 | Robot vacuum on firmware 1.3.x | `{"is_support_https":true,"encrypt_type":"TPAP","http_port":4433,"lv":2}` | `{"dac":1,"noc":1,"pake":[2],"port":4433,"tls":2}` | absent |
 | Camera on firmware 1.4.x | `{"is_support_https":true}` with top-level `encrypt_type: ["4"]` and `encrypt_info.sym_schm: "AES"` | `{"noc":1,"pake":[2],"port":443,"tls":1}` | absent |
-| Smart hub KH100 on firmware 1.8.0 | `{"is_support_https":false,"http_port":80,"encrypt_type":"TPAP","lv":2}` | `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}` | `true` |
+| Smart hub KH100 on firmware 1.8.0, smart hub H110C (JP) on 1.4.4 | `{"is_support_https":false,"http_port":80,"encrypt_type":"TPAP","lv":2}` | `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}` | `true` |
 | Hub, bulb or plug still on KLAP with TPAP available | `{"encrypt_type":"KLAP","lv":2, ...}` | absent | `false` |
 | Wall switch on TPAP firmware with "Third-Party Compatibility" on (HS200 US 1.4.0 Build 260910) | `{"encrypt_type":"AES","http_port":80,"lv":2, ...}` | absent | `false`: the AES key exchange is refused with `1003`, and the SPAKE2+ login works with the usual settings |
 
@@ -278,8 +278,9 @@ The TPAP login itself is described in [tpap.md](tpap.md).
 ### Encrypted block `encrypt_info`
 
 Cameras, doorbells and camera hubs add a block encrypted for the public key
-of the probe. Some firmware leaves it out even when the probe carried a key
-(seen on a camera model and on a battery doorbell).
+of the probe. Some firmware leaves it out even when the probe carried a key:
+battery cameras and doorbells asleep (C425, C460, TD21), and a C460 awake too
+(see [Battery devices asleep](#battery-devices-asleep)).
 
 | Member | JSON type | Meaning |
 |---|---|---|
@@ -318,29 +319,53 @@ the clear-text part of the answer does not announce.
 ### Battery devices asleep
 
 Battery cameras and doorbells close UDP 20002 while they sleep and keep
-answering the probe on UDP 20004 without waking up. Their answer then carries
-clear-text status members next to the usual ones:
+answering the probe on UDP 20004 without waking up. A C460 on firmware 1.2.2
+answers a broadcast as it answers a datagram sent to it alone, and stays
+asleep either way. The answer then carries clear-text status members next to
+the usual ones, but no `encrypt_info`, `isResetWiFi` or
+`is_support_iot_cloud`. The types below are those of a C425 hardware 1.20
+(1.2.27), a C460 (1.2.2) and a TD21 hardware 2.0 (1.1.5):
 
 | Member | JSON type | Meaning |
 |---|---|---|
 | `sleep` | boolean | `true` while the device sleeps |
 | `battery_percent` | integer | Battery level, 0 to 100 % |
-| `battery_charging` | string or boolean | Charging state |
+| `battery_charging` | boolean | Charging state |
 | `low_battery` | boolean | Low battery warning |
 | `power` | string | `BATTERY` |
-| `power_save_status` | string | Power saving mode |
-| `lens_mask` | string | Privacy mode state |
-| `sd_status` | string | Storage card state |
-| `last_alarm_time` | string | Time of the last detection |
+| `power_save_status` | string | Power saving mode, `off` in every answer seen |
+| `lens_mask` | string | Privacy mode state, `off` in every answer seen |
+| `sd_status` | string | Storage card state (`normal`) |
+| `last_alarm_time` | integer | Unix time of the last detection. In the encrypted block and in the answers read after a login it is a text. It can lag: on a TD21 it was half an hour older than the one read after the login |
 | `firmware_version` | string | Firmware |
 
-A TCP connection attempt to port 443 wakes the device. Unconfirmed: the
-exact JSON types of `battery_charging`, `power_save_status` and `lens_mask`,
-the short `"sleep": false` blips of about 0.1 s every 4 s seen on some
-models (two consecutive answers are then needed before trusting a wake), and
-that a device ignores a connection attempt coming from its own gateway
-address; captures of a C425 or C460 answer while asleep and awake would
-confirm them. The power behaviour of these devices is described in
+A C460 awake sends the same members with `sleep` `false`.
+
+A C460 on firmware 1.2.2 answers within 0.1 to 0.5 s, and its first answer
+sometimes takes 1 to 2 s. A single probe can stay without answer: a C460
+answered 79 probes of 81, and C425 cameras that answered 20 probes of 20 in a
+row missed a few in other tests. Silence after one probe therefore does not
+tell that the device is gone.
+
+A TCP connection attempt to port 443 wakes the device. On a C460 on firmware
+1.2.2:
+
+- `sleep` turns `false` 0.15 to 0.3 s after the attempt, and the connection
+  is accepted 0.4 to 0.9 s after it. The camera sleeps again 0.3 to 3 s after
+  its last connection closed, and after about 17 s when a connection stays
+  open without traffic.
+- While it sleeps, `sleep` reads `false` for about 0.1 s every 4 s: two
+  consecutive answers are needed before trusting a wake.
+- A connection attempt that comes from the address of its own gateway never
+  woke it, in more than 40 attempts, although it answers the probe sent from
+  there. A router that translates the addresses between two networks can thus
+  keep a client from waking the camera.
+
+Unconfirmed: the same types, delays, `sleep` blips and gateway rule on other
+battery models, and any answer of a camera paired with a hub while it sleeps;
+captures of their answers would tell. A camera on a guest network, or on the
+private Wi-Fi of a hub, is out of reach of a broadcast. The power behaviour of
+these devices is described in
 [../devices/cameras/power.md](../devices/cameras/power.md).
 
 ### Answers of products that are not smart-home devices
@@ -405,18 +430,20 @@ First-generation Kasa plug moved to KLAP: `device_type: "IOT.SMARTPLUGSWITCH"`,
 
 Sending the probe three times over a few seconds, to both ports each time,
 absorbs the datagrams lost on a busy wireless network. A device answers
-within a fraction of a second when it answers at all. A device answers each
-probe it receives, so a client that sends several probes gets several
-answers and keeps the first one per source address.
+within a fraction of a second when it answers at all, except a battery device
+asleep, which sometimes takes 1 to 2 s. A device answers each probe it
+receives, so a client that sends several probes gets several answers and keeps
+the first one per source address.
 
 A client that searches a whole network needs no more than one datagram per
 address and per search when it repeats the search later. A sleeping battery
 camera or doorbell only answers on port 20004, so such a client reaches both
 ports, at once or from one search to the next.
 
-Unconfirmed: whether devices echo the serial number of the probe in their
-answer (captured answers carry 0); a capture of an answer to a probe with a
-non-zero serial would confirm it.
+A C460 asleep on firmware 1.2.2 echoes the serial number of the probe in its
+answer. Unconfirmed: whether other devices do, the captured answers of devices
+awake carrying 0; a capture of an answer to a probe with a non-zero serial
+would confirm it.
 
 ## From an answer to connection parameters
 
@@ -694,11 +721,12 @@ may mislead (a TPAP firmware in compatibility mode answers a KLAP
 `handshake1` with the HTML `200 OK` page and the AES key exchange with code
 `1003`, HS200 5.26 on 1.4.0 Build 260910), and the first request of a camera
 login comes last because some cameras count it towards their lockout.
-Unconfirmed: that `discover` costs no login attempt on SMART devices.
+`discover` costs no login attempt on an L530 and on an L920 (firmware 1.4.4).
+Unconfirmed: that it costs none on other SMART devices.
 
 | Request | Sent to | Answer that identifies the scheme | Document |
 |---|---|---|---|
-| TPAP `discover`: `{"method":"login","params":{"sub_method":"discover"}}` | `POST http://<host>:80/` | A result holding a `tpap` object: the SPAKE2+ login, with the settings it offers. A result holding `tpap_preferred: true` without an offer: the SPAKE2+ login with the usual settings (plain HTTP, port 80, account password). A result holding `tpap_preferred: false`: firmware that knows the SPAKE2+ login while "Third-Party Compatibility" is on; its older scheme may still work (KH100 on 1.7.5, chimes), which the next requests find, or refuse its first exchange (the AES key exchange answered `1003` on an HS200 on 1.4.0), in which case the SPAKE2+ login with the usual settings is the one to use. A refusal such as `{"error_code":1003}`: firmware without TPAP. `-2101`, or `-40404` with a duration: logins locked | [tpap.md](tpap.md#discover-request) |
+| TPAP `discover`: `{"method":"login","params":{"sub_method":"discover"}}` | `POST http://<host>:80/` | A result holding a `tpap` object: the SPAKE2+ login, with the settings it offers. A result holding `tpap_preferred: true` without an offer: the SPAKE2+ login with the usual settings (plain HTTP, port 80, account password). A result holding `tpap_preferred: false`: firmware that knows the SPAKE2+ login while "Third-Party Compatibility" is on; its older scheme may still work (KH100 on 1.7.5, chimes), which the next requests find, or refuse its first exchange (the AES key exchange answered `1003` on an HS200 on 1.4.0), in which case the SPAKE2+ login with the usual settings is the one to use. A refusal such as `{"error_code":1003}`: firmware without TPAP. `-2101` (L920 on 1.4.4, KH100 on 1.8.0), or `-40404` with a duration: logins locked | [tpap.md](tpap.md#discover-request) |
 | KLAP `handshake1`: 16 random bytes | `POST http://<host>:80/app/handshake1` | HTTP 200 with a 48-byte body (device seed and proof) and a `TP_SESSIONID` cookie: KLAP. The version is learned only when the proof is checked against an account. HTTP 200 with any other body, such as the page `<html><body><center>200 OK</center></body></html>`: not KLAP. A firmware that moved to TPAP answers this way while its third-party compatibility keeps the older scheme (HS200 5.26 on 1.4.0 Build 260910). HTTP 403: a KLAP firmware whose third-party compatibility setting is off, which refuses every local application | [transports.md](transports.md#first-exchange-handshake1) |
 | AES key exchange: `{"method":"handshake","params":{"key":"<PEM>"}}` | `POST http://<host>:80/app` | `{"error_code":0,"result":{"key":"<base64>"}}`: AES secure passthrough; the login version is not told. Code `1003`: a TPAP firmware in compatibility mode, which takes the SPAKE2+ login with the usual settings (HS200 5.26 on 1.4.0 Build 260910). Any other refusal: not AES | [transports.md](transports.md#rsa-key-exchange) |
 | First request of a camera login: `{"method":"login","params":{"cnonce":"<16 hexadecimal digits>","encrypt_type":"3","username":"admin"}}` | `POST https://<host>:443/` | Error `-40413` with a nonce: challenge and digest login. Error `-40401` with `result.data.encrypt_type` listing the generations: older firmware (plain-hash login) or a suspended login. `result.tpap.pake` holding 2: the SPAKE2+ login. Error `-40211` (missing parameters): either a firmware that only accepts the SPAKE2+ login or a camera whose third-party compatibility setting is off. The `discover` request, sent then to the same HTTPS port, gives the settings of the SPAKE2+ login when it holds an offer; a refusal settles nothing, since a C510W on 1.3.4 refuses `discover` with `-40209` and still takes the SPAKE2+ login on port 443. Either way the SPAKE2+ login comes next, and only it tells whether the setting turns the client away | [camera-channel.md](camera-channel.md#third-party-compatibility-in-the-tapo-app) |
@@ -722,8 +750,9 @@ lockout, this one included; their replies carry the counters `time` and
 `max_time` (for example 9 of 10). A credential-free identification of a
 camera therefore costs one attempt on those models, and a client sends it
 once, not in a loop. A C460 on firmware 1.2.2 counts it, like every request
-of the login phase, against 10 attempts. Unconfirmed: which models do not
-count it.
+of the login phase, against 10 attempts, and the counters of a C220 (1.2.2), a
+C225 (1.0.28) and a C425 (1.3.5) go down the same way. Unconfirmed: which
+models do not count it.
 
 Several KLAP servers answer anything they do not route with the short HTML
 page quoted above, which is why a plain `GET /` that returns a body
@@ -762,7 +791,7 @@ from stored parameters without sending anything over UDP.
 | Login version | Picks the KLAP version, the AES login form and the camera login generation |
 | Port | Only needed when it differs from the default of the transport, or when the user chose it |
 | Credentials | User name and password, or a transport-specific digest when the clear password must not be kept |
-| MAC address | The stable identity of the device: it matches discovery answers (`mac`, or `mac` / `mic_mac` of the legacy answer), DHCP leases and the identity read after login. The `device_id` of a current discovery answer is hashed and differs from the real one, so it cannot serve |
+| MAC address | The stable identity of the device: it matches discovery answers (`mac`, or `mac` / `mic_mac` of the legacy answer), DHCP leases and the identity read after login. The `device_id` of a current discovery answer is the MD5 of the identifier read after login (see [Members of `result`](#members-of-result)), so an identifier that was kept can match an answer too |
 
 A digest instead of the password:
 
@@ -981,9 +1010,11 @@ the devices a hub can list apart; `OFFERED_FAMILIES` adds `SMART.TAPOCHIME`,
 `SMART.TAPOHUB` and `SMART.KASAHUB`, the devices the search offers besides.
 An answer of any other family starts nothing.
 
-Unconfirmed: that a battery device asleep answers a broadcast on 20004 as it
-answers a datagram sent to it alone; a capture of a search with such a
-device on the network would confirm it.
+A battery camera asleep answers the broadcast on 20004 without waking up (a
+C460 on firmware 1.2.2), but one datagram can be lost and a first answer can
+take 1 to 2 s, so that a search can miss it and a later one find it.
+Unconfirmed: that a battery camera paired with a hub answers the same way; a
+capture of a search with such a camera on the network would tell.
 
 ### Decision rules of the integration
 
@@ -1135,9 +1166,9 @@ a firmware update changes it. It handles both cases at setup, in
 | Failure | A compatibility refusal raises the `third_party_compatibility` repair issue at once and is not counted. Any other unsupported answer of these steps (`TapoKasaUnsupportedError`, with or without a scheme, from `async_probe_spake`, `async_probe`, `renewed_connection` or the login with the parameters found) adds one to the count of the entry in `_SCHEME_REFUSALS`, a counter by entry id kept in the data of Home Assistant, and the `login_scheme` repair issue is raised once the count reaches `_SCHEME_FAILURES` (2), since a device still starting after its update may offer nothing usable at first. The count is kept in memory only, so a restart of Home Assistant starts it over; a setup that fails for another reason (a device out of reach, refused credentials, a lockout, a compatibility refusal) leaves it as it is, so the two attempts need not follow each other; only a successful setup and the removal of the entry clear it. The setup raises `ConfigEntryNotReady`, retried after `_COMPATIBILITY_RETRY = 30` s for a compatibility refusal; a lockout met on the way raises the `device_locked` repair issue and is retried after the time the device announced, or after `LOCKOUT_DELAY` (1800 s, `custom_components/tapo_kasa/client/const.py`) when it announced none |
 | Success | The count of refused attempts and the repair issues of `_LOGIN_ISSUES` (`login_scheme`, `third_party_compatibility`, `device_locked`) are cleared |
 
-An H100 announces TPAP from firmware 1.7.10 on. Unconfirmed: that its
-SPAKE2+ login then carries `passwd_id` 2 and the cipher `aes_128_ccm`; see
-[tpap.md](tpap.md#unconfirmed-points).
+An H100 announces TPAP from firmware 1.7.10 on, and its SPAKE2+ login takes
+the cipher `aes_128_ccm`. Unconfirmed: that this login then carries
+`passwd_id` 2; see [tpap.md](tpap.md#unconfirmed-points).
 
 ### Tests
 
@@ -1249,13 +1280,17 @@ ciphertext
   are wrong; captures of answers to corrupted probes would confirm it.
 - Whether current firmware still answers the probe without a key, and
   whether cameras then leave `encrypt_info` out.
-- Whether devices echo the serial number of the probe in their answer.
+- Whether devices other than a C460 asleep echo the serial number of the
+  probe in their answer.
+- Whether the `device_id` of a discovery answer is the MD5 of the identifier
+  on models other than the C206, the H200 and the P110.
 - Which devices answer only on UDP 20004 when awake.
-- Whether a battery device asleep answers a broadcast on UDP 20004.
-- The JSON types of `battery_charging`, `power_save_status` and `lens_mask`
-  in the 20004 answer of a sleeping battery device; the short
-  `"sleep": false` blips; that a device ignores a connection attempt from its
-  own gateway address.
+- Whether a battery camera paired with a hub answers a search while it
+  sleeps.
+- The delays, the short `"sleep": false` blips and the silence towards their
+  own gateway address on battery devices other than the C460 on 1.2.2, and
+  the types of the status members on models other than the C425, the C460
+  and the TD21.
 - That `owner` is the MD5 of the account e-mail address, and whether the
   e-mail is hashed as stored or in lower case.
 - The meaning of `sv` and of `new_klap` beyond telling KLAP version 2, and
@@ -1267,12 +1302,13 @@ ciphertext
   challenge and digest login on every firmware; it may, depending on its
   third-party compatibility (C101 5.0 on 1.4.3, C121 on 1.9.4, C510W on
   1.3.4 once the setting was on).
-- Whether the TPAP `discover` request counts towards the lockout of SMART
-  devices and of cameras that offer TPAP; it counts on cameras of the older
-  secure login (C460 1.2.2).
+- Whether the TPAP `discover` request counts towards the lockout of cameras
+  that offer TPAP and of SMART devices other than the L530 and the L920, on
+  which it does not; it counts on cameras of the older secure login (C460
+  1.2.2).
 - Which camera models do not count the first request of a login towards
-  their lockout; a C460 on firmware 1.2.2 counts every request of the login
-  phase.
+  their lockout; a C220 (1.2.2), a C225 (1.0.28), a C425 (1.3.5) and a C460
+  (1.2.2) do.
 - Whether any firmware answers both the legacy and the current probe.
 - That the suffix of the DHCP host names of cameras (`c` and three digits),
   doorbells and chimes (`d` and three digits), cameras of the TC line (`tc`

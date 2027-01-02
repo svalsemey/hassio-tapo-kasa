@@ -68,9 +68,9 @@ leaves its infrared remotes alone.
   Other region codes are likely to exist (Unconfirmed: a discovery answer of
   an H100 sold outside Europe and Australia would confirm them).
 - Hardware revision `hw_ver` is `1.0` on every H100 and KH100 seen.
-- Firmware versions seen: H100 1.2.3, 1.3.9, 1.5.5, 1.5.10, 1.5.23, 1.6.1,
-  1.7.10; KH100 1.2.3, 1.5.6, 1.5.12, 1.7.5, 1.8.0; H110 1.4.4 and 1.5.4
-  (see [ir-hubs.md](ir-hubs.md)).
+- Firmware versions seen: H100 1.2.3, 1.3.9, 1.5.5, 1.5.10, 1.5.12, 1.5.23,
+  1.6.1, 1.7.10; KH100 1.2.3, 1.5.6, 1.5.12, 1.7.5, 1.8.0; H110 1.0.11,
+  1.4.4 and 1.5.4 (see [ir-hubs.md](ir-hubs.md)).
 - The children of a smart hub use a sub-GHz radio of the hub: their
   categories start with `subg.`, and the KH100 1.7.5 and the H110 report a
   short `subg_phyid` text, the same on all of them. The radio frequency
@@ -93,7 +93,7 @@ matter for a hub are:
 | `device_id` | string | 40 hexadecimal characters | Same value as `get_device_info.device_id`. |
 | `mac` | string | `00-00-5E-00-53-01` | Dash separated, upper case. |
 | `ip` | string | `192.0.2.10` | |
-| `mgt_encrypt_schm.encrypt_type` | string | `AES` or `KLAP` | Transport of the control channel (table below). |
+| `mgt_encrypt_schm.encrypt_type` | string | `AES`, `KLAP` or `TPAP` | Transport of the control channel (table below). |
 | `mgt_encrypt_schm.http_port` | integer | `80` | Port of the control channel. |
 | `mgt_encrypt_schm.is_support_https` | boolean | `false` | Always false on H100 and KH100. |
 | `mgt_encrypt_schm.lv` | integer | `2` | Login version: selects the newer password hash of the AES login. |
@@ -111,15 +111,22 @@ Transport by firmware, as announced in `mgt_encrypt_schm.encrypt_type`:
 | KH100 1.2.3 (EU), 1.5.6 (UK) | `AES` | AES secure passthrough over HTTP on port 80 |
 | H100 1.5.23 (AU), 1.6.1 | `KLAP` | KLAP version 2 on port 80 |
 | KH100 1.5.12 (EU), 1.7.5 (UK) | `KLAP` | KLAP version 2 on port 80 |
-| H100 1.7.10 (newest firmware seen) | `TPAP`, or `KLAP` | TPAP without TLS (`tls` 0), with the account password (Unconfirmed: its port, 80 expected, and the password form and channel cipher it asks for, see [../protocols/tpap.md](../protocols/tpap.md#unconfirmed-points)); KLAP version 2 on port 80 |
+| H100 1.7.10 (newest firmware seen) | `TPAP`, or `KLAP` | TPAP without TLS (`tls` 0), with the account password and the channel cipher `aes_128_ccm` (Unconfirmed: its port, 80 expected, and the password form it asks for, `passwd_id` 2 expected, see [../protocols/tpap.md](../protocols/tpap.md#unconfirmed-points)); KLAP version 2 on port 80 |
+| KH100 1.8.0 (EU, UK) | `TPAP` | TPAP without TLS (`tls` 0) on port 80, with the account password (`passwd_id` 2) and the channel cipher `aes_128_ccm`; KLAP was refused with HTTP 403 on `handshake1` |
 | H110 (sensor and IR hub), most firmware | not known (Unconfirmed) | KLAP version 2 on port 80 |
-| H110 1.5.4 | not known (Unconfirmed) | TPAP: the hub answers the TPAP discover request on port 80 with an offer, and its login asks for the account password unchanged (`passwd_id` 4, see [../protocols/tpap.md](../protocols/tpap.md#extra_crypt)). Unconfirmed: the port that offer names, 80 expected, and whether this firmware also takes KLAP |
+| H110 1.5.4 | not known (Unconfirmed) | TPAP: the hub answers the TPAP discover request on port 80 with an offer, and its login asks for the account password unchanged (`passwd_id` 4, see [../protocols/tpap.md](../protocols/tpap.md#extra_crypt)) and takes the channel cipher `aes_128_ccm`. Unconfirmed: the port that offer names, 80 expected, and whether this firmware also takes KLAP |
 
 A firmware update can move a hub from AES to KLAP or TPAP: the transport
 stored with a configuration must be identified again when the stored one
 stops answering (see [Third-Party Compatibility](#third-party-compatibility)
-for the signs of each move). The H110 is described in
-[ir-hubs.md](ir-hubs.md); its sub-GHz side behaves as described here.
+for the signs of each move).
+
+The H110 is described in [ir-hubs.md](ir-hubs.md); its sub-GHz side behaves
+as described here. Seen behind it: contact, temperature and humidity sensors
+on firmware 1.0.11, a T100 with its trigger log on 1.4.4, and an S200D whose
+log holds the signed angles of its turns on 1.5.4. TP-Link states that 1.5.4
+adds the T150 and the E100. Unconfirmed: valves, S210 and S220 switches
+behind an H110.
 
 The transports are described in
 [../protocols/transports.md](../protocols/transports.md) (AES secure
@@ -203,11 +210,9 @@ Other signs that the scheme of a hub changed:
 - HTTP 403 on a KLAP request of an established session is a lost session,
   not a compatibility refusal: a new handshake follows.
 
-Unconfirmed: the details of the TPAP login of an H100 on firmware 1.7.10
-(the port and the `pake` list of its offer, the password form and the
-channel cipher it asks for), and the password form and the channel cipher a
-KH100 on 1.8.0 asks for; a discover answer and a TPAP login of each would
-confirm them.
+Unconfirmed: the port and the `pake` list of the TPAP offer of an H100 on
+firmware 1.7.10 and the password form its login asks for, and the port of
+the offer of an H110 on 1.5.4; a discover answer of each would confirm them.
 
 How the integration identifies the scheme of a hub, before it asks for the
 account and again whenever the stored scheme stops working (after a
@@ -772,15 +777,18 @@ account. A child never asks for credentials of its own.
 - Unconfirmed: whether a hub accepts several `control_child` entries (or a
   `control_child` next to its own reads) inside one outer
   `multipleRequest`; a capture of such a batch on an H100 would confirm it.
+  A P316M power strip, which relays to its outlets with the same method,
+  refuses each relay of such a batch with −1001 and takes the same relay
+  sent alone.
   The integration tries it when it relays one method to each of several
   children (the trigger logs): up to five relays per outer batch, answers
   paired by position. A batch the hub refuses as a whole, a relay refused
-  inside it, or answers that cannot be paired, make it send one
-  `control_child` per child from that batch on. It tries a shared batch
-  again after 10 queries without one or after one hour, both multiplied by
-  two at each new refusal in a row up to 24 times (240 queries or 24
-  hours). When the batched read of the trigger
-  logs times out, the same cycle asks each child alone.
+  inside it with −1002, −40106 or −1003, or answers that cannot be paired,
+  make it send one `control_child` per child from that batch on. It tries a
+  shared batch again after 10 queries without one or after one hour, both
+  multiplied by two at each new refusal in a row up to 24 times (240 queries
+  or 24 hours). When the batched read of the trigger logs times out, the
+  same cycle asks each child alone.
 - An inner batch the child does not understand, or one answered with
   nothing at all, is sent again method by method; a top-level `1200` from
   the hub makes it re-send the methods alone as well.
@@ -976,7 +984,7 @@ Example (placeholders):
 | T100 motion sensor | `motion` | none |
 | T110 contact sensor | `open`, `close`, `keepOpen` (still open one minute after `open`) | none |
 | T300 water leak sensor | `waterLeak`, `waterDry` | none |
-| T310, T315 temperature and humidity sensors | `tooDry` seen; `tooHumid`, `tooHot`, `tooCold` likely (Unconfirmed: a log of a sensor outside its comfort range would confirm the names) | none seen |
+| T310, T315 temperature and humidity sensors | `tooDry` seen; `tooHumid`, `tempTooCool` or `tooCold`, `tooHot` likely (Unconfirmed: a log of a sensor outside its comfort range would confirm the names, see [hub-children.md](hub-children.md#t310-and-t315-temperature-and-humidity-sensors)) | none seen |
 | S200B button, S200D remote dimmer | `singleClick`, `doubleClick` (only when the double-click setting of the button is on), `rotation` (S200B and S200D), `lowBattery` | `rotation`: `rotate_deg` (integer, degrees, a multiple of 30, positive clockwise, negative anticlockwise, such as −60, −30, 60 and 90) |
 | S210, S220 battery light switches | `singleClick` | `on_off` (boolean, the new state of the switch) |
 
@@ -1078,8 +1086,9 @@ its read waits 2 seconds before the next, doubling up to 30 seconds.
   ids 1029 to 1904 only). A request for a page of 5000 is answered with
   what the hub still stores. Unconfirmed: some T310 logs only return the
   last 24 hours.
-- Unconfirmed: the entries of a turn of an S200D dial only become readable
-  when the turn ends, as a burst of steps.
+- On one H110 whose firmware is not known, the entries of a turn of the dial
+  only become readable when the turn ends, as a burst of steps. Unconfirmed:
+  the same on an H100.
 - An S200B paired with an H200 (firmware 1.6.1, button 1.13.0) answers
   `sum` 0 whatever the presses, so that on that combination button events
   are not available locally; T100 and T110 on the same H200 work through
@@ -1149,8 +1158,8 @@ action id whose last five characters are those of the rule id, which tells
 which rule, and so which button, fired. This is the only known way to get
 child events pushed locally. It needs the client to listen on the network
 and is undocumented by the vendor. Unconfirmed: the whole mechanism; it is
-described for an H100 with firmware 1.7.10 and an S200D with firmware
-1.12.0 only, and a capture of such a push would confirm it.
+only described for an H100 with firmware 1.7.10, with an S200D on firmware
+1.12.0 and with an S200B. A capture of such a push would confirm it.
 
 Unconfirmed: Matter is the other route to instant child events: an H100
 with Matter firmware bridges contact and motion sensors with immediate
@@ -1300,13 +1309,15 @@ firmware, entity category config):
 - **Ordering.** Within one child, trigger log ids increase with time.
   Across children, ids cannot be relied on: only the timestamps order
   events of different children, to the second.
-- **Reachability changes slowly.** Unconfirmed: a child's `status` becomes
-  `offline` only after the hub has missed its reports for a long time, and a
-  sensor whose battery was removed stays `online` for hours (an H100 kept a
-  T100 without its battery `online` for at least 13 hours, answering reads
-  from its stored copy); how soon a hub reports a child offline is not
-  measured. A child that is `offline` keeps
-  its last values in the list; they must not be shown as current.
+- **Reachability changes slowly.** A sensor whose battery was removed stays
+  `online` for hours, with its last readings: at least 13 hours for a T100
+  on an H100, which answered reads from its stored copy, and more than two
+  hours for a T310 on an H100 on firmware 1.5.12. Restarts of the hub do not
+  change it (seen with a T310 or a T315 on an H100). Unconfirmed: how soon a
+  hub reports a child `offline` (see
+  [hub-children.md](hub-children.md#availability)). A child that is
+  `offline` keeps its last values in the list; they must not be shown as
+  current.
 - **Settings change rarely.** Components change only with a child firmware
   update; double-click, comfort ranges, valve schedules and the like change
   only when the user edits them in the app.
@@ -1398,10 +1409,10 @@ As built, the integration follows this plan with these values:
 | Incomplete list | A client that stopped after the first page saw only 10 children and deleted the others. | Page until `sum`; treat every shorter list as failed (see [Paging](#paging)). |
 | Answer without list member | `{"start_index": 0, "sum": 0}` without `child_device_list`, or a component answer without `child_component_list`. | "Nothing learned": keep the known children and their known components. |
 | Offline child | `status` `offline`; the list keeps the last values. Unconfirmed: a write is answered only after a long delay. | Children unavailable; refuse writes locally with a clear error. |
-| Slow offline detection | Unconfirmed: a sensor without battery stays `online` for hours. | Nothing to do; say so in the documentation of the entities. |
+| Slow offline detection | A sensor without battery stays `online` for hours, with its last readings (see [How child states change](#how-child-states-change)). | Nothing to do; say so in the documentation of the entities. |
 | Repeated request | −40109 when the same request is sent twice within one second (camera hubs; Unconfirmed on an H100 or KH100). | Do not resend a request at once; debounce sliders; space identical reads by at least one second. |
 | Firmware drift | After an update, (Unconfirmed) an AES hub answers `1003` to the key exchange, or a KLAP hub answers `handshake1` with an HTML page. | Identify the hub again and use the scheme it now offers. |
-| Write through the hub | Unconfirmed: a write can answer −1001 (or fail to decrypt) and still be applied, typically with rapid writes to a valve. | Read the state back before reporting a failure; do not blindly retry non-idempotent writes. |
+| Write through the hub | Rapid writes can fail although they are applied: on a KE100 2.15.0 they gave one −1001 and one answer that failed to decrypt, the latter for a write that was applied. | Read the state back before reporting a failure; do not blindly retry non-idempotent writes. |
 | Unknown child category or member | New firmware adds categories and may rename members (Unconfirmed: that the `open` member of the T110 was named `is_open` on older firmware). | Parse each child on its own; skip and log unknown categories; accept both names of a renamed member. |
 | Bare firmware text | A T310 reported `fw_ver` `1.5.0` without the build part. | Parse the version from the leading `x.y.z`. |
 | Unknown valve states | `trv_states` gained values such as `device_error` and `shutdown`; a low battery appears as `low_battery` in the same list. | Map known values, ignore and log unknown ones; never make the valve unavailable because of its state list. |
@@ -1421,7 +1432,7 @@ Codes specific to hubs and their children; the generic codes are in
 | −1001 | child methods | Unspecific error: method not handled by this child (`get_device_time`, `get_device_usage`, `get_auto_update_info`, `qs_component_nego`; through an H200 also `get_double_click_info`), hub just rebooted, or a rapid write that may still have been applied. A refused child read concerns that read only, never the child or the session. |
 | −1002 | hub or child | Unknown method. |
 | −1003 | hub or child | JSON not understood (a batch the device could not read). |
-| −1008 | hub or child | Invalid parameters: unknown siren tone, and so on; Unconfirmed: a summer mode write of a valve without both `enable` and `mode`. |
+| −1008 | hub or child | Invalid parameters: unknown siren tone, summer mode write of a valve without both `enable` and `mode`, and so on. |
 | −1301 | relay | Device error that the hub returns for a child or for one of its methods; it concerns that child or method only. Whether another attempt helps is Unconfirmed. |
 | −1401 | `get_latest_fw` | No firmware information available (cloud unreachable). |
 | −1402 | `get_latest_fw` | Seen; meaning Unconfirmed. |
@@ -1481,13 +1492,14 @@ exactly as those of an H100, through these camera-dialect requests: same
 kinds, entities, events, pairing, unpairing and firmware entity (see
 [camera-hubs.md](camera-hubs.md)). A camera-hub child the hub lists without
 a component entry is adopted with no component (a camera) or asked again
-later (a sub-GHz child). Unconfirmed: whether an H200 answers
-`get_temp_humidity_records`, `set_device_info`, `set_temperature_unit` and
-`get_trigger_logs` with `page_size` for its smart children as an H100 does; a capture on an H200
-with sensors would confirm it. Unconfirmed: whether a camera hub that
-answers its child list without any list member while devices are attached
-still relays to its children by `device_id`; a relayed read sent to such a
-hub would confirm it.
+later (a sub-GHz child). An H200 on firmware 1.7.5 relays
+`get_temp_humidity_records` to a T315, and `get_trigger_logs` with
+`page_size` to a T100, whose log was empty. Unconfirmed: whether an H200
+takes `set_device_info` and `set_temperature_unit` for its smart children as
+an H100 does; a write on an H200 with sensors or switches would confirm it.
+Unconfirmed: whether a camera hub that answers its child list without any
+list member while devices are attached still relays to its children by
+`device_id`; a relayed read sent to such a hub would confirm it.
 As built, a child list answered without its list member adds and removes no
 child, and a list present and empty is read in full, whatever `child_num`
 says: the sub-GHz children an H500 lists are adopted from the first list
@@ -1611,7 +1623,8 @@ hour and after each outage of the hub, and sets it when it is off (see
 
 - Region codes other than `EU`, `UK` and `AU`.
 - Whether an H100 1.7.10 announcing TPAP still accepts KLAP in every case,
-  and the details of its TPAP login (port, password form, channel cipher).
+  and the port (80 expected) and password form (`passwd_id` 2 expected) of
+  its TPAP login.
 - Setting the clock of the hub with `set_device_time`.
 - Whether an H100 1.2.3 answers `get_alarm_configure`,
   `get_support_alarm_type_list` and `get_device_load_info`.
@@ -1622,14 +1635,14 @@ hour and after each outage of the hub, and sets it when it is off (see
   `migrate` and `noc`.
 - Meaning of `subg_phyid` and of `cur_load_num`.
 - Whether several `control_child` requests can share one outer
-  `multipleRequest`.
+  `multipleRequest` on a hub: a P316M power strip refuses each with −1001.
 - Whether `get_trigger_logs` has a largest `page_size`.
 - Whether the ids of the trigger log come from one counter shared between
   the children of a hub.
 - Whether trigger log reads are answered from the hub's store without waking
   the child.
-- The full list of comfort events of the T310 and T315 (`tooHumid`,
-  `tooHot`, `tooCold`).
+- The comfort events of the T310 and T315 other than `tooDry` (`tooHumid`,
+  `tempTooCool` or `tooCold`, and the one of a high temperature).
 - What a hub answers to `control_child` for an offline child (code or long
   silence only).
 - Meaning of −1301 and −1402, and the numeric code of
@@ -1640,27 +1653,25 @@ hour and after each outage of the hub, and sets it when it is off (see
   the scan answer alone, and the categories and answers of the scan on
   camera hubs.
 - The local push through rules on any hub or firmware other than an H100
-  1.7.10 with an S200D 1.12.0.
-- H200 parity for smart children (`get_temp_humidity_records`,
-  `set_device_info`, `set_temperature_unit`, `get_trigger_logs` with
-  `page_size`).
+  1.7.10 with an S200D 1.12.0, or an S200B.
+- Whether an H200 relays the writes of its smart children
+  (`set_device_info`, `set_temperature_unit`) as an H100 does.
 - Whether a camera hub that answers its child list without any list still
   relays to its children, and whether an H500 lists sub-GHz buttons,
   switches and valves there as it lists its sensors.
-- The sub-GHz children of the H110 on firmware other than 1.4.4.
+- Radiator valves, S210 and S220 switches paired with an H110.
 - Whether −40109 also exists on the H100 and KH100.
 - The DHCP host names of the H100, H110 and KH100 (`h1…`, `kh1…`); the
   address ranges seen are `3C:52:A1`, `9C:A2:F4` and `18:69:45` (H100,
   H110) and `F0:A7:31`, `A8:42:A1` and `0C:EF:15` (KH100), and a hub in
   another range is only found by its address.
-- How soon a hub reports a child `offline`, and how long a sensor without
-  battery stays `online`.
+- How soon a hub reports a child `offline`: after hours, at least 13 for one
+  T100 without battery.
 - Whether `set_device_time` is applied by a hub, and whether `device_reboot`
   relayed to a child restarts it.
 - The login identification signs: an HTML page on KLAP `handshake1`, and
   login version 2 for AES over HTTP when discovery does not tell it.
-- The password form and the channel cipher of the TPAP login of a KH100 on
-  firmware 1.8.0, and the port of the one of an H110 on 1.5.4.
+- The port of the TPAP login of an H110 on firmware 1.5.4, 80 expected.
 - The polling limits: requests dropped under about 3 seconds.
 - The order of `set_alarm_configure` followed at once by `play_alarm`.
 

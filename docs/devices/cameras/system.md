@@ -113,8 +113,8 @@ Answer `{"cloud_config": {"upgrade_status": {...}}}`:
 
 | Member | Type | Values |
 |---|---|---|
-| `state` | str | `normal` outside an upgrade; `upgrading` from the moment an install is accepted to the restart, download and flash included, as read in the firmware of a C200 hardware 4.0, which knows no other value. A C260 reported no other value than these two during an install. Unconfirmed: that other models do the same; a read every few seconds during an install would tell. |
-| `lastUpgradingSuccess` | bool | Whether the last upgrade succeeded. `false` stays reported after a failed upgrade, possibly long after. In the firmware of a C200 hardware 4.0 it also turns `false` as soon as an install is accepted, and `true` once the flash succeeded, just before the restart: a change to `false` only means that the install failed once `state` is `normal` again. |
+| `state` | str | `normal` outside an upgrade, on every model read; `upgrading` during one. A C260 reported no other value than these two during an install. Unconfirmed: that other models do the same; a read every few seconds during an install would tell. |
+| `lastUpgradingSuccess` | bool | Whether the last upgrade succeeded. `false` stays reported after a failed upgrade, possibly long after. Unconfirmed: that it also turns `false` as soon as an install is accepted, and `true` once the flash succeeded, just before the restart, so that a change to `false` only means a failure once `state` is `normal` again; the same reads during an install would tell. |
 
 A child answers the same read through its hub. A hub also reports, for each paired camera, `updating` (bool) and `firmware_status` (`OK`) in its child list and in the identity of the child.
 
@@ -157,9 +157,9 @@ It also has a native form, with the same content:
 {"method": "do", "cloud_config": {"fw_download": "null"}}
 ```
 
-The value is the four-letter text `null` in both. Firmware that takes only batches refuses the native form: a C260 on firmware 1.3.2, with the TPAP login, answered it as invalid parameters when 1.4.3 was offered to it. In the firmware of a C200 hardware 4.0, which still takes a verb outside a batch, both forms start the same action, and only an earlier check that left an offer on the camera has to come first: the request carries neither a version nor an address. The same C260 then installed 1.4.3 when asked by `startFirmwareUpgrade`. The method is part of the vocabulary of the firmware since 2022 at least. Firmware that does not have it answers `-40106` or `-40210`.
+The value is the four-letter text `null` in both. Firmware that takes only batches refuses the native form: a C260 on firmware 1.3.2, with the TPAP login, answered it as invalid parameters when 1.4.3 was offered to it. The same C260 then installed 1.4.3 when asked by `startFirmwareUpgrade`. A C210 on a firmware of 2022 installed the next one when asked by the native form. The request carries neither a version nor an address. Unconfirmed: that an earlier check, which left an offer on the camera, is all that has to come first, and that both forms start the same action on firmware that takes either; the same install asked in each form of two identical cameras would tell. The method is part of the vocabulary of the firmware since 2022 at least. Firmware that does not have it answers `-40106` or `-40210`.
 
-The device downloads the firmware it was offered, flashes it and restarts; the control channel stops answering while it flashes and restarts. That C260 answered the request at once, went on answering for about 30 seconds, then refused every connection for a little more than a minute, and came back on the new firmware with the same login: 1 minute 47 seconds in all. Unconfirmed: the duration on other models, a battery camera above all. A battery camera that is too low refuses with `-90404` (CAMERA_UPDATE_LOW_ENERGY). Some cameras keep answering `state` `normal` for some seconds after they accepted the request. For a child, the integration relays the same requests through its hub. Unconfirmed: that a paired camera installs the firmware this way; a hub relays no `do` order of the [manual alarm](alarm.md#manual-start-and-stop). Unconfirmed: the battery threshold behind `-90404`, and whether a hub refuses an install while one of its children is upgrading.
+The device downloads the firmware it was offered, flashes it and restarts; the control channel stops answering while it flashes and restarts. That C260 answered the request at once, went on answering for about 30 seconds, then refused every connection for a little more than a minute, and came back on the new firmware with the same login: 1 minute 47 seconds in all. The C210 stopped telling its progress midway, and its install succeeded. Unconfirmed: the duration on models other than the C260, a battery camera above all, the states they report meanwhile, and that they take the named method; the log of an install on each would tell. A battery camera that is too low refuses with `-90404` (CAMERA_UPDATE_LOW_ENERGY). Some cameras keep answering `state` `normal` for some seconds after they accepted the request. For a child, the integration relays the same requests through its hub. Unconfirmed: that a paired camera installs the firmware this way; an install asked of a C420 behind an H200 would tell. The Tapo app does update paired cameras, although one C420 behind a hub stayed on 1.3.1 while the app said that it was up to date. A hub relays no `do` order of the [manual alarm](alarm.md#manual-start-and-stop). Unconfirmed: the battery threshold behind `-90404`, and whether a hub refuses an install while one of its children is upgrading.
 
 After an install, the login scheme of the control channel may change (a firmware may move a camera to the TPAP login, see [tpap.md](../../protocols/tpap.md) and [camera-channel.md](../../protocols/camera-channel.md)); a client that keeps its first transport then fails every login until it identifies the device again.
 
@@ -271,7 +271,7 @@ Integration: Not implemented.
 
 ## Clock and time zone
 
-A device keeps a UTC clock, a time zone and a daylight saving time (DST) rule. It takes its time from time servers over the internet when its time source is NTP, and shows it as local time in its recordings, its on-screen date and its events. The control channel reads all three and writes the time zone; it has no request that sets the clock. Mains cameras and doorbells take a clock setting over ONVIF.
+A device keeps a UTC clock, a time zone and a daylight saving time (DST) rule. It takes its time from time servers over the internet when its time source is NTP, and shows it as local time in its recordings, its on-screen date and its events. The control channel reads all three and writes the time zone; no request of it is known to set the clock. Mains cameras and doorbells take a clock setting over ONVIF.
 
 ### Time zone
 
@@ -347,7 +347,7 @@ The rule is filled, and `enabled` turns to `"1"`, only once the device reached t
 
 ### Setting the clock
 
-The camera dialect has no request that sets the clock. Mains cameras and doorbells set it through ONVIF (TCP 2020, path `/onvif/device_service`, see [events.md](../../protocols/events.md) for the service), authenticated with the camera account created in the Tapo app (WS-Security user name token):
+No request of the camera dialect is known to set the clock. Mains cameras and doorbells set it through ONVIF (TCP 2020, path `/onvif/device_service`, see [events.md](../../protocols/events.md) for the service), authenticated with the camera account created in the Tapo app (WS-Security user name token):
 
 ```xml
 <tds:SetSystemDateAndTime>
@@ -360,15 +360,18 @@ The camera dialect has no request that sets the clock. Mains cameras and doorbel
 </tds:SetSystemDateAndTime>
 ```
 
+- The setting is accepted by the C100, C101, C120, C200, C210, C211, C220, C225, C320WS, C500 and D225. Unconfirmed: that the other mains models accept it, the C246D among them; a setting followed by `getClockStatus` would tell.
+- A wrong camera account is refused with the fault code `ter:NotAuthorized` and the text `Authority failure`. The same refusal does not always mean a wrong account: two C216, on 1.3.1 and 1.3.2, give it to the right one, which their RTSP streams accept.
 - The time is given in UTC and the `TimeZone` element is left out, so that the device keeps its own zone and applies its own DST rule. Sending the local time, or the local time with DST added, puts the clock one or two hours off.
-- Some cameras stop applying DST once their clock is set this way. On a C200 (hardware 3.0) on 1.4.2, each setting turned `enabled` of the [DST rule](#daylight-saving-rule) from `"1"` to `"0"`, and each restart turned it back to `"1"`, with or without internet access. The same camera on 1.3.15, set in UTC in summer, showed a local time one hour late, with `enabled` at `"0"`. Until the restart, the local time and the date written on the picture are one hour late in summer, while `seconds_from_1970`, the events and the recordings stay right. A C200 (hardware 5.0) on 1.2.3 also reported `enabled` `"0"` in July, with `timing_mode` `manual`, which a clock setting leaves behind. A C225 on 1.0.17 shows the right local time after the same setting, and a C320WS keeps its rule enabled. The model alone may not tell: of three C320WS (hardware 2.0) on 1.1.15 set one hour ahead in summer, two showed the extra hour and the third showed the right time, as a camera whose rule is off does.
+- Some cameras stop applying DST once their clock is set this way. On a C200 (hardware 3.0) on 1.4.2, each setting turned `enabled` of the [DST rule](#daylight-saving-rule) from `"1"` to `"0"`, and each restart turned it back to `"1"`, with or without internet access. The same camera on 1.3.15, set in UTC in summer, showed a local time one hour late, with `enabled` at `"0"`. Until the restart, the local time and the date written on the picture are one hour late in summer, while `seconds_from_1970`, the events and the recordings stay right. A C200 (hardware 5.0) on 1.2.3 also reported `enabled` `"0"` in July, with `timing_mode` `manual`, which a clock setting leaves behind. A C225 on 1.0.17 and a C220 (hardware 1.0) on 1.1.9 show the right local time after the same setting, and a C320WS keeps its rule enabled. The model alone may not tell: of three C320WS (hardware 2.0) on 1.1.15 set one hour ahead in summer, two showed the extra hour and the third showed the right time, as a camera whose rule is off does.
 - One hour more than UTC would bring the displayed time back on these cameras, but would date their events and their recordings one hour ahead: it is never sent. The option `time_sync` leaves a clock that is right alone instead (see the table below).
 - Unconfirmed: which other models and firmware stop applying DST once their clock is set; `getDstRule` and `getClockStatus` read before and after a setting made in summer would tell.
 - `DaylightSavings` is sent back as `GetSystemDateAndTime` reported it just before.
 - `GetSystemDateAndTime` needs no credentials on most devices; its `UTCDateTime` block is optional in ONVIF and may be absent.
-- Some firmware (C200 hardware 3 on 1.4.5, C120 on 1.4.3 and 1.9.1) refuses `SetSystemDateAndTime` with a fault whose text is `error time` during the whole month of February, every year, whatever the time sent. The setting works again from March.
+- Some firmware (C200 hardware 3 on 1.4.5, C120 on 1.2.3, 1.4.3 and 1.9.1, C220 hardware 1.0 on 1.2.2) refuses `SetSystemDateAndTime` during the whole month of February, every year, whatever the time sent. The answer is an HTTP 400 with the fault codes `ter:InvalidArgVal` and `ter:InvalidDateTime` and the text `error time`. The setting works again from March. Not every camera does so: a C101 and a C211 (hardware 2.0) on 1.3.11 took it in February 2025.
+- A D225 kept off the internet loses its date and time at each restart, and takes them again from a setting.
 - The network diagnosis reports `-69061` (ONVIF_SET_WRONG_TIME) for a time set through ONVIF that it considers wrong.
-- Battery cameras and battery doorbells serve no ONVIF, and a camera paired with a hub has no address of its own on the LAN: no local way to set their clock is known, nor the clock of a camera hub, and the integration sets none of them. Unconfirmed: whether a camera hub serves ONVIF for itself or its children (see [camera hubs](../camera-hubs.md#events)). Unconfirmed: whether a child takes its time from its hub; the clock of a child compared with the clock of its hub after the hub was set would tell.
+- Battery cameras and battery doorbells serve no ONVIF, and a camera paired with a hub has no address of its own on the LAN: no local way to set their clock is known, nor the clock of a camera hub, and the integration sets none of them. An H200 serves no ONVIF: its port 2020 leaves a connection without an answer. Unconfirmed: whether an H500 serves ONVIF for itself or its cameras (see [camera hubs](../camera-hubs.md#events)). Unconfirmed: whether a child takes its time from its hub; the clock of a child compared with the clock of its hub after the hub was set would tell.
 
 A C320WS logs `Set timing mode to MANUAL` when its clock is set through ONVIF, so that `timing_mode` turns to `manual`. A camera that reaches a time server has therefore nothing to gain from a setting, which may cost it both its time source and its DST rule. Unconfirmed: whether every mains model applies the setting and changes its mode the same way; a `GetSystemDateAndTime` and a `getTimezone` after the setting would tell.
 
@@ -878,7 +881,8 @@ Option `time_sync` ("Synchronize the clock", options flow, entries with a camera
 
 ## Unconfirmed points
 
-- Values of `upgrade_status.state` during a download and a flash, on models other than the C200 hardware 4.0 and the C260.
+- Values of `upgrade_status.state` during a download and a flash, on models other than the C260; what `lastUpgradingSuccess` becomes during an install.
+- Which models other than the C260 install a firmware asked by `startFirmwareUpgrade`; whether a paired camera installs one asked through its hub.
 - Meaning of `upgrade_info.type` values other than 0 and 1.
 - Whether the offer is renewed when `checkFirmwareVersionByCloud` answers or later.
 - Usual duration of an install on models other than the C260, and of a restart; battery threshold behind `-90404`; whether a hub refuses an install while a child upgrades.
@@ -886,7 +890,7 @@ Option `time_sync` ("Synchronize the clock", options flow, entries with a camera
 - Whether a child accepts `rebootDevice`, `setDeviceAlias` and `setMsgPushConfig` relayed through its hub, and whether it follows the automatic update setting of its hub.
 - Maximum length of the device name.
 - Which firmware reports `dst_rule` and which the numbered members, and the meaning of the values of the numbered members.
-- Time servers used with `timing_mode` `ntp`; effect of writing `timing_mode` `manual`; drift of a clock off the internet; whether every mains model turns `timing_mode` to `manual` when its clock is set through ONVIF; which models stop applying DST once their clock is set; whether a child takes its time from its hub; whether a new DST rule is computed locally after `zone_id` changes.
+- Time servers used with `timing_mode` `ntp`; effect of writing `timing_mode` `manual`; drift of a clock off the internet; whether every mains model accepts the clock setting over ONVIF, the C246D among them, and turns `timing_mode` to `manual`; which models stop applying DST once their clock is set; whether an H500 serves ONVIF; whether a child takes its time from its hub; whether a new DST rule is computed locally after `zone_id` changes.
 - Answer of `getConnectionType` on a wired camera that also has Wi-Fi; `proto` value for a fixed address.
 - Members of `getWifiBackup`, `getTapoCareServiceList`, `getThirdAccount`.
 - Whether a device that fails to join a new network falls back to the previous one.

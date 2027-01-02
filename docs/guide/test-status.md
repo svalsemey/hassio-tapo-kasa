@@ -123,24 +123,36 @@ The following behaviours have not been confirmed on real hardware yet. Each
 item tells what would confirm it and links to the section that holds its
 details.
 
-- Unconfirmed: how many video streams a camera serves at once, and whether a
-  camera hub that records it takes one of them. Opening streams one by one
-  until the refusal, with and without the hub, would confirm it. Details:
-  [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
-- Unconfirmed: how the live video behaves in Chrome and Firefox, over WebRTC
-  in the page of Home Assistant, in a session of several hours, and with a
-  camera of another model than the C260: a high definition stream in H.264, a
-  second lens, a doorbell. The sound, the delay and the log of such a session
-  would tell.
+- Unconfirmed: how many video streams a camera of another model than the C200,
+  C260 and C310 serves at once, these three serving two viewers of their high
+  definition stream, and whether a camera hub that records a camera takes one
+  of its places. TP-Link counts the recording on a hub like the one on a memory
+  card, yet a C260 paired with an H500 still serves two viewers. Opening
+  streams one by one until the refusal, with and without the hub, would confirm
+  it.
+  Details: [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
+- Unconfirmed: how the live video behaves in Chrome and Firefox, over WebRTC in
+  the page of Home Assistant, in a session of several hours, and with a camera
+  of another model than the C260: a high definition stream in H.264, a second
+  lens, a doorbell. Over WebRTC, H.265 takes Chrome 136 or Safari 18 at least,
+  and Firefox does not play it. The sound, the delay and the log of such a
+  session would tell.
   Details: [how the integration uses RTSP](../protocols/media.md#how-the-integration-uses-rtsp).
-- Unconfirmed: whether a camera of another model than the C260 goes on sending
-  pictures while privacy mode masks its lens. The live video shown while
-  *Privacy mode* is switched on and off, with debug logging on, would tell.
-  Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video).
+- Unconfirmed: what the live video becomes while privacy mode masks the lens,
+  on a camera of another model than the C110, C200, C216, C225 and C260. These
+  five go on sending pictures, such as black ones on a C260 or a still one on a
+  C200, except a C225 (hardware 2.0) on firmware 1.0.7, which stops. The live
+  video shown while *Privacy mode* is switched on and off, with debug logging
+  on, would tell.
+  Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video)
+  and [privacy mode](../devices/cameras/image-and-light.md#privacy-mode).
 - Unconfirmed: that a camera of another model than the C260 installs the
-  firmware Home Assistant asks it to, how long it takes, and the states it
-  reports meanwhile. The log of an installation, with debug logging on, would
-  tell.
+  firmware Home Assistant asks it to with the request the integration sends
+  first, how long it takes, on a battery camera above all, and the states it
+  reports meanwhile. A C210 on a firmware of 2022 installed one asked from Home
+  Assistant in the older form of that request, which the integration only sends
+  when the camera refuses the first one. The log of an installation, with debug
+  logging on, would tell.
   Details: [installing a firmware](../devices/cameras/system.md#installing).
 - Unconfirmed: what a camera answers to one viewer too many, on another model
   than the C200, C260 and C310: the message shown could name the wrong reason.
@@ -157,10 +169,19 @@ details.
   return of the video, would tell.
   Details: [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
 - Unconfirmed: whether a camera of another model than the C260 gives each
-  detection to a single receiver, and repeats a detection while it lasts. The
-  `events` block of the diagnostics of the camera, downloaded after somebody
-  walked by, would tell: `repeated` names the detections it repeats, and
-  `signs` grows to 10 within 10 to 20 minutes while something else receives them.
+  detection to a single receiver. A C120 and a C125 on firmware 1.1.12 left a
+  detection on, or never told one, until the second receiver was removed, and a
+  TC55 on 1.2.3 stopped answering beside one, while two C110 served two
+  receivers, and a C575D on 1.0.5 told its detections to one while another was
+  connected. The `events` block of the diagnostics of the camera would tell:
+  `signs` grows to 10 within 10 to 20 minutes while something else receives its
+  detections.
+  Details: [behaviour and quirks](../protocols/events.md#behaviour-and-quirks).
+- Unconfirmed: which further models repeat a detection while it lasts, as a
+  C260, a C210 on firmware 1.2.5, a C320WS (hardware 2.0) on 1.3.5 and a D130,
+  for its packages, do. The `events` block of the diagnostics of the camera,
+  downloaded after somebody walked by, would tell: `repeated` names the
+  detections it repeats.
   Details: [behaviour and quirks](../protocols/events.md#behaviour-and-quirks).
 - Unconfirmed: how the repair of a camera that closes every request for its
   detections behaves on a real one. It was only checked against a simulated
@@ -183,13 +204,11 @@ details.
   Raspberry Pi, with a 4K stream on two screens. The processor and memory use
   shown by Home Assistant meanwhile would tell.
   Details: [limits of the relay](../protocols/media.md#limits-of-the-relay).
-- Unconfirmed: whether the C100, the C246D and the D225 accept their clock
-  being set over ONVIF with the camera account, and whether a device refuses
-  a wrong camera account as such. The C200, the C210, the C225 and the
-  C320WS accept the setting with the camera account, and some firmware
-  refuses it during February. A press of *Synchronize clock* on each of
-  these models, once with the right account and once with a wrong one, with
-  debug logging on, would confirm it.
+- Unconfirmed: whether the C246D accepts its clock being set over ONVIF with
+  the camera account, as the C100, C101, C120, C200, C210, C211, C220, C225,
+  C320WS, C500 and D225 do, and so for the models not named here. A press of
+  *Synchronize clock* on such a camera, with debug logging on, would confirm
+  it.
   Details: [setting the clock](../devices/cameras/system.md#setting-the-clock).
 - Unconfirmed: at which request of its login a camera or a camera hub stops
   when another client logs in at the same moment. With debug logging on, the
@@ -198,9 +217,11 @@ details.
   Details: [crossed logins](../protocols/camera-channel.md#crossed-logins).
 - Unconfirmed: whether a camera hub serves the media of two of its cameras
   (stills, speaker, recordings) at the same time; the integration opens one
-  media connection per camera for its stills and recordings, and another
-  while its speaker plays. Stills of two cameras of one hub asked for at once,
-  with debug logging on, would tell.
+  media connection per camera for its stills and recordings, and another while
+  its speaker plays. One H500 on firmware 1.3.24 refused a second connection
+  for the same camera while it sent one of its recordings, which does not tell
+  whether the limit holds per camera or for the hub. Stills of two cameras of
+  one hub asked for at once, with debug logging on, would tell.
   Details: [limits of a camera hub](../devices/camera-hubs.md#limits) and
   [media of a child](../devices/camera-hubs.md#media-of-a-child).
 - Unconfirmed: whether every camera hub sends the recordings of its paired
@@ -210,63 +231,81 @@ details.
   tell.
   Details: [hub children](../protocols/media.md#hub-children) and
   [days with recordings](../protocols/media.md#days-with-recordings).
-- Unconfirmed: whether the cameras paired with a hub offer their detections
-  over ONVIF. A battery camera the hub relays, in its child list, has no
-  address of its own on the local network, and a camera on your Wi-Fi, which
-  the hub lists apart, is reached at its own address only as a camera added on
-  its own (see [Cameras a hub lists](configuration.md#cameras-a-hub-lists)).
-  Through the hub, they are given no detection sensor: their detections are
-  only known from their last alarm and the detection list of their
-  recordings. An ONVIF client pointed
-  at port 2020 of a camera hub with cameras paired with it, asked for the
-  event service, would tell.
+- Unconfirmed: whether an H500 offers the detections of its cameras over ONVIF
+  at its own address. An H200 does not: it has no ONVIF service, and a battery
+  camera it relays, in its child list, has no address of its own on the local
+  network. A camera on your Wi-Fi, which a hub lists apart, gives its
+  detections at its own address, once added on its own (see
+  [Cameras a hub lists](configuration.md#cameras-a-hub-lists)). Through the
+  hub, cameras are given no detection sensor: their detections are only known
+  from their last alarm and the detection list of their recordings. An ONVIF
+  client pointed at port 2020 of an H500 with cameras attached to it, asked for
+  the event service, would tell.
   Details: [events of a camera hub](../devices/camera-hubs.md#events).
-- Unconfirmed: whether some cameras attached to a camera hub refuse to be
-  added on their own; two C260 attached to an H500 accept it. The message
-  shown when such a camera is added by its address, with debug logging on,
+- Unconfirmed: why one C410 on firmware 1.2.1, attached to an H200 on 1.7.7,
+  refuses the password of the TP-Link account when it is reached directly, and
+  whether other cameras attached to a hub do. Two C260 and a C530WS attached to
+  an H500, and three C425, a C410 and a C460 attached to an H200, accept it.
+  The message shown when such a camera is added by its address, with debug
+  logging on, would tell.
+  Details: [cameras listed apart](../devices/camera-hubs.md#cameras-listed-apart-getgeneraldevicelist)
+  and [H500](../devices/camera-hubs.md#h500).
+- Unconfirmed: where a battery camera an H200 relays records when it has a card
+  slot of its own, those without one (C400, C420, D230) recording on the card
+  of the hub, and whether a relayed camera accepts a firmware installation
+  asked from Home Assistant, as it accepts one from the Tapo app. The
+  recordings Home Assistant still shows of the camera once the card is taken
+  out of the hub, and an update of the camera installed from Home Assistant,
   would tell.
-  Details: [H500](../devices/camera-hubs.md#h500).
-- Unconfirmed: whether the recordings of a battery camera with a card slot of
-  its own are on the card of its H200 or on its own, and whether such a
-  camera accepts a firmware installation through the hub. The recordings
-  Home Assistant still shows of the camera once the card is taken out of the
-  hub, and an update of the camera installed from Home Assistant, would tell.
   Details: [unconfirmed points of the camera hubs](../devices/camera-hubs.md#unconfirmed-points).
-- Unconfirmed: how many announcements one press of a doorbell makes and how
-  far apart they are (the integration merges those less than 2 seconds
-  apart), whether an H500 announces the rings of its doorbells from its own
-  address as an H200 does, and whether a doorbell announces its rings only
-  while a chime or a hub is paired with it. A packet capture of a few
-  presses on UDP port 20005, with and without a chime or a hub paired,
-  would confirm them.
+- Unconfirmed: that a D130, a D210 and a D225 announce their rings only while a
+  chime or a hub is paired with them, as a D205, a D235 and a D260 do, and that
+  an H500 announces the rings of a D230 paired with it from its own address, as
+  an H200 does. A packet capture of a few presses on UDP port 20005, with and
+  without a chime or a hub paired, would confirm them.
   Details: [ring announcement](../devices/doorbells.md#ring-announcement-on-udp-port-20005).
-- Unconfirmed: whether a doorbell reports its rings in its last alarm under
-  the type `ring` or `doorbell`, which the integration takes as a press;
-  only `motion` has been read so far. The diagnostics of a doorbell
-  downloaded right after a press would confirm it.
+- Unconfirmed: that only a press sends an announcement, not an answer to the
+  visitor for example, and that a press is announced during the silent hours of
+  a chime. A press makes one announcement on a D235 and three on a D130, which
+  the integration merges when they are less than 2 seconds apart. A packet
+  capture of a whole visit on UDP port 20005, the answer included, and of a
+  press during the silent hours, would tell.
+  Details: [ring announcement](../devices/doorbells.md#ring-announcement-on-udp-port-20005).
+- Unconfirmed: whether any doorbell reports its rings in its last alarm, under
+  the type `ring` or `doorbell`, which the integration takes as a press. None
+  was seen to: a D130 read within seconds of three presses still gave `motion`,
+  at the time of an earlier alarm, and a D210 on its battery does not update
+  this read. The diagnostics of a doorbell downloaded right after a press, then
+  again a minute later, would tell.
   Details: [last alarm read](../devices/doorbells.md#last-alarm-read).
-- Unconfirmed: whether the sensitivity of the package detection travels as
-  a number or a text, and whether 0 is accepted, and the requests that read
-  the settings of the area intrusion detection. A read and a write of the
-  package detection on a D130, and a capture of the settings of a TC65,
+- Unconfirmed: whether the sensitivity of the package detection travels as a
+  number or a text, and whether 0 is accepted; and what a camera answers to the
+  read of the settings of the area intrusion detection, and the requests that
+  change them and its areas. A read and a write of the package detection on a
+  D130, and a capture of the settings of a TC65 or a C320WS (hardware 2.0),
   would confirm them.
   Details: [package detection](../devices/cameras/detection.md#package-detection)
-  and [area intrusion detection](../devices/cameras/detection.md#area-intrusion-detection).
+  and
+  [area intrusion detection](../devices/cameras/detection.md#area-intrusion-detection).
 - Unconfirmed: how often the socket that receives the rings is lost in
   practice; it is opened again 30 seconds later. A warning *Doorbell ring
   listener lost its socket* in the log of a running installation would show
   it.
   Details: [how the integration receives rings](../protocols/events.md#how-the-integration-receives-rings).
-- Unconfirmed: that a doorbell, or its hub, still announces a ring while it
-  does not answer Home Assistant. The simulated devices do. A press while the
+- Unconfirmed: that a doorbell still announces a ring while it is asleep, cut
+  off from the internet or refuses the login of Home Assistant, and that the
+  hub of a D230 does while it does not answer. The simulated devices do. A
+  doorbell that is off or out of reach of its Wi-Fi announces nothing, and
+  neither does a D230 while its H200 is off or restarts. A press while the
   other entities of the doorbell are unavailable would confirm it.
-  Details: [how the integration receives rings](../protocols/events.md#how-the-integration-receives-rings).
+  Details: [announcements while the doorbell or its hub does not answer](../devices/doorbells.md#announcements-while-the-doorbell-or-its-hub-does-not-answer).
 - Unconfirmed: which cameras stop applying daylight saving time once their
   clock is set, until they restart. A C200 (hardware 3.0) does on firmware
-  1.3.15 and 1.4.2, and a C200 (hardware 5.0) on 1.2.3 probably does; a C225
-  on 1.0.17 and a C320WS show the right time, but another C320WS may not. The
-  time written on the picture before and after a press of *Synchronize clock*
-  in summer, and the diagnostics downloaded after it, would tell.
+  1.3.15 and 1.4.2, and a C200 (hardware 5.0) on 1.2.3 probably does; a C225 on
+  1.0.17, a C220 (hardware 1.0) on 1.1.9 and a C320WS show the right time, but
+  another C320WS may not. The time written on the picture before and after a
+  press of *Synchronize clock* in summer, and the diagnostics downloaded after
+  it, would tell.
   Details: [setting the clock](../devices/cameras/system.md#setting-the-clock).
 - Unconfirmed: whether a smart hub answers the reads of several paired
   devices in one request: the integration tries, and asks for each device
@@ -278,62 +317,69 @@ details.
   its comfort alerts other than *too dry*: an entry of an unknown name fires
   nothing. The log of a T310 or T315 after each alert would confirm them.
   Details: [event entities](../protocols/events.md#event-entities).
-- Unconfirmed: that the *Humidity comfort* sensor of a temperature and
-  humidity sensor, disabled by default, shows *Too dry*, not *Too humid*,
-  when the air is drier than its comfort range. A reading of the sensor in
-  such air would confirm it.
-  Details: [temperature and humidity sensors](../devices/hub-children.md#t310-and-t315-temperature-and-humidity-sensors).
-- Unconfirmed: whether a camera hub lists a camera, in either of its lists,
-  under the identifier the camera reports in its own identity. A camera
-  listed under another identifier is recognised as the product of its own
-  entry by its MAC address alone; no hub is known to list a camera with the
-  MAC address of the hub. The diagnostics of the hub and of the camera added
-  on its own, side by side, would confirm it.
+- Unconfirmed: whether a camera hub lists a camera on your Wi-Fi, apart from
+  its child list, under the identifier the camera reports in its own identity,
+  as an H200 does for a C420 of its child list. A camera listed under another
+  identifier is recognised as the product of its own entry by its MAC address
+  alone; no hub is known to list a camera with the MAC address of the hub. The
+  diagnostics of the hub and of the camera added on its own, side by side,
+  would confirm it.
   Details: [one device per product](../devices/camera-hubs.md#one-device-per-product).
-- Unconfirmed: that every camera and doorbell on your Wi-Fi that a hub lists
-  (apart from its child list) answers the search its hub entry makes on the
-  network, one that sleeps on its battery included. The diagnostics of the
-  hub, whose `camera_search` counts the cameras found and those still searched
-  for, would confirm it.
+- Unconfirmed: that the cameras and doorbells on your Wi-Fi that a hub lists
+  (apart from its child list) answer the search its hub entry makes on the
+  network while they are attached to the hub. Battery devices attached to no
+  hub answer it even asleep, as seen on a C425, a C460 and a TD21. The
+  diagnostics of the hub, whose `camera_search` counts the cameras found and
+  those still searched for, would confirm it.
   Details: [battery devices asleep](../protocols/discovery.md#battery-devices-asleep).
+- Unconfirmed: whether a camera or a doorbell that joined the Wi-Fi of its hub
+  rather than yours (*Wi-Fi Backup*) keeps its address on your network. If it
+  does not, its own entry is unavailable, and its detections and rings are lost
+  meanwhile. The address of such a camera in the router would tell.
+  Details: [Wi-Fi Backup](../devices/camera-hubs.md#wi-fi-backup-and-storage-of-a-camera-listed-apart).
 - Unconfirmed: whether a camera hub can refuse one of its two lists alone and
-  for good, and whether it gives a camera paired again another identifier.
-  The diagnostics of the hub before and after a camera is paired again would
-  tell.
+  for good, and whether it gives a camera paired again, after a reset above
+  all, another identifier. One H500 on firmware 1.3.18 refused the list of the
+  cameras on your Wi-Fi while it answered its child list; whether it always
+  does is not known. The diagnostics of the hub before and after a camera is
+  paired again would tell.
   Details: [device registry of a camera hub](../devices/camera-hubs.md#device-registry).
 - Unconfirmed: that an S210 or S220 accepts the change of its status LED, a
-  sensor paired with a camera hub the change of its temperature unit, a
-  smart hub the setting of its clock and a radiator valve minimum and
-  maximum temperatures at the ends of their range (5 to 30 °C, or 41 to
-  86 °F), and that a paired device restarts on request. The LED of a switch,
-  the minimum and maximum temperatures of a valve and the restart are
+  sensor paired with a camera hub the change of its temperature unit, as a T315
+  paired with a smart hub does, a smart hub the setting of its clock and a
+  radiator valve the change of its minimum and maximum temperatures back to the
+  ends of their range (5 and 30 °C, the values every valve seen holds, or 41
+  and 86 °F), and that a paired device restarts on request. The LED of a
+  switch, the minimum and maximum temperatures of a valve and the restart are
   disabled by default. Each change made once on a real device, with the
   diagnostics before and after, would confirm it.
   Details: [battery light switches](../devices/hub-children.md#s210-and-s220-battery-light-switches),
   [writes of a valve](../devices/hub-children.md#writes) and
   [unconfirmed points of the smart hubs](../devices/hubs.md#unconfirmed-points).
-- Unconfirmed: what the next schedule of a valve stands for, whether the
-  boost and hold times of a KE110 are the ends of a running boost or hold
-  (they hold past times while none runs), and the details of summer mode:
-  these entities are read-only, and disabled by default. The diagnostics of
-  a valve during a boost, a hold and summer mode would confirm them.
+- Unconfirmed: what the next schedule of a valve stands for, whether the boost
+  and hold times of a KE110 are the ends of a running boost or hold (they hold
+  past times while none runs), and how summer mode behaves on a KE110, on a
+  KE100 on firmware older than 2.15.0, and together with the frost protection:
+  these entities are read-only, and disabled by default. The diagnostics of a
+  valve during a boost, a hold and summer mode would confirm them.
   Details: [KE110 radiator valve](../devices/hub-children.md#ke110-thermostatic-radiator-valve)
   and [summer mode](../devices/hub-children.md#summer-mode).
-- Unconfirmed: the devices paired with an H110 on firmware other than
-  1.4.4, on which a T100 answers its reads and its trigger log, and the child
-  lists of an H500 beyond the sensors seen in them (whether it lists
-  cameras, buttons, switches or valves there). The diagnostics of each of
-  these hubs with devices paired would confirm them.
+- Unconfirmed: whether an H110 relays a radiator valve, an S210 and an S220 as
+  it relays motion, contact, temperature and humidity sensors and an S200D, and
+  whether an H500 lists buttons, switches or valves in its child list, as it
+  lists a T100. TP-Link states that the H500 takes the S210, the S220 and the
+  smart buttons, and that a KE100 needs a KH100, although an H100 pairs one all
+  the same. The diagnostics of each of these hubs with such devices paired would
+  confirm them.
   Details: [unconfirmed points of the smart hubs](../devices/hubs.md#unconfirmed-points)
   and [H500](../devices/camera-hubs.md#h500).
-- Unconfirmed: the password form and the channel cipher of the SPAKE2+ login
-  of an H100 on firmware 1.7.10 and of a KH100 on 1.8.0, and the port of
-  that login on the H100 and on an H110 on 1.5.4 (80 expected, as on the
-  KH100). The login itself is known on each of these hubs, and the H110 asks
-  for the password unchanged. Also unconfirmed: the whole login of a D100C
-  chime on firmware 1.3.1, which announces it. A capture of the login of each
-  of these devices, from the search of its login scheme on, would confirm
-  them.
+- Unconfirmed: the password form and the port of the SPAKE2+ login of an H100
+  on firmware 1.7.10, and the port of that login on an H110 on 1.5.4 (80
+  expected for both, as on a KH100 on 1.8.0). The login itself is known on each
+  of these hubs, and the H110 asks for the password unchanged. Also
+  unconfirmed: the whole login of a D100C chime on firmware 1.3.1 and of an
+  H110C on 1.4.4, which announce it. A capture of the login of each of these
+  devices, from the search of its login scheme on, would confirm them.
   Details: [login of the smart hubs](../protocols/tpap.md#where-tpap-applies)
   and
   [identification again after a firmware update](../protocols/discovery.md#identification-again-after-a-firmware-update).
@@ -354,9 +400,10 @@ details.
   Details: [pairing sequence](../devices/hubs.md#pairing-sequence) and
   [pairing on a camera hub](../devices/camera-hubs.md#pairing-and-unpairing).
 - Unconfirmed: how soon a hub lists a device as offline once it stopped
-  answering; a sensor whose battery was removed can stay listed as within
-  reach for hours. The time a hub takes to list a device offline once its
-  battery is out would tell.
+  answering. A T100 without its battery stayed listed as within reach for at
+  least 13 hours, and a T310 for more than two; TP-Link gives two hours in
+  theory for a T310 or a T315 in the Tapo app. The time a hub takes to list a
+  device offline once its battery is out would tell.
   Details: [availability of a paired device](../devices/hub-children.md#availability).
 
 ## Helping confirm device behaviours
@@ -373,14 +420,14 @@ log, and attach both to your report (see
 - play the live video of a camera in the browsers you have, at home and away,
   and tell the model, the browser, whether there is sound and how far behind it
   runs;
-- show the live video of a camera other than a C260 and switch its *Privacy
-  mode* on, then off;
+- show the live video of a camera other than a C110, C200, C216, C225 or C260
+  and switch its *Privacy mode* on, then off;
 - install from Home Assistant a firmware offered to a camera other than a C260;
 - walk past a camera other than a C260 for half a minute, then download the
   diagnostics of its entry at once;
 - enable the *Comfort* event and the comfort sensors of a temperature and
-  humidity sensor, and wait for an alert, in particular below the comfort
-  range;
+  humidity sensor, and wait for an alert of an air too humid, too hot or too
+  cold;
 - pair a new device with *Pair new device* on a camera hub;
 - unpair a camera from its hub in the Tapo app and pair it again, and
   download the diagnostics of the hub before and after;
@@ -395,8 +442,10 @@ log, and attach both to your report (see
   (5 and 30 °C), or restart a paired device;
 - take the battery out of a paired device and note how long the hub takes
   to list it as offline;
-- press a doorbell, then download the diagnostics of its entry at once, so
-  that its last alarm shows how it reports a press;
+- press a doorbell, then download the diagnostics of its entry at once and
+  again a minute later, so that its last alarm shows whether it reports a press;
+- press a D130, a D210 or a D225 while no chime and no hub is paired with it,
+  and tell whether its *Doorbell* event fires at once;
 - press *Synchronize clock* on a camera or doorbell during daylight saving
   time, and compare the time written on its picture with the time of Home
   Assistant before and after.

@@ -74,9 +74,9 @@ Card states seen on cameras and doorbells:
 |---|---|
 | Camera or doorbell, current firmware | The 31 members above (34 with the security members). |
 | Camera on legacy firmware (C100 1.3.x) | 19 members: no `*_accurate`, no `crossline_*`. |
-| H200 hub | Without a card, four members: `disk_name`, `status`, `detect_status`, `loop_record_status`. With a card (firmware 1.3.0), twelve members, all strings: `disk_name`, `loop_record_status`, `rw_attr`, `total_space`, `write_protect`, `type`, `status`, `detect_status`, `percent`, `free_space`, `video_total_space`, `video_free_space`, the sizes with a space before the unit (`238.23 GB`) and no `*_accurate` member; `loop_record_status` is `"1"` while the card still has free space. |
+| H200 hub | Without a card, four members: `disk_name`, `status`, `detect_status`, `loop_record_status`. With a card (firmware 1.2.23, 1.3.0 and 1.3.3), twelve members, all strings: `disk_name`, `loop_record_status`, `rw_attr`, `total_space`, `write_protect`, `type`, `status`, `detect_status`, `percent`, `free_space`, `video_total_space`, `video_free_space`, the sizes with a space before the unit (`238.23 GB`) and no `*_accurate` member; `loop_record_status` is `"1"` while the card still has free space. |
 | H500 hub | `harddisk_manage.hd_info`, a list of one object keyed `hd_info_1`, with twelve members, all strings: `detect_status`, `disk_name`, `free_space`, `loop_record_status`, `percent`, `rw_attr`, `status`, `total_space`, `type`, `video_free_space`, `video_total_space`, `write_protect`; the sizes as `"<n> GB"`, with a space. No `*_accurate` member. |
-| Child (through its hub) | The same four members, `status` `offline`. Unconfirmed: whether they describe a card of the child or the one of the hub. |
+| Child (through its hub) | The same four members, `status` `offline`; an empty `harddisk_manage` on two C400 on 1.0.12 behind an H200 on 1.7.7. Neither tells of the card of the hub, which holds the recordings of these children all the same (see [Recording on a camera hub](#recording-on-a-camera-hub)). Unconfirmed: what a child with a card slot of its own answers. |
 
 The sleeping battery cameras also announce their card state (`sd_status`) in their discovery answer on UDP 20004, without waking up; see [discovery.md](../../protocols/discovery.md).
 
@@ -239,7 +239,7 @@ Integration: Not implemented.
 
 ## Recording on a camera hub
 
-An H200 records the battery cameras and doorbells paired with it (C420, D230 and the other children) on its own card, and an H500 the cameras it lists apart on its built-in disk; the children of an H200 seen report `offline` for their card, as a device without card does. Unconfirmed: whether a child with a card slot of its own records there instead of on the hub, and whether a child reports its own card or the one of the hub. The hub components involved are `hubRecord` and `hubPlayback` (the recording and the playback the hub does for the cameras it stores, the Wi-Fi cameras below included; `hubRecord` is listed by the H200 from firmware 1.3.2, `hubPlayback` from 1.3.6), `playback` (version 6 on the H200 from 1.3.6), `dataDownload` and `recordDownload` (downloads), `generalCameraManage` (the cameras the hub lists apart from its child list: the Wi-Fi cameras an H200 stores, every camera of an H500), and on the H500 `playbackDelete` (deleting recordings) and `eventCenter`. See [camera-hubs.md](../camera-hubs.md) for the hub itself.
+An H200 records the battery cameras and doorbells paired with it (C400, C420, D230 and the other children) on its own card, and an H500 the cameras it lists apart on its built-in disk. The card state of a child says nothing of it: the children of an H200 seen report `offline`, as a device without card does, or an empty answer, while the hub lists and sends their recordings (C400, C420 and D230). TP-Link states that the card of a C420 is the one of its hub. Unconfirmed: whether a child with a card slot of its own records there instead of on the hub; the card state and the recordings of such a child would tell. The hub components involved are `hubRecord` and `hubPlayback` (the recording and the playback the hub does for the cameras it stores, the Wi-Fi cameras below included; `hubRecord` is listed by the H200 from firmware 1.3.2, `hubPlayback` from 1.3.6), `playback` (version 6 on the H200 from 1.3.6), `dataDownload` and `recordDownload` (downloads), `generalCameraManage` (the cameras the hub lists apart from its child list: the Wi-Fi cameras an H200 stores, every camera of an H500), and on the H500 `playbackDelete` (deleting recordings) and `eventCenter`. See [camera-hubs.md](../camera-hubs.md) for the hub itself.
 
 - The recordings of a child are searched by relaying the search requests below to the child through its hub (`controlChild`, see [requests.md](../../protocols/requests.md)). A child only searches a day by Unix times (`searchVideoWithUTC`).
 - They are downloaded from the media service of the hub, naming the child by its MAC address; see [media.md](../../protocols/media.md#hub-children). The hub keeps the thumbnails of the recent months only: an H200 on 1.7.7 sent, in November 2026, those of August 2026 and later, and stayed silent for the older recordings it still listed.
@@ -247,7 +247,9 @@ An H200 records the battery cameras and doorbells paired with it (C420, D230 and
 
 ### Wi-Fi cameras stored on an H200
 
-From firmware 1.6, an H200 also stores the recordings of Wi-Fi cameras that keep their own connection to the network and use the hub as storage (C210 and C410 seen). They are not children of the hub: `getChildDeviceList` does not list them, `getGeneralDeviceList` does (request, answer and the flags `hub_storage_enabled` and `plan_24h_record` in [camera-hubs.md](../camera-hubs.md#cameras-listed-apart-getgeneraldevicelist)). Only a camera whose `hub_storage_enabled` is true has recordings on the hub. An H500 lists every camera and doorbell attached to it the same way, and keeps their recordings on its built-in disk.
+From firmware 1.6, an H200 also stores the recordings of Wi-Fi cameras that keep their own connection to the network and use the hub as storage (C210, C410 and C425 seen). They are not children of the hub: `getChildDeviceList` does not list them, `getGeneralDeviceList` does (request, answer and the flags `hub_storage_enabled` and `plan_24h_record` in [camera-hubs.md](../camera-hubs.md#cameras-listed-apart-getgeneraldevicelist)). Only a camera whose `hub_storage_enabled` is true has recordings on the hub. An H500 lists every camera and doorbell attached to it the same way, and keeps their recordings on its built-in disk.
+
+TP-Link states that the user chooses in the Tapo app where such a camera records, on the hub (**Hub Storage**) or on its own card (**Camera Storage**), and that a change of place deletes nothing: the earlier recordings stay where they are, and the new ones go to the place chosen. A camera set to record on the hub writes to its own card, when it has one, for as long as the hub is out of reach.
 
 Their recordings are searched on the hub itself, not relayed to the camera: the search requests of the [Recording search](#recording-search) carry one more member, `child_device_id`, the `device_id` of the camera in `getGeneralDeviceList`. Unconfirmed (H500 on firmware 1.3.20): an H500 also takes `child_device_mac`, the MAC address of the camera, next to `child_device_id` in `searchVideoWithUTC` and `searchDateWithVideo`, and refuses a `controlChild` relay to such a camera with `-50021`.
 
@@ -269,6 +271,8 @@ Recordings of a span:
 - Pages hold 100 recordings (`start_index` 0 and `end_index` 99, then 100 and 199, and so on). A full page means another may follow, a shorter page ends the list; the H200 answer carries no `to_be_continued` member that would tell it.
 - Pages are asked up to a start index of 12288 at most, which bounds the list of one span at 12,300 recordings. Unconfirmed: whether the hub serves pages beyond that index; a span holding more recordings would tell.
 - The recordings are downloaded from the media service of the hub with the request shape of [Recordings stored on a camera hub](../../protocols/media.md#recordings-stored-on-a-camera-hub).
+
+Unconfirmed: whether the hub receives, once it is back in reach, what a camera wrote to its own card meanwhile; the recordings of both after an outage of the hub would tell.
 
 Unconfirmed: the members of the items of these answers (those of a camera's day search are expected), whether `getGeneralDeviceList` and this search exist on H200 firmware below 1.6, and the members an H500 requires in this search; answers of an H200 on 1.3.x and of an H500 would tell.
 
@@ -455,6 +459,7 @@ Implemented in `custom_components/tapo_kasa/media_source.py` (media source "Tapo
 ## Unconfirmed points
 
 - Values of `status` for an unformatted, formatting, damaged or read-only card; meaning of `security_status`, `hardware_security_config` and `password`, and the effect of card encryption on local playback.
+- What a child of a hub that has a card slot of its own reports for it, and where it records; whether the recordings a camera stored on a hub wrote to its own card during an outage of the hub reach the hub afterwards.
 - Whether the hubs write sizes in binary multiples; the meaning of the twelve members of the H500 disk; whether the H500 formats its disk with `formatSdCard`.
 - Behaviour during a format (status, duration, recording and media service).
 - Behaviour with loop recording off once the card is full.

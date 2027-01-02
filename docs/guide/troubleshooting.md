@@ -71,11 +71,11 @@ same. Otherwise, go through these causes:
 - **An earlier offer ended without an entry**, for example because the
   camera did not answer: the offer is not repeated. Reload the entry of the
   hub (**⋮ → Reload**).
-- **It is a battery camera**: asleep, it can only answer every second search,
-  if it answers at all
-  ([not confirmed](limitations.md#hubs-and-paired-devices)). Wait half an hour,
-  or 6 hours when the hub is on another network than Home Assistant. If it is
-  still not offered, add it by its address.
+- **It is a battery camera**: asleep, it can only answer every second search.
+  Unconfirmed: that it answers at all while it is attached to a hub (see
+  [Known limitations](limitations.md#hubs-and-paired-devices)). Wait half an
+  hour, or 6 hours when the hub is on another network than Home Assistant. If
+  it is still not offered, add it by its address.
 - **The search does not cover its network**: it covers the networks Home
   Assistant is on and, when the hub is on none of them, the addresses next to
   the one of the hub. A camera anywhere else is not found, but can be added by
@@ -288,7 +288,11 @@ Camera account refused or stream not opened:
   Over HLS, and for a camera set to preload its stream, Home Assistant waits
   longer after each try: it may take half a minute, and more than a minute when
   the camera was full for long. If the page shows an error, close the video and
-  open it again.
+  open it again. If nothing else plays its video, look at what records the
+  camera. TP-Link states that a cloud subscription takes one of the places, and
+  that only two of these work together: the cloud storage, the recording on a
+  memory card or a hub, and a program that reads the video over your network,
+  as Home Assistant does. Turn one of the first two off in the Tapo app.
 - *The camera opened its video but sends no picture …*: the camera accepts
   the connection, then stays silent. The video is asked for again by itself
   while somebody watches, and comes back as above. If it does not, restart the
@@ -320,13 +324,17 @@ Camera account refused or stream not opened:
   second, then at longer intervals, up to five seconds. If it keeps freezing,
   check the Wi-Fi signal of the camera.
 - The live video has no sound: Home Assistant plays it over HLS, which leaves
-  the sound out, because the browser does not play its format or does not
-  reach Home Assistant over WebRTC. This is common away from home, and with
-  the H.265 video of 4K cameras: enable the *SD stream* camera and show that
-  one. A WebRTC server that runs on another machine than Home Assistant cannot
-  read the live video either.
-- The live video is black: *Privacy mode* is on. Switch it off, and the view
-  comes back by itself.
+  the sound out, because the browser does not play its format or does not reach
+  Home Assistant over WebRTC. This is common away from home, and with the H.265
+  video of 4K cameras in Firefox, or in a browser older than Chrome 136 or
+  Safari 18: enable the *SD stream* camera and show that one. A WebRTC server
+  that runs on another machine than Home Assistant cannot read the live video
+  either.
+- The live video is black, or shows a still picture that tells of it: *Privacy
+  mode* is on. Switch it off, and the view comes back by itself. What it shows
+  depends on the camera: black on a C260 and a C216, a still picture on a C200
+  and a C225. A C225 (hardware 2.0) on firmware 1.0.7 stops its video instead:
+  update its firmware.
 - *Camera … is off* in the log, and a live video that does not open: *Privacy
   mode* is on, which turns the camera off in Home Assistant. Switch it off, then
   close the video and open it again.
@@ -465,6 +473,10 @@ What the list holds:
 - The sensors whose detection has no switch, such as *Intrusion* and *Package
   pickup*, are never listed either.
 
+The detection sensors stay unavailable, or no detection comes, although the
+camera works in the Tapo app: update its firmware there. A C200 (hardware 3) gave
+no detection any more on firmware 1.9.2, and gives them again on 1.9.4.
+
 A detection sensor shows *Unknown*:
 
 - The detection is turned off. Turn on its switch on the page of the device,
@@ -491,27 +503,50 @@ and [faults and errors of the ONVIF service](../protocols/events.md#faults-and-e
 
 Doorbell rings not received:
 
+- Pair a chime or a hub with the doorbell in the Tapo app. Without one, a D205,
+  a D235 and a D260 announce nothing to Home Assistant, although the Tapo app
+  gets every press. You can unplug the chime afterwards. TP-Link lists the
+  H100, the H110, the H200 and the H500 on recent firmware as hubs that ring
+  for a doorbell, and not the KH100. For a D230 paired with an H500, TP-Link
+  states that the hub also has to be added as a chime of the doorbell.
+- Check that the announcements reach Home Assistant: a firewall on its host, a
+  separate VLAN, a guest network, an access point that filters broadcasts, or a
+  container without host networking can block them. A chime that rings does not
+  prove that they do: it can get its signal through the internet.
+- After a restart of Home Assistant or a reload of the entry, the rings are
+  only heard once the doorbell, or its hub, has answered. If the entry shows an
+  error, solve it first.
+- The address of the doorbell changed, and its entry still has the earlier one:
+  select **⋮ → Reconfigure → Address of the device**.
+- Unconfirmed: a doorbell that joined the Wi-Fi of its hub rather than yours
+  (*Wi-Fi Backup*) may not be heard. Look in your router whether the doorbell
+  is still connected to it.
 - A warning *Doorbell rings cannot be received on UDP port 20005* in the log
-  means the port could not be opened, usually because another program holds
-  it without sharing it. Rings are then only looked for when the doorbell is
-  read, and some can be missed (see
-  [Doorbell rings](limitations.md#doorbell-rings)). The programs that share
-  the port, as Home Assistant does, each receive every ring. A warning
-  *Doorbell ring listener lost its socket* means the port was lost while
-  running. In both cases Home Assistant tries again every 30 seconds. After
-  the first warning, *Doorbell rings are received again on UDP port 20005*
-  tells, at info level, that it succeeded for every doorbell.
-- A warning *Ring announced by … is lost: none of its doorbells (…) reports
-  it as its last alarm* means a hub announced a ring that none of its
-  doorbells reports: the firmware of the doorbell that rang does not report
-  its rings in its last alarm, so the rings announced through the hub are
-  lost for it. It is logged once while the entry is loaded.
-- Check that a chime or a hub is paired with the doorbell in the Tapo app.
-- Otherwise, check that the announcements reach Home Assistant: a firewall on
-  its host, a separate VLAN, or a container without host networking can
-  block them.
+  means the port could not be opened, usually because another program holds it
+  without sharing it. Rings are then only looked for when the doorbell is read,
+  and most are missed (see [Doorbell rings](limitations.md#doorbell-rings)).
+  The programs that share the port, as Home Assistant does, each receive every
+  ring. A warning *Doorbell ring listener lost its socket* means the port was
+  lost while running. In both cases Home Assistant tries again every 30
+  seconds. After the first warning, *Doorbell rings are received again on UDP
+  port 20005* tells, at info level, that it succeeded for every doorbell.
+- A warning *Ring announced by … is lost: none of its doorbells (…) reports it
+  as its last alarm* means a hub with several doorbells announced a ring, and
+  that none of them reports it: the announcement does not tell which doorbell
+  rang, and the rings announced through the hub are lost. No doorbell was seen
+  to report its rings in its last alarm so far. The warning is logged once
+  while the entry is loaded.
 
-Details: [ring announcement](../devices/doorbells.md#ring-announcement-on-udp-port-20005)
+The Tapo app no longer tells the presses on your phone since Home Assistant is
+connected:
+
+- This happened to a D225, a D235 and a TD25 kept awake (the "always on" mode
+  of the Tapo app) while a program read their video or their detections.
+  TP-Link states that firmware 1.1.16 corrects it: update the doorbell in the
+  Tapo app.
+
+Details: [ring announcement](../devices/doorbells.md#ring-announcement-on-udp-port-20005),
+[a chime that rings while Home Assistant hears nothing](../devices/doorbells.md#a-chime-that-rings-while-home-assistant-hears-nothing)
 and [how the integration receives rings](../protocols/events.md#how-the-integration-receives-rings).
 
 ## Devices paired with a hub

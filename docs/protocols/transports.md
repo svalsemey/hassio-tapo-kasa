@@ -154,8 +154,10 @@ elsewhere).
 - Several clients (the vendor app, another home automation system) can hold
   sessions on one device at once, but a device keeps only a few and may
   evict one at any time; the only symptom is the loss of the session.
-  Unconfirmed: how many sessions each device keeps; opening sessions from
-  several clients until the first one is refused would tell.
+  An H200 on firmware 1.7.7 keeps one session per account (see
+  [camera-channel.md](camera-channel.md#session-token-expiry-and-renewal)).
+  Unconfirmed: how many sessions each other device keeps; opening sessions
+  from several clients until the first one is refused would tell.
 
 ### Time limits
 
@@ -441,7 +443,7 @@ Other answers seen:
 | Answer | Meaning |
 |---|---|
 | HTTP 200 with a body of another size: the 6-byte body `200 OK`, or the HTML page `<html><body><center>200 OK</center></body></html>` | The firmware does not serve KLAP on this port any more: it moved to the SPAKE2+ login (TPAP), as the HS200 (US, hardware 5.26 and 6.6) on firmware 1.4.0 Build 260910 did; its `discover` request then gets an offer, or `tpap_preferred: false` without one while Third-Party Compatibility is on, and the login runs with the usual settings (see [tpap.md](tpap.md#discover-request)). Not a credential problem |
-| HTTP 403 | The device refuses the logins of local applications: seen on an H100 with firmware 1.7.10 until "Third-Party Compatibility" was turned off and on again, on a D100C chime with firmware 1.3.1, which then announces TPAP (see [chimes.md](../devices/chimes.md#quirks)), and on camera hubs (H200), which do not speak KLAP. Unconfirmed: that a reset of the chime, or turning the setting off and on and restarting the chime, brings KLAP back. Not a credential problem: the remedy is the setting of the vendor app |
+| HTTP 403 | The device refuses the logins of local applications: seen on an H100 with firmware 1.7.10 until "Third-Party Compatibility" was turned off and on again, on a KH100 with firmware 1.8.0 and a D100C chime with firmware 1.3.1, which then announce TPAP (see [chimes.md](../devices/chimes.md#quirks) for the chime), and on camera hubs (H200), which do not speak KLAP. That chime took local logins again after a full reset, the setting turned off and on, and a restart. Unconfirmed: which of these steps is enough, and that KLAP is the login it then took. Not a credential problem: the remedy is the setting of the vendor app |
 | HTTP 500 or above | The device is too busy to open a session; the exchange can be tried again later |
 | HTTP 404 | Unconfirmed: a firmware that moved to another scheme |
 
@@ -1098,7 +1100,7 @@ vendor app opening a lock on the local network would confirm it. See
 |---|---|---|
 | Wrong account | KLAP | Nothing visible: the proof of `handshake1` matches no candidate; no lockout reported |
 | Wrong account | AES | `-1501` (or `1111`, `1100`) at login; the next login needs a new key exchange |
-| Wrong account | Camera channel, TPAP | Refusal codes, and a lockout after a few failures (`-40404` with `sec_left`, about 30 minutes on cameras; `-2101` on TPAP): see [camera-channel.md](camera-channel.md) and [tpap.md](tpap.md) |
+| Wrong account | Camera channel, TPAP | Refusal codes, then a lockout: after ten login requests without an accepted login on cameras (`-40404` with `sec_left`, 30 minutes), after 15 refused logins on SMART devices that speak TPAP (`-2101` with `lockedMinute`): see [camera-channel.md](camera-channel.md) and [tpap.md](tpap.md) |
 | Session lifetime over or session evicted | KLAP | HTTP 403 on a request, or a valid message holding `error_code` 9999 |
 | Session lifetime over or session evicted | AES | `error_code` 9999 at the top of the answer |
 | Firmware moved to another scheme | KLAP | `handshake1` answered by the `200 OK` page (a move to TPAP, as on HS200 firmware 1.4.0) or HTTP 404 (Unconfirmed) |
@@ -1191,9 +1193,9 @@ Every refused login counts towards a lockout of the device. While the
 device suspends its logins it refuses them all, whatever the credentials,
 and a client that still tries when the suspension ends can start another
 one. A login sent meanwhile does not prolong the suspension of a camera
-(seen on a C225, a C520WS, a C530WS and a C720). Unconfirmed: whether it
-prolongs the one of a smart hub or a chime; two logins sent during it, with
-the minutes left told by each answer, would tell.
+(seen on a C225, a C320WS, a C520WS, a C530WS and a C720). Unconfirmed:
+whether it prolongs the one of a smart hub or a chime; two logins sent
+during it, with the minutes left told by each answer, would tell.
 
 `TapoKasaTransport` (`custom_components/tapo_kasa/client/transport.py`)
 therefore keeps two memories that every scheme shares: KLAP `handshake1`
@@ -1236,10 +1238,12 @@ probe sends), the camera login and the TPAP login all run through
 - A lockout code at the top of a relay, or of a batch of relays, is the
   verdict of the parent on the relays: it stays the refusal of the relayed
   methods and suspends nothing.
-- The TPAP `discover` request takes no credential and does not count
-  towards a lockout, but a device that suspended its logins answers it with
-  the suspension: it goes through `async_login_request` and waits for the
-  end of a suspension like the other login requests.
+- The TPAP `discover` request takes no credential. It does not count towards
+  the lockout of an L530 and an L920, and counts towards the one of a camera
+  without the SPAKE2+ login (a C460 on firmware 1.2.2). Unconfirmed: other
+  devices. A device that suspended its logins answers it with the
+  suspension: it goes through `async_login_request` and waits for the end of
+  a suspension like the other login requests.
 - The result, for a device that refuses the credentials for good while
   every poller of the entry runs: one refused login reaches it, every
   coordinator of the entry fails with a translated error and raises
@@ -1452,7 +1456,12 @@ the vectors of this document on the formulas and on the wire.
 
 - Whether any firmware checks `Accept`, `Accept-Encoding` or `User-Agent` on
   KLAP or the AES secure passthrough.
-- How many sessions each device keeps at once.
+- How many sessions each device keeps at once, apart from the H200 (one per
+  account on firmware 1.7.7).
+- Whether a login sent during the suspension of a smart hub or a chime
+  prolongs it.
+- Which step brings the local logins of a D100C on firmware 1.3.1 back after
+  an HTTP 403, and which login it then takes.
 - Whether port 9999 serves one connection at a time, whether a device keeps
   a connection open for several requests, the size at which a legacy answer
   fails and how; and whether devices that fail KLAP still answer on port

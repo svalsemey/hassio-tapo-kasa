@@ -230,7 +230,7 @@ opened or breaks raises `TapoKasaConnectionError`. Implemented.
 | Account | What it is | Use on this channel |
 |---|---|---|
 | Local administrator, name `admin` | The device binds its administrator to the TP-Link account it is registered to in the Tapo app. The password of `admin` is the **password of that TP-Link (cloud) account**; the e-mail address of the account is not the login name. | The only account whose session controls the device: the login reply names it `user_group: "root"`. |
-| TP-Link account e-mail address | Name of the cloud account. | Not accepted as login name by secure-login firmware: the first login request is answered under an outer `-40401`, with `result.data.code` `-40411` and `encrypt_type: ["1","2"]` (C200 hardware 3.0, firmware 1.3.15) or with `result.data.code` `-60502` and no `encrypt_type` (H200, H500). Neither code tells the login generation of the firmware. Unconfirmed: a D235 on firmware 1.2.2 accepted the e-mail address and refused `admin`; a first login request with each name would confirm it. |
+| TP-Link account e-mail address | Name of the cloud account. | Not accepted as login name by secure-login firmware: the first login request is answered under an outer `-40401`, with `result.data.code` `-40411` and `encrypt_type: ["1","2"]` (C200 hardware 3.0, firmware 1.3.15) or with `result.data.code` `-60502` and no `encrypt_type` (H200, H500). Neither code tells the login generation of the firmware. Other firmware sends the challenge to any name, and no form of the password then matches its `device_confirm`. One D235 on firmware 1.2.2 takes the e-mail address only: `admin` gets a challenge that matches neither form of the right password, and the e-mail address with the same password opens the session. Unconfirmed: that other units and models ask for the e-mail address; a first login request with each name would tell. |
 | Camera account | A local account created in the Tapo app, under the settings of the device, *Advanced settings > Camera account*. It serves RTSP and ONVIF (see [Media](media.md), [Events](events.md)). | Not the account of this channel: a secure-login device (C200 on firmware 1.3.9) grants it a session with `user_group` `third_account`, on which every request is refused with `error_code` `-1` and the message `Check tapo tag failed`, at the top of the answer and in each element of `result.responses`. |
 | Factory account | A device that is not bound to any TP-Link account accepts `admin` with the password `TPL075526460603` on login generation 3 and `admin` on older generations. Hash forms: `HEX(MD5("TPL075526460603"))` = `A47A311F06A938E1A3D057A2F9D56A1C`, `HEX(SHA256("TPL075526460603"))` = `8A18A1FB002968D780C4ABBF8C5D7CEF07AD2834D3B76D41A40E7DAEA0DA4B62`. Unconfirmed: firmware range. | Only before the device is set up in the Tapo app. |
 
@@ -261,8 +261,11 @@ app versions). With it on, devices keep offering the local logins that other
 clients than the vendor application use: on cameras, the challenge-and-digest
 login of this channel. With it off, recent firmware only offers the SPAKE2+
 login and answers the first request of this channel's login with
-`{"error_code":-40211}` (missing necessary parameters). On plugs and hubs the
-same switch keeps the KLAP or AES scheme available next to TPAP
+`{"error_code":-40211}` (missing necessary parameters). Other firmware keeps
+sending the challenge: on two C210 cameras whose firmware is not known, no
+form of the right password matches `device_confirm` while the switch is off,
+and the same login succeeds once it is on. On plugs and hubs the same switch
+keeps the KLAP or AES scheme available next to TPAP
 (`tpap_preferred: false` in discovery; see [TPAP](tpap.md)).
 
 `-40211` has two other causes: a first request without `cnonce`, and
@@ -381,11 +384,11 @@ any step of the login.
 
 | Case | Reply | Meaning |
 |---|---|---|
-| (a) Challenge | `{"error_code":-40413,"result":{"data":{"code":<int>,"encrypt_type":["3"],"key":"<base64>","nonce":"<N>","device_confirm":"<D>"}}}` | Secure login offered. `N` is the device nonce (16 upper-case hexadecimal characters on the devices examined; treated as opaque text). `result.data.code` is `-40413` or `-40401` depending on the firmware and carries no meaning. `time` and `max_time` may be present. The same reply with an empty or missing `device_confirm` is not a challenge: see [Crossed logins](#crossed-logins). |
+| (a) Challenge | `{"error_code":-40413,"result":{"data":{"code":<int>,"encrypt_type":["3"],"key":"<base64>","nonce":"<N>","device_confirm":"<D>"}}}` | Secure login offered. `N` is the device nonce (16 upper-case hexadecimal characters on the devices examined; treated as opaque text). `result.data.code` is `-40413`, `-40401` or `-40101` depending on the firmware and carries no meaning. `time` and `max_time` may be present (see [Lockout](#lockout)). The same reply with an empty or missing `device_confirm` is not a challenge: see [Crossed logins](#crossed-logins). |
 | (b) Name refused by a secure-login device | `{"error_code":-40401,"result":{"data":{"code":-40411,"encrypt_type":["1","2"],"key":"<base64>","nonce":"<text>"}}}` (C200 hardware 3.0, firmware 1.3.15) or `{"error_code":-40401,"result":{"data":{"code":-60502}}}` (H200, H500) | The account name is not accepted for the secure login, for example an e-mail address given instead of `admin`, which gets the challenge (a). Although the first form lists generations 1 and 2, the device does not grant a plain-hash login. Unconfirmed: a C200 hardware 1.0 on firmware 1.3.17 answers `-60502` with `encrypt_type: ["1","2"]`, `key` and `nonce`. |
 | (c) Plain-hash firmware | `{"error_code":-40401,"result":{"data":{"code":-40401,"time":9,"max_time":10,"sec_left":0,"encrypt_type":["1","2"],"key":"<base64>","nonce":"<text>"}}}` | The firmware expects the plain-hash login. |
 | (d) Plain-hash firmware, name refused | Same as (c) with `result.data.code` `-40411` and without the counters; some firmware sends it with HTTP status 401. | The account name (or the credentials) is refused. As the first form of (b) shows, `-40411` does not tell the login generation of the firmware. |
-| (e) Logins suspended | `{"error_code":-40401,"data":{"code":-40404,"sec_left":1685}}` | Too many failed logins. Note the `data` object at the **root** of the reply, not under `result`. `sec_left` is the number of seconds left. The SPAKE2+ login of a C120 or a C121 on firmware 1.9.4 answers `{"error_code":-40404,"result":{"sec_left":166}}` instead, with the code at the top and `sec_left` under `result` (see [Lockout](#lockout)). Unconfirmed: that the first request of this login answers in that form on some firmware. |
+| (e) Logins suspended | `{"error_code":-40401,"data":{"code":-40404,"sec_left":1685}}` | Too many failed logins. Note the `data` object at the **root** of the reply, not under `result`. `sec_left` is the number of seconds left. Other firmware answers `{"error_code":-40404,"result":{"sec_left":572}}`, with the code at the top and `sec_left` under `result`: the first request of this login on a C100 on firmware 1.5.7, and the SPAKE2+ login of a C120 or a C121 on firmware 1.9.4 (see [Lockout](#lockout)). |
 | (f) Login scheme withdrawn | `{"error_code":-40211}` | Missing necessary parameters. Three causes: the firmware only offers the SPAKE2+ login (see [TPAP](tpap.md)); Third-Party Compatibility is off, or was not applied to this device (see [Third-party compatibility](#third-party-compatibility-in-the-tapo-app)); the request carried no `cnonce`. |
 
 Members of `result.data` (JSON types): `code` integer, `encrypt_type` array of
@@ -819,6 +822,18 @@ Integration: `async_send` with `_Channel.cipher` `None`. Implemented.
   device must therefore share one session with it, including the cameras
   paired with a hub, which are reached through the session of the hub (see
   [Request dialects](requests.md)).
+- An H200 keeps one session per account. On firmware 1.7.7, two clients that
+  log in with the same account end each other's session with `-40401`, and of
+  two logins that overlap, one can get `-40413` with an empty
+  `device_confirm` although its password is right. On firmware 1.7.5, a
+  client that stopped without closing its session kept the hub from
+  accepting any new login for at least six minutes, while the hub took one
+  at once after a client that had closed it. Neither answer tells a
+  suspension or a wrong password. Unconfirmed: what ended the session of the
+  second client, since no logout request is known.
+- A C100 on firmware 1.5.7 ends its session about every 10 minutes: the next
+  request gets HTTP 401 with the body `{"error_code":-40421}`, and a new
+  login is accepted at once.
 - Closing a session sends nothing to the device: there is no logout request
   in use.
 
@@ -854,35 +869,71 @@ Integration:
 
 ## Lockout
 
-The device counts login requests and suspends logins after too many failures.
-On some cameras every login request counts, including the first request of a
-login that never sends a digest.
+The device counts login requests and suspends logins after too many of them
+without an accepted login. On the cameras measured every login request counts,
+including the first request of a login that never sends a digest.
 
 | Members | Location | Meaning |
 |---|---|---|
-| `time`, `max_time` | `result.data` | Attempt counter and its maximum: `time` counts the attempts left, going down with failed logins (values seen: 10 of 10 on a first contact, 9 after a failure, then 4, 2 and 0 before the logins are suspended). |
+| `time`, `max_time` | `result.data` | Attempt counter and its maximum, 10. `time` counts the requests left and goes down by one with each login request on a C220 (firmware 1.2.2), a C225 (1.0.28), a C425 (1.3.5) and a C460 (1.2.2); the logins are suspended once it reaches 0. Firmware whose challenge carries the inner code `-40101` shows `time` 0 of 10 at every request, without any suspension: a C101 on 1.4.3 and, most likely, a C100 hardware 5.0 on 1.5.4, which accepts the login all the same. A client must not read that 0 as "no attempt left". Some firmware sends neither member (C200 hardware 3.0 on 1.3.15). |
 | `sec_left` | `result.data` | Seconds of suspension left, 0 when logins are not suspended. |
-| `code` `-40404`, `sec_left` | Root `data` | Logins suspended, seconds left. Values seen: 1685 and 1799, that is about half an hour. |
+| `code` `-40404`, `sec_left` | Root `data` | Logins suspended, seconds left, counted down from 1800, that is half an hour. |
+| `error_code` `-40404`, `sec_left` | Top level, `result` | The same, in the other form of the reply (see below). |
+
+A C460 on firmware 1.2.2 counts every request of the login phase, the
+`discover` sub-method and a first request without password included: ten of
+them without an accepted login suspend the logins for 1800 seconds. An
+accepted login puts the counter back to 10. A refused or abandoned login does
+not, and the counter does not recover by itself within 10 minutes. A client
+that sends several requests per login attempt can thus suspend the camera
+during its own setup. A C220, a C225 and a C425 count down from ten the same
+way. Unconfirmed: the number of requests and the effect of an accepted login
+on firmware that shows `time` 0 with the inner code `-40101`; the requests
+counted from an accepted login to the suspension would tell.
+
+The suspension starts at 1800 seconds on every camera whose start was seen: a
+C222, a C225 (firmware 1.0.28), a C460 (1.2.2), an MC210 (1.4.5) and a TC72
+(1.2.5). `sec_left` then follows the clock on a C225 and a C520WS, but ran
+twice as fast on at least one camera (108 announced seconds in 54 real ones):
+the time announced is the longest the suspension lasts.
 
 While suspended, the device answers every login request with reply (e),
-whatever the credentials. Unconfirmed: the number of failures that triggers
-the suspension, whether requests sent during a suspension prolong it, and
-whether the counter resets after a successful login.
+whatever the credentials. Requests sent during the suspension do not prolong
+it: `sec_left` keeps going down on a C225 (1.0.28), a C320WS, a C520WS, a
+C530WS (1.3.5) and a C720 (1.3.6) whose clients go on asking. A client that
+still tries after the end spends the new attempts at once and starts another
+suspension. A camera whose model is not known answered `-40211`, not the
+suspension, to a login request without `cnonce`: that code does not tell that
+the logins are open.
 
-A C460 on firmware 1.2.2 lowers `time` (shown with `max_time` 10) with every
-login-phase request, the `discover` sub-method and a first request without
-password included, and at zero suspends logins for 1800 seconds. A client
-that sends several requests per login attempt can thus suspend the camera
-during its own setup. Unconfirmed: that only a successful login resets the
-counter, and that the camera does not recover within 10 minutes.
+The counter is common to every account name, and the suspension to both logins
+of this channel: a C320WS hardware 2.0 on firmware 1.2.1 answers the same time
+left to the first request of the secure login and to the plain-hash login.
+RTSP and ONVIF, which take the camera account, keep working meanwhile: RTSP on
+a C225, ONVIF on a C520WS (1.2.10) and a C530WS (1.3.5). Unconfirmed: whether
+the suspension holds for one client address or for all of them, and whether
+the Tapo app and the media service on TCP 8800 still reach the device; a login
+from a second address, the app and a media session tried during a suspension
+would tell.
 
-The suspension can come with the code at the top of the reply and
-`sec_left` under `result`: the TPAP step `pake_register` of a C120 and a C121
-on firmware 1.9.4 answers `{"error_code":-40404,"result":{"sec_left":166}}`
-while the camera is locked (see [TPAP](tpap.md#lockout)). A client that looks
-for `sec_left` under `data` or `error_info` only takes such a reply for an
-unknown error. Unconfirmed: that the login of this channel answers in that
-form on some firmware.
+A power cycle ended the suspension of a C510W (1.3.4, one time), and a restart
+that of a C520WS (1.2.10). Unconfirmed on other models: one camera still
+announced a suspension after it was unplugged, while a client went on trying,
+which may have been a new one.
+
+The suspension can come with the code at the top of the reply and `sec_left`
+under `result`, as `{"error_code":-40404,"result":{"sec_left":166}}`: the first
+request of this login on a C100 on firmware 1.5.7, the plain-hash login of a
+camera whose model is not known, and the TPAP step `pake_register` of a C120
+and a C121 on firmware 1.9.4 (see [TPAP](tpap.md#lockout)). A client that
+looks for `sec_left` under `data` or `error_info` only takes such a reply for
+an unknown error.
+
+Unconfirmed: whether an H200 or an H500 suspends its logins. An H200 on
+firmware 1.7.7 refused the right password 366 times in six hours, then
+accepted it, and never announced a suspension. The H200 that turns logins away
+for a session left open is another case (see
+[Session token, expiry and renewal](#session-token-expiry-and-renewal)).
 
 Integration (`_async_login_step`, `_seconds_left` in `client/transport.py`):
 
@@ -1245,12 +1296,9 @@ The plain-hash login of password `secret pw` therefore sends
   like the older secure login when their firmware has no SPAKE2+ login.
 - The TLS versions and suites of recent firmware other than the C260 on
   1.1.3 and the D235 on 1.2.1 (TLS 1.2 with ECDHE only, no TLS 1.3).
-- The D235 1.2.2 that accepts the e-mail address, the C200 1.3.17 that
-  answers `-60502` with `encrypt_type` `["1","2"]`, and the Mercusys cameras
-  without the switch.
-- Whether only a successful login resets the counter of a C460 on 1.2.2,
-  and whether the login of this channel places `sec_left` under `result`, as
-  the SPAKE2+ login of a C120 and a C121 on 1.9.4 does.
+- Whether devices other than one D235 on 1.2.2 take the e-mail address of the
+  account instead of `admin`, the C200 1.3.17 that answers `-60502` with
+  `encrypt_type` `["1","2"]`, and the Mercusys cameras without the switch.
 - Whether the password hash form follows the login generation.
 - What tells login generation 1 from generation 2.
 - How long a challenge stays valid before `-40409`.
@@ -1259,11 +1307,19 @@ The plain-hash login of password `secret pw` therefore sends
   way.
 - What makes a camera give a confirmation that matches no form of a password it
   accepts afterwards, as a C225 on 1.0.24 was reported to do.
-- The failure count that triggers a suspension, whether requests during a
-  suspension prolong it, and whether a success resets the counter.
+- The number of login requests that triggers a suspension, and whether an
+  accepted login resets the counter, on firmware that shows `time` 0 with the
+  inner code `-40101`.
+- Whether a suspension holds for one client address or for all of them,
+  whether the Tapo app and the media service on TCP 8800 still reach a
+  suspended device, and whether a power cycle or a restart ends the suspension
+  on models other than the C510W and the C520WS.
+- Whether an H200 or an H500 suspends its logins.
 - The location and the top-level code of the replies carrying `-40405` to
   `-40409`, `-40414`, `-60506`, `-90000` and `-90001`.
 - The lifetime of `stok` when the session is used regularly, and whether an
   idle session expires.
-- The number of sessions a device holds at once (the devices examined behave
-  as if they held one per account).
+- The number of sessions a device holds at once: an H200 on 1.7.7 holds one
+  per account, and the cameras examined behave the same way.
+- What ends a session on the device at once, where a session left open keeps
+  an H200 on 1.7.5 from accepting a new login for at least six minutes.

@@ -32,21 +32,23 @@ reports from owners of these devices are welcome (see
 | Family | Examples | What it gets | Status |
 |---|---|---|---|
 | Cameras on mains power, Wi-Fi or Ethernet | C100 (fixed), C225 (pan and tilt), C246D (dual lens) | With the camera account: high and standard definition streams of each lens, detections, clock synchronisation. Always: stills, speaker, settings, alarm, lamps, pan and tilt, recordings of the memory card, firmware updates | Supported, for example the C100, C110, C120, C200, C210, C220, C225, C310, C320WS, C500, C510W, C520WS, TC70, and the floodlight and spotlight cameras C325WB, C720, TC40 and TC55. Untested: the dual-lens C246D, C545D and C575D, and the C121, C230, C51A, C530W, C560WS, C840, TC46 and TC71 |
-| Wired doorbells | D225 | As a camera, plus the ring event, package detection and quick responses | Supported: D130. Untested: D225. The hybrid D235 (Supported) and D260 (Untested) are described below the table |
-| Battery cameras and doorbells reached directly | C460, D205, TD21 | Stills, speaker, settings, lamps, alarm, recordings of the memory card, firmware updates and, for a doorbell, the ring event, as far as the device reports them. No stream and no detection: they sleep between their own detections | Supported, for example the C410, C420, C425, C460, C610, TC82, D205 and TD21. Untested: C235WB, C411, C615F, TC90, D210 and TD20 |
-| Camera hubs | H200, H500 | The hub itself (siren, memory card, or built-in storage on an H500, settings, firmware updates, pairing); the battery cameras and doorbells an H200 relays by radio, which get stills, speaker, settings, lamps, alarm, recordings and firmware updates through the hub; the cameras and doorbells on your Wi-Fi that it lists, all those of an H500 and those that keep their recordings on an H200 from firmware 1.6, which only get three diagnostic sensors, disabled by default (see [Known limitations](limitations.md#hubs-and-paired-devices)); and the sensors, buttons, switches and valves paired with it, as listed below. A camera or doorbell added on its own as well stays one device, with everything it offers directly and, for a camera on your Wi-Fi, the three diagnostic sensors of the hub (see [A camera added on its own and through its hub](configuration.md#a-camera-added-on-its-own-and-through-its-hub)) | Supported: H200, H500. The battery cameras and doorbells an H200 relays: Supported for the C420, C425 and D230, Untested for the C400. Unconfirmed: whether the recordings the hub gives for these battery cameras are on its own card or on the one of the camera, and whether such a camera accepts a firmware installation through the hub. The cameras on your Wi-Fi that a camera hub lists: Supported, with the three diagnostic sensors only until they are added on their own |
+| Wired doorbells | D130 | As a camera, plus the ring event, package detection and quick responses | Supported: D130. The hybrid doorbells D225 and D235 (Supported), D260 and TD25 (Untested) are described below the table |
+| Battery cameras and doorbells reached directly | C460, D205, TD21 | Stills, speaker, settings, lamps, alarm, recordings of the memory card, firmware updates and, for a doorbell, the ring event, as far as the device reports them. No stream and no detection: they sleep between their own detections | Supported, for example the C410, C425, C460, C610, TC82, D205 and TD21. Untested: C235WB, C411, C615F, TC90, D210 and TD20 |
+| Camera hubs | H200, H500 | The hub itself (siren, memory card, or built-in storage on an H500, settings, firmware updates, pairing); the battery cameras and doorbells an H200 relays by radio, which get stills, speaker, settings, lamps, alarm, recordings and firmware updates through the hub; the cameras and doorbells on your Wi-Fi that it lists, all those of an H500 and those that keep their recordings on an H200 from firmware 1.6, which only get three diagnostic sensors, disabled by default (see [Known limitations](limitations.md#hubs-and-paired-devices)); and the sensors, buttons, switches and valves paired with it, as listed below. A camera or doorbell added on its own as well stays one device, with everything it offers directly and, for a camera on your Wi-Fi, the three diagnostic sensors of the hub (see [A camera added on its own and through its hub](configuration.md#a-camera-added-on-its-own-and-through-its-hub)) | Supported: H200, H500. The battery cameras and doorbells an H200 relays: Supported for the C420 and D230, Untested for the C400. Their recordings are on the card of the hub, since these three have no card slot. Unconfirmed: where a relayed camera with a card slot of its own records, and whether a relayed camera accepts a firmware installation asked from Home Assistant. The cameras on your Wi-Fi that a camera hub lists: Supported, with the three diagnostic sensors only until they are added on their own |
 | Smart hubs | Tapo H100, Kasa KH100 | The hub itself (siren, status LED, firmware updates, clock, pairing) and the sensors, buttons, switches and valves paired with it, as listed below | Supported: H100, KH100 |
-| Smart hub with infrared remotes | Tapo H110 | As a smart hub, for the devices paired over its radio; its infrared remotes are left out (see [Not yet supported](#not-yet-supported)) | Supported: H110. Untested: H110C, known by name only. Its infrared remotes: Not yet supported |
+| Smart hub with infrared remotes | Tapo H110 | As a smart hub, for the devices paired over its radio; its infrared remotes are left out (see [Not yet supported](#not-yet-supported)) | Supported: H110. Untested: H110C, of which only the answer to a search of the network is known. Its infrared remotes: Not yet supported |
 | Chimes | D100C | Ring on demand, ringtone, volume and duration of each paired doorbell, firmware versions, automatic updates, cloud connection, device time | Supported: D100C |
 
-A doorbell that runs either on a battery or on the doorbell wiring, the
-D235 (Supported) and the D260 (Untested), is driven as a wired doorbell,
-with its live video and detections, while it runs on the wiring and is
-kept awake (the "always on" mode of the Tapo app), and as a battery
-doorbell otherwise. Kept awake, a D235 still reports its battery, which
-keeps its battery sensors, and serves its live video from firmware 1.1.14
-on. Unconfirmed: whether such a doorbell, kept awake, serves the
-detections of the camera account (ONVIF).
+A doorbell that runs either on a battery or on the doorbell wiring, the D225 and
+the D235 (Supported), the D260 and the TD25 (Untested), is driven as a wired
+doorbell, with its live video and detections, while it runs on the wiring and
+is kept awake (the "always on" mode of the Tapo app), and as a battery doorbell
+otherwise. TP-Link states that the D225, the D235 and the TD25 only serve their
+live video that way, with the jumper cable installed on the wired chime. Kept
+awake, a D235 still reports its battery, which keeps its battery sensors, and
+serves its live video from firmware 1.1.14 on. A D225 on firmware 1.2.2 serves
+the detections of the camera account (ONVIF). Unconfirmed: whether a D235, a
+D260 and a TD25 kept awake do as well.
 
 Unconfirmed: a Kasa camera that announces the Tapo camera family is driven
 as a Tapo camera; no such model is known. The Kasa KC401 and KC420WS serve
@@ -77,7 +79,7 @@ camera hub are described in the table above.
 | Buttons and remote dimmers | S200B (button with a dial), S200D (remote dimmer) | Single and double presses as events, and the turns of the dial with their angle | Supported |
 | Battery light switches | S210 (one gang), S220 (two gangs) | One device per gang: the switch, its status LED, its usage time, press events | Supported |
 | Radiator valves | KE100, KE110 | A thermostat, the temperature offset, set point range and child lock, the state of the valve and its next schedule (KE100 from firmware 2.15.0, KE110); the KE110 also measures humidity and reports its boost and hold | Supported |
-| Sensors, buttons and switches paired with a camera hub | T100, T110, T310, S200B on an H200 or H500 | The same entities as with a smart hub. An S200B on firmware 1.13.0 paired with an H200 on firmware 1.6.1 logs no press, and so fires no event there | Supported. Unconfirmed: buttons and switches paired with an H500, and radiator valves paired with a camera hub |
+| Sensors, buttons and switches paired with a camera hub | T100, T110, T310, T315, S200B on an H200 or H500 | The same entities as with a smart hub. An S200B on firmware 1.13.0 paired with an H200 on firmware 1.6.1 logs no press, and so fires no event there | Supported. Unconfirmed: buttons and switches paired with an H500, and radiator valves paired with a camera hub. TP-Link states that an H500 takes the smart buttons, the S210 and the S220, and that a KE100 needs a KH100, although an H100 pairs one all the same |
 | Other devices of the same radio | | The entities every paired device has: battery, signal, radio noise, firmware updates, restart and unpairing | Untested |
 
 Every paired device also gets its low battery warning, its battery level
@@ -132,5 +134,5 @@ under [Not yet supported](#not-yet-supported).
 
 Among the models the catalogue marks *Supported*, these are Untested: C121,
 C230, C235WB, C246D, C400, C411, C51A, C530W, C545D, C560WS, C575D, C615F,
-C840, TC46, TC71, TC90, D210, D225, D260, TD20 and H110C. Every other model
-it marks *Supported* is Supported.
+C840, TC46, TC71, TC90, D210, D260, TD20, TD25 and H110C. Every other model it
+marks *Supported* is Supported.

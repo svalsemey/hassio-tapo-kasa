@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Das Gerät hat eine unbrauchbare Antwort gesendet"
     },
+    "login_crossed": {
+      "message": "Das Gerät hat die Anmeldung nicht abgeschlossen, meist weil sich im selben Moment eine andere App angemeldet hat. Wenn das immer wieder passiert, schließe die anderen Apps, die dieses Gerät verwenden"
+    },
     "login_suspended": {
       "message": "Das Gerät hat Anmeldungen nach zu vielen Fehlversuchen gesperrt, nächster Versuch in {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Das Gerät hat die Anmeldedaten abgelehnt. Überprüfe, ob es die deines TP-Link-Kontos sind, nicht die eines Kamerakontos, und, bei einer Kamera, einer Türklingel oder einem Hub, ob die Drittanbieter-Kompatibilität in der Tapo-App aktiviert ist",
       "invalid_host": "Gib eine gültige IP-Adresse oder einen gültigen Hostnamen ein",
       "invalid_stream_auth": "Das Gerät hat das Kamerakonto abgelehnt, überprüfe Benutzernamen und Passwort: Es sind die, die unter Erweiterte Einstellungen > Kamerakonto angelegt wurden, nicht die deines TP-Link-Kontos",
+      "login_crossed": "Das Gerät hat die Anmeldung nicht abgeschlossen, meist weil sich im selben Moment eine andere App angemeldet hat. Das bedeutet nicht, dass dein Passwort falsch ist. Schließe die Tapo-App und jede andere App, die dieses Gerät verwendet, warte einige Sekunden und versuche es dann erneut",
       "login_scheme": "Das Gerät hat zu einem anderen Anmeldeverfahren gewechselt, zum Beispiel nach einem Firmware-Update, und hat auch damit die Anmeldung abgelehnt. Stelle sicher, dass die Integration auf dem neuesten Stand ist, und gib dann die Adresse des Geräts erneut ein, damit es neu identifiziert wird",
       "stream_locked": "Das Gerät hat die Verbindung abgelehnt und sein Video möglicherweise nach zu vielen Fehlversuchen gesperrt. Beende jedes andere Programm, das ein falsches Passwort für das Kamerakonto verwendet, starte das Gerät neu und versuche es dann erneut",
       "third_party_compatibility": "Das Gerät weist lokale Anwendungen ab. Aktiviere in der Tapo-App, während das Gerät online ist, die Drittanbieter-Kompatibilität unter Ich > Drittanbieter-Dienste, oder deaktiviere und aktiviere sie erneut, wenn sie bereits aktiv ist, und versuche es dann noch einmal. Starte das Gerät neu, wenn es weiterhin ablehnt",

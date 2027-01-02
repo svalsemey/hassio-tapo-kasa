@@ -28,11 +28,14 @@ envelope, or in clear when the device did not wrap it.
 
 The failures of a login are told apart because their remedies differ: logins
 suspended for a while, firmware that only accepts the SPAKE2+ login, which
-another transport speaks, an account name or a password the device refuses.
-A login request refused as one that misses parameters comes from firmware
-that only takes the SPAKE2+ login from local applications, whatever it
-answers to the discover request, which some cameras refuse as well: the
-device is identified again for that login, which tells whether its
+another transport speaks, an account name or a password the device refuses,
+a login that another client crossed. In that last case the device leaves its
+proof out of its answer, or refuses a digest sent after a proof that
+matched: neither puts the password in doubt, only a proof that matches no
+form of it does. A login request refused as one that misses parameters comes
+from firmware that only takes the SPAKE2+ login from local applications,
+whatever it answers to the discover request, which some cameras refuse as
+well: the device is identified again for that login, which tells whether its
 third-party compatibility setting turns the client away. Once the device
 refused the account name or the password, the guard of every login lets no
 other one out until the credentials change.
@@ -75,6 +78,7 @@ from .const import (
 from .crypto import md5_hex, sha256_hex
 from .errors import (
     TapoKasaAuthError,
+    TapoKasaCrossedLoginError,
     TapoKasaDeviceError,
     TapoKasaError,
     TapoKasaResponseError,
@@ -140,7 +144,9 @@ _LOST_STATUSES: Final = frozenset(
 
 # Codes of a login reply that refuse the credentials. The two codes of a lost
 # session mean something else during a login, where no session exists yet:
-# the device does not let the account in.
+# the device does not let the account in. The code of an invalid nonce only
+# does in answer to the MD5 form of the password, which the device compares
+# without proving anything: the secure login reads it before.
 _REFUSED_CODES: Final = AUTH_CODES | {CODE_SESSION_EXPIRED, CODE_INVALID_NONCE}
 
 
@@ -176,6 +182,27 @@ def _failure(reply: JsonObject) -> TapoKasaError:
         if code in RETRYABLE_CODES
         else TapoKasaDeviceError
     )(code=code, method=METHOD_LOGIN)
+
+
+def _crossed(step: str) -> TapoKasaCrossedLoginError:
+    """Return the failure of a secure login another one crossed, and log its step."""
+    _LOGGER.debug("Login crossed by another one on the device, at its %s", step)
+    return TapoKasaCrossedLoginError(method=METHOD_LOGIN)
+
+
+def _matched(password: str, cnonce: str, nonce: str, confirm: str) -> tuple[str, str]:
+    """Return the hash form of the password a device proves, and the hash of its proof.
+
+    The proof of the device is its digest of both nonces around the password
+    hash, followed by the nonces. A proof that matches no form of the
+    password refuses the credentials.
+    """
+    for form in _HASH_FORMS:
+        hashed = form(password, upper=True)
+        proof = sha256_hex(cnonce + hashed + nonce, upper=True)
+        if proof + nonce + cnonce == confirm:
+            return hashed, proof
+    raise TapoKasaAuthError(method=METHOD_LOGIN)
 
 
 def _granted(reply: JsonObject) -> JsonObject:
@@ -392,7 +419,9 @@ class TapoKasaPassthroughTransport(TapoKasaTransport):
         That form can be replayed, so it is never sent to a device known to
         speak the secure login, by the generation recorded when the device
         was identified or opened an earlier session, or by the schemes its
-        reply lists.
+        reply lists. A challenge without its nonce or its proof is the one of
+        a login another one crossed: nothing derived from the password is
+        sent in answer.
         """
         username, password = self._credentials.username, self._credentials.password
         account: JsonObject = {
@@ -405,11 +434,11 @@ class TapoKasaPassthroughTransport(TapoKasaTransport):
                 "data"
             )
         )
-        if (
-            (code := reply.get(KEY_ERROR_CODE)) == CODE_INVALID_NONCE
-            and isinstance(nonce := data.get("nonce"), str)
-            and isinstance(confirm := data.get("device_confirm"), str)
-        ):
+        if (code := reply.get(KEY_ERROR_CODE)) == CODE_INVALID_NONCE:
+            if (nonce := as_text(data.get("nonce"))) is None or (
+                confirm := as_text(data.get("device_confirm"))
+            ) is None:
+                raise _crossed("first request")
             return await self._async_secure_login(account, cnonce, nonce, confirm)
         if (
             code == CODE_SESSION_EXPIRED
@@ -436,41 +465,22 @@ class TapoKasaPassthroughTransport(TapoKasaTransport):
     ) -> _Channel:
         """Answer the challenge of a device and return the encrypted session.
 
-        The proof of the device is its digest of both nonces around the
-        password hash, followed by the nonces. A proof that matches no form
-        of the password refuses the credentials without another request.
+        A proof that matches no form of the password refuses the credentials
+        without another request. Once it matched, a digest refused for its
+        nonce is the one of a login another one crossed.
         """
-        password = self._credentials.password
-        if (
-            match := next(
-                (
-                    (hashed, proof)
-                    for form in _HASH_FORMS
-                    if (
-                        proof := sha256_hex(
-                            cnonce + (hashed := form(password, upper=True)) + nonce,
-                            upper=True,
-                        )
-                    )
-                    + nonce
-                    + cnonce
-                    == confirm
-                ),
-                None,
-            )
-        ) is None:
-            raise TapoKasaAuthError(method=METHOD_LOGIN)
-        hashed, proof = match
-        result = _granted(
-            await self._async_exchange(
-                account
-                | {
-                    "digest_passwd": sha256_hex(hashed + cnonce + nonce, upper=True)
-                    + cnonce
-                    + nonce
-                }
-            )
+        hashed, proof = _matched(self._credentials.password, cnonce, nonce, confirm)
+        reply = await self._async_exchange(
+            account
+            | {
+                "digest_passwd": sha256_hex(hashed + cnonce + nonce, upper=True)
+                + cnonce
+                + nonce
+            }
         )
+        if reply.get(KEY_ERROR_CODE) == CODE_INVALID_NONCE:
+            raise _crossed("digest")
+        result = _granted(reply)
         if type(start := result.get("start_seq")) is not int:
             raise TapoKasaResponseError
         key, vector = (

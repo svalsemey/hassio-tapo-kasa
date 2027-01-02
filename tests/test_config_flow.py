@@ -33,6 +33,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaCompatibilityError,
     TapoKasaConnectionError,
     TapoKasaCredentials,
+    TapoKasaCrossedLoginError,
     TapoKasaDeviceError,
     TapoKasaDeviceKind,
     TapoKasaDialect,
@@ -132,7 +133,7 @@ from .wire_discovery import (
     DiscoveryWire,
 )
 from .wire_klap import HANDSHAKE1, HANDSHAKE2, HTML_PAGE, KlapWire
-from .wire_passthrough import HOST, PASSWORD, PassthroughWire
+from .wire_passthrough import HOST, PASSWORD, PassthroughWire, WireStep
 from .wire_tpap import FRAME, Status, TpapWire
 
 pytestmark = pytest.mark.usefixtures("mock_setup_entry", "stream_check")
@@ -231,6 +232,13 @@ FAILURE_KEYS: Final = [
     ),
     pytest.param(
         TapoKasaAuthError(code=-1501), "invalid_auth", "invalid_auth", {}, id="auth"
+    ),
+    pytest.param(
+        TapoKasaCrossedLoginError(method="login"),
+        "cannot_connect",
+        "login_crossed",
+        {},
+        id="login_crossed",
     ),
     pytest.param(
         TapoKasaLockoutError(seconds=SUSPENSION),
@@ -1042,7 +1050,8 @@ def test_client_failure_keys(
     as reasons to drop a device announced on the network as well. A scheme
     announced at login tells a device that moved to another login scheme,
     whereas during the identification it names a scheme the client does not
-    drive.
+    drive. The identification opens no session, so that no other login
+    crosses one of its own.
     """
     flow = config_flow.TapoKasaConfigFlow()
     for at_login, key in ((False, identification), (True, login)):
@@ -1206,6 +1215,30 @@ async def test_cloud_password_failure(
     result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
     assert result["step_id"] == "stream"
     assert result["description_placeholders"] == {"host": HOST}
+
+
+@pytest.mark.parametrize("step", WireStep)
+async def test_cloud_password_login_crossed(
+    hass: HomeAssistant, camera_wire: PassthroughWire, step: WireStep
+) -> None:
+    """Test a login another client crosses, then the same password sent again.
+
+    The form tells that the password is not in question, and nothing keeps
+    the next submission from logging in.
+    """
+    result = await _async_identify(hass, await _async_start(hass), {CONF_HOST: HOST})
+    camera_wire.cross(step)
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "cloud_password"
+    assert result["errors"] == {"base": "login_crossed"}
+    assert result["description_placeholders"] == {"host": HOST}
+    assert camera_wire.granted == 0
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    assert result["step_id"] == "stream"
+    assert camera_wire.granted == 1
 
 
 @pytest.mark.parametrize(
@@ -2533,6 +2566,30 @@ async def test_reauth(
     assert entry.data == entry_data(fake_device, encryption)
 
 
+@pytest.mark.parametrize("step", WireStep)
+async def test_reauth_login_crossed(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    fake_device: FakeDevice,
+    camera_wire: PassthroughWire,
+    step: WireStep,
+) -> None:
+    """Test a reauthentication another client logs in during, then the same password."""
+    entry = _update(hass, mock_config_entry, password="expired-password")
+    result = _translated(await entry.start_reauth_flow(hass))
+    camera_wire.cross(step)
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "login_crossed"}
+
+    result = await _async_submit(hass, result, {CONF_PASSWORD: PASSWORD})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data == _camera_data(fake_device)
+
+
 async def test_logins_store_the_identity_of_the_device(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -2972,6 +3029,34 @@ async def test_reconfigure_host_offers_forwarded_port(
         get_schema_suggested_value(result["data_schema"].schema, CONF_PORT)
         == FORWARDED_PORT
     )
+
+
+@pytest.mark.parametrize("step", WireStep)
+async def test_reconfigure_host_login_crossed(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    step: WireStep,
+) -> None:
+    """Test a reconfiguration another client logs in during, then the same address again.
+
+    The identification sends the first request of a login too, which tells a
+    camera whether or not its challenge holds a proof.
+    """
+    entry = _update(hass, mock_config_entry, host=FORMER_HOST)
+    result = _translated(await entry.start_reconfigure_flow(hass))
+    camera_wire.cross(step, 2)
+
+    result = await _async_identify(hass, result, {CONF_HOST: HOST})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure_host"
+    assert result["errors"] == {"base": "login_crossed"}
+    assert entry.data[CONF_HOST] == FORMER_HOST
+
+    result = await _async_identify(hass, result, {CONF_HOST: HOST})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == HOST
 
 
 async def test_reconfigure_host_failure(

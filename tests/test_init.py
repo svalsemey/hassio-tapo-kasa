@@ -137,7 +137,7 @@ from .wire_discovery import (
     DiscoveryWire,
 )
 from .wire_klap import HANDSHAKE1, HTML_PAGE, KlapWire
-from .wire_passthrough import HOST, PASSWORD, PassthroughWire
+from .wire_passthrough import HOST, PASSWORD, PassthroughWire, WireStep
 from .wire_tpap import REGISTER, TpapWire
 
 # Functions of the integration that identify a device again, in full or by
@@ -1613,6 +1613,38 @@ async def test_setup_closes_connection_when_first_read_fails(
 
     assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
     close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("step", WireStep)
+async def test_setup_recovers_from_crossed_logins(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    camera_wire: PassthroughWire,
+    step: WireStep,
+) -> None:
+    """Test a setup each login of which another client crosses, then the next one.
+
+    The password is not in question: Home Assistant tries the setup again by
+    itself, and no reauthentication is asked for. It leaves the device alone
+    for half a minute first, so that the logins do not add up to a suspension.
+    """
+    camera_wire.cross(step, ATTEMPTS)
+    states = entered_states(mock_config_entry)
+    await setup_integration(hass, mock_config_entry)
+    assert states == SETUP_RETRIED
+    assert mock_config_entry.error_reason_translation_key == "login_crossed"
+    assert mock_config_entry.error_reason_translation_placeholders == {}
+    assert camera_wire.granted == 0
+    logins = len(camera_wire.logins)
+
+    await advance(hass, freezer, timedelta(seconds=29))
+    assert states == SETUP_RETRIED
+    assert len(camera_wire.logins) == logins
+
+    await advance(hass, freezer, timedelta(seconds=2))
+    assert states == SETUP_RETRIED + SETUP_LOADED
+    assert not flow_sources(hass)
 
 
 async def test_setup_waits_for_suspended_logins(

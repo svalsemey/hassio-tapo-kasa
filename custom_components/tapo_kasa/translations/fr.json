@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "L'appareil a renvoyé une réponse inexploitable"
     },
+    "login_crossed": {
+      "message": "L'appareil n'a pas terminé la connexion, le plus souvent parce qu'une autre application se connectait au même moment. Si cela se répète, fermez les autres applications qui utilisent cet appareil"
+    },
     "login_suspended": {
       "message": "L'appareil a suspendu les connexions après trop de tentatives échouées, prochaine tentative dans {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "L'appareil a refusé les identifiants. Vérifiez qu'il s'agit bien de ceux de votre compte TP-Link, et non d'un compte de caméra, et, pour une caméra, une sonnette ou un hub, que la compatibilité avec les services tiers est activée dans l'application Tapo",
       "invalid_host": "Saisissez une adresse IP ou un nom d'hôte valide",
       "invalid_stream_auth": "L'appareil a refusé le compte de la caméra, vérifiez son nom d'utilisateur et son mot de passe : ce sont ceux créés sous Paramètres avancés > Compte de la caméra, et non ceux de votre compte TP-Link",
+      "login_crossed": "L'appareil n'a pas terminé la connexion, le plus souvent parce qu'une autre application se connectait au même moment. Cela ne veut pas dire que votre mot de passe est faux. Fermez l'application Tapo et toute autre application qui utilise cet appareil, attendez quelques secondes, puis réessayez",
       "login_scheme": "L'appareil est passé à une autre méthode de connexion, par exemple après une mise à jour du micrologiciel, et a également refusé la connexion avec celle-ci. Assurez-vous que l'intégration est à jour, puis saisissez de nouveau l'adresse de l'appareil pour relancer son identification",
       "stream_locked": "L'appareil a refusé la connexion, et a peut-être verrouillé sa vidéo après trop de tentatives échouées. Arrêtez tout autre programme qui utilise un mauvais mot de passe pour le compte de la caméra, redémarrez l'appareil, puis réessayez",
       "third_party_compatibility": "L'appareil refuse les applications locales. Pendant que l'appareil est en ligne, ouvrez Moi > Services tiers dans l'application Tapo et activez l'option Compatibilité tierce, ou désactivez-la puis réactivez-la si elle est déjà activée, puis réessayez. Redémarrez l'appareil s'il refuse toujours",

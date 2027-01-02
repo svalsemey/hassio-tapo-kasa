@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Enheden returnerede et svar, der ikke kan bruges"
     },
+    "login_crossed": {
+      "message": "Enheden gennemførte ikke loginet, oftest fordi en anden app loggede ind i samme øjeblik. Hvis det bliver ved med at ske, skal du lukke de andre apps, der bruger denne enhed"
+    },
     "login_suspended": {
       "message": "Enheden har spærret for login efter for mange mislykkede forsøg, næste forsøg om {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Enheden afviste loginoplysningerne. Kontrollér, at det er oplysningerne til din TP-Link-konto og ikke til en kamerakonto, og, for et kamera, en dørklokke eller en hub, at kompatibilitet med tredjeparter er slået til i Tapo-appen",
       "invalid_host": "Angiv en gyldig IP-adresse eller et gyldigt værtsnavn",
       "invalid_stream_auth": "Enheden afviste kamerakontoen, kontrollér brugernavn og adgangskode: Det er dem, der er oprettet under Avancerede indstillinger > Kamerakonto, ikke dem til din TP-Link-konto",
+      "login_crossed": "Enheden gennemførte ikke loginet, oftest fordi en anden app loggede ind i samme øjeblik. Det betyder ikke, at din adgangskode er forkert. Luk Tapo-appen og alle andre apps, der bruger denne enhed, vent et par sekunder, og prøv igen",
       "login_scheme": "Enheden er skiftet til en anden loginmetode, for eksempel efter en firmwareopdatering, og afviste også login med den. Sørg for, at integrationen er opdateret, og angiv derefter enhedens adresse igen, så den identificeres på ny",
       "stream_locked": "Enheden afviste forbindelsen og har muligvis spærret sin video efter for mange mislykkede loginforsøg. Stop ethvert andet program, der bruger en forkert adgangskode til kamerakontoen, genstart enheden, og prøv igen",
       "third_party_compatibility": "Enheden afviser lokale programmer. Slå Kompatibilitet med tredjeparter til i Tapo-appen under Mig > Tredjepartstjenester, mens enheden er online, eller slå den fra og til igen, hvis den allerede er slået til, og prøv derefter igen. Genstart enheden, hvis den stadig afviser",

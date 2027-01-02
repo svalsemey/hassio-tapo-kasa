@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Zařízení vrátilo odpověď, kterou nelze použít"
     },
+    "login_crossed": {
+      "message": "Zařízení nedokončilo přihlášení, nejčastěji proto, že se ve stejnou chvíli přihlašovala jiná aplikace. Pokud se to opakuje, zavřete ostatní aplikace, které toto zařízení používají"
+    },
     "login_suspended": {
       "message": "Zařízení po příliš mnoha neúspěšných pokusech pozastavilo přihlašování, další pokus za {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Zařízení odmítlo přihlašovací údaje. Zkontrolujte, zda jde o údaje vašeho účtu TP-Link, nikoli účtu kamery, a u kamery, zvonku nebo hubu také to, zda je v aplikaci Tapo povolena kompatibilita s produkty třetích stran",
       "invalid_host": "Zadejte platnou IP adresu nebo název hostitele",
       "invalid_stream_auth": "Zařízení odmítlo účet kamery, zkontrolujte jeho uživatelské jméno a heslo: jsou to údaje vytvořené v části Pokročilé nastavení > Účet kamery, nikoli údaje vašeho účtu TP-Link",
+      "login_crossed": "Zařízení nedokončilo přihlášení, nejčastěji proto, že se ve stejnou chvíli přihlašovala jiná aplikace. Neznamená to, že je vaše heslo nesprávné. Zavřete aplikaci Tapo a všechny ostatní aplikace, které toto zařízení používají, počkejte několik sekund a zkuste to znovu",
       "login_scheme": "Zařízení přešlo na jiný způsob přihlašování, například po aktualizaci firmwaru, a odmítlo přihlášení i tímto způsobem. Ujistěte se, že je integrace aktuální, a poté znovu zadejte adresu zařízení, aby bylo znovu identifikováno",
       "stream_locked": "Zařízení odmítlo připojení a po příliš mnoha neúspěšných přihlášeních možná zablokovalo své video. Ukončete každý jiný program, který pro účet kamery používá nesprávné heslo, restartujte zařízení a zkuste to znovu",
       "third_party_compatibility": "Zařízení odmítá místní aplikace. V aplikaci Tapo, když je zařízení online, zapněte kompatibilitu s produkty třetích stran v nabídce Já > Služby třetích stran, nebo ji vypněte a znovu zapněte, pokud už zapnutá je, a poté to zkuste znovu. Pokud zařízení stále odmítá, restartujte ho",

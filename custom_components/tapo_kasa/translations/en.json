@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "The device returned an answer that cannot be used"
     },
+    "login_crossed": {
+      "message": "The device did not finish the login, most often because another app was logging in at the same moment. If it keeps happening, close the other apps that use this device"
+    },
     "login_suspended": {
       "message": "The device suspended logins after too many failed attempts, next attempt in {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "The device refused the credentials. Check that they are those of your TP-Link account, not of a camera account, and, for a camera, a doorbell or a hub, that third-party compatibility is enabled in the Tapo app",
       "invalid_host": "Enter a valid IP address or hostname",
       "invalid_stream_auth": "The device refused the camera account, check its username and password: they are the ones created under Advanced settings > Camera account, not those of your TP-Link account",
+      "login_crossed": "The device did not finish the login, most often because another app was logging in at the same moment. This does not mean that your password is wrong. Close the Tapo app and any other app that uses this device, wait a few seconds, then try again",
       "login_scheme": "The device moved to another login scheme, for example after a firmware update, and refused the login with it as well. Make sure the integration is up to date, then enter the address of the device again so that it is identified anew",
       "stream_locked": "The device turned the connection down, and may have locked its video after too many failed logins. Stop any other program that uses a wrong password for the camera account, restart the device, then try again",
       "third_party_compatibility": "The device turns local applications away. In the Tapo app, with the device online, turn Third-Party Compatibility on under Me > Third-Party Services, or off and on again if it is already on, then try again. Restart the device if it still refuses",

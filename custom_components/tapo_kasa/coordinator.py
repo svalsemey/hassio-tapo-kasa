@@ -153,7 +153,7 @@ from .failures import (
     TapoKasaTranslation,
     credentials_refused,
     error_translation,
-    lockout_delay,
+    retry_delay,
     transient,
     translation,
 )
@@ -932,7 +932,8 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         other failure is raised, and Home Assistant logs that the device
         became unavailable, once. The age is taken when the refresh started,
         since one that runs out of time ends well after the interval of a
-        device read every few seconds. A mains powered device reached
+        device read every few seconds. Suspended or crossed logins put the
+        next refresh off, as retry_delay tells. A mains powered device reached
         directly that has not answered at all for hours raises its repair
         issue; a battery powered one sleeps most of the time, which is no
         problem.
@@ -967,7 +968,10 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
             self.last_exception = err
             return self.data
         raise UpdateFailed(
-            **error_translation(err), retry_after=lockout_delay(err)
+            **error_translation(err),
+            retry_after=retry_delay(
+                err, _refresh_interval(self.device).total_seconds()
+            ),
         ) from err
 
     @callback

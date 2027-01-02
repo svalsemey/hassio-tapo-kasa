@@ -34,8 +34,10 @@ expire() makes the device forget the session, and displace() gives it other
 keys, as a login from elsewhere does. fail() and fail_login() queue what the
 next requests of a session, or of a login, are answered with instead of being
 handled: a (status, body) pair, an exception raised in place of the exchange,
-or None to handle the request normally. sealed() builds the reply that
-carries any bytes encrypted with the keys of the session.
+or None to handle the request normally. cross() makes another client log in
+while each of the next logins is under way, which the device then does not
+let go on. sealed() builds the reply that carries any bytes encrypted with
+the keys of the session.
 
 Everything received is kept for the assertions: logins holds the parameters
 of the login requests and login_replies what they were answered, requests
@@ -105,6 +107,21 @@ NO_DISCOVER: Final = {"error_code": -40210}
 # Code of a login request the device takes as missing parameters.
 CODE_MISSING_PARAMS: Final = -40211
 
+# Answer to the first request of a secure login another login crosses: a
+# challenge that leaves out the proof that the device knows the password.
+UNPROVEN_CHALLENGE: Final = {
+    "error_code": -40413,
+    "result": {
+        "data": {
+            "code": -40401,
+            "encrypt_type": ["3"],
+            "key": _UNUSED["key"],
+            "nonce": NONCE,
+            "device_confirm": "",
+        }
+    },
+}
+
 # What a queued item answers a request with: a status and a body, an
 # exception raised in place of the exchange, or None to handle the request.
 type WireReply = tuple[int, JsonObject | bytes] | Exception | None
@@ -121,6 +138,15 @@ class WireMode(StrEnum):
     INLINE = "inline"
     # Inside the envelope, encrypted with a key the client does not have.
     GARBLED = "garbled"
+
+
+class WireStep(StrEnum):
+    """Request of a secure login another login crosses, as the client names it."""
+
+    # The one that names the account, answered without a usable proof.
+    ACCOUNT = "first request"
+    # The one that proves the password, refused for a nonce no longer current.
+    DIGEST = "digest"
 
 
 class WireRequest(NamedTuple):
@@ -216,6 +242,7 @@ class PassthroughWire:
         self._md5 = md5_hex(password, upper=True)
         self._login_script = deque[WireReply]()
         self._script = deque[WireReply]()
+        self._crossings = 0
         self._cnonce: str | None = None
         self._stok: str | None = None
         self._keys: WireKeys | None = None
@@ -244,6 +271,13 @@ class PassthroughWire:
     def fail_login(self, *replies: WireReply) -> None:
         """Queue what the next requests of a login are answered with."""
         self._login_script.extend(replies)
+
+    def cross(self, step: WireStep, times: int = 1) -> None:
+        """Make another login cross each of the next secure logins at a step."""
+        if step is WireStep.DIGEST:
+            self._crossings += times
+        else:
+            self.fail_login(*[(200, UNPROVEN_CHALLENGE)] * times)
 
     def expire(self) -> None:
         """Make the device forget the session it granted."""
@@ -333,6 +367,12 @@ class PassthroughWire:
             if (cnonce := params.get("cnonce")) is None:
                 return {"error_code": CODE_MISSING_PARAMS}
             self._cnonce = cnonce
+            nonce = self.nonce
+            if self._crossings:
+                # The challenge given to the other client takes the place of
+                # this one, whose nonce the device no longer takes.
+                self._crossings -= 1
+                self.nonce = nonce[::-1]
             return {
                 "error_code": -40413,
                 "result": {
@@ -340,11 +380,11 @@ class PassthroughWire:
                         "code": -40413,
                         "encrypt_type": ["3"],
                         "key": _UNUSED["key"],
-                        "nonce": self.nonce,
+                        "nonce": nonce,
                         "device_confirm": sha256_hex(
-                            cnonce + self.hashed + self.nonce, upper=True
+                            cnonce + self.hashed + nonce, upper=True
                         )
-                        + self.nonce
+                        + nonce
                         + cnonce,
                     }
                 },

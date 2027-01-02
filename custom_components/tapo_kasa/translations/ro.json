@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Dispozitivul a returnat un răspuns care nu poate fi folosit"
     },
+    "login_crossed": {
+      "message": "Dispozitivul nu a finalizat autentificarea, cel mai adesea pentru că o altă aplicație se autentifica în același moment. Dacă se repetă, închide celelalte aplicații care folosesc acest dispozitiv"
+    },
     "login_suspended": {
       "message": "Dispozitivul a suspendat autentificările după prea multe încercări eșuate, următoarea încercare peste {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Dispozitivul a refuzat datele de autentificare. Verifică dacă sunt cele ale contului tău TP-Link, nu ale contului camerei, și, pentru o cameră, o sonerie sau un hub, dacă este activată compatibilitatea cu terțe părți în aplicația Tapo",
       "invalid_host": "Introdu o adresă IP sau un nume de gazdă valid",
       "invalid_stream_auth": "Dispozitivul a refuzat contul camerei, verifică numele de utilizator și parola: sunt cele create la Setări avansate > Contul camerei, nu cele ale contului tău TP-Link",
+      "login_crossed": "Dispozitivul nu a finalizat autentificarea, cel mai adesea pentru că o altă aplicație se autentifica în același moment. Asta nu înseamnă că parola ta este greșită. Închide aplicația Tapo și orice altă aplicație care folosește acest dispozitiv, așteaptă câteva secunde, apoi încearcă din nou",
       "login_scheme": "Dispozitivul a trecut la o altă metodă de autentificare, de exemplu după o actualizare de firmware, și a refuzat autentificarea și cu aceasta. Asigură-te că integrarea este actualizată, apoi introdu din nou adresa dispozitivului pentru ca acesta să fie identificat din nou",
       "stream_locked": "Dispozitivul a refuzat conexiunea și este posibil să își fi blocat fluxul video după prea multe autentificări eșuate. Oprește orice alt program care folosește o parolă greșită pentru contul camerei, repornește dispozitivul, apoi încearcă din nou",
       "third_party_compatibility": "Dispozitivul respinge aplicațiile locale. În aplicația Tapo, cu dispozitivul online, activează Compatibilitatea cu terțe părți din Eu > Servicii terțe sau, dacă este deja activată, dezactiveaz-o și activeaz-o din nou, apoi încearcă din nou. Repornește dispozitivul dacă refuză în continuare",

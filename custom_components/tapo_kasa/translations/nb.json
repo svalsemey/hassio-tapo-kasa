@@ -725,6 +725,9 @@
     "invalid_response": {
       "message": "Enheten returnerte et svar som ikke kan brukes"
     },
+    "login_crossed": {
+      "message": "Enheten fullførte ikke påloggingen, som oftest fordi en annen app logget på i samme øyeblikk. Hvis det fortsetter å skje, lukker du de andre appene som bruker denne enheten"
+    },
     "login_suspended": {
       "message": "Enheten har sperret pålogging etter for mange mislykkede forsøk, neste forsøk om {minutes} min"
     },
@@ -1072,6 +1075,7 @@
       "invalid_auth": "Enheten avviste påloggingsinformasjonen. Kontroller at det er informasjonen til TP-Link-kontoen din, ikke til en kamerakonto, og, for et kamera, en dørklokke eller en hub, at kompatibilitet med tredjeparter er slått på i Tapo-appen",
       "invalid_host": "Skriv inn en gyldig IP-adresse eller et gyldig vertsnavn",
       "invalid_stream_auth": "Enheten avviste kamerakontoen, kontroller brukernavnet og passordet: Det er de som ble opprettet under Avanserte innstillinger > Kamerakonto, ikke de til TP-Link-kontoen din",
+      "login_crossed": "Enheten fullførte ikke påloggingen, som oftest fordi en annen app logget på i samme øyeblikk. Det betyr ikke at passordet ditt er feil. Lukk Tapo-appen og alle andre apper som bruker denne enheten, vent noen sekunder, og prøv igjen",
       "login_scheme": "Enheten har gått over til en annen påloggingsmetode, for eksempel etter en fastvareoppdatering, og avviste påloggingen også med den. Sørg for at integrasjonen er oppdatert, og skriv deretter inn adressen til enheten på nytt, slik at den identifiseres på nytt",
       "stream_locked": "Enheten avviste tilkoblingen og kan ha sperret videoen sin etter for mange mislykkede pålogginger. Stopp alle andre programmer som bruker feil passord for kamerakontoen, start enheten på nytt, og prøv igjen",
       "third_party_compatibility": "Enheten avviser lokale programmer. Slå på Kompatibilitet med tredjeparter i Tapo-appen under Meg > Tredjepartstjenester mens enheten er tilkoblet, eller slå den av og på igjen hvis den allerede er på, og prøv deretter på nytt. Start enheten på nytt hvis den fortsatt avviser",

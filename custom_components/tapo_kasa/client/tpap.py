@@ -703,16 +703,16 @@ class TapoKasaTpapTransport(TapoKasaTransport):
         failure is raised: nothing can be concluded from it about the
         passcode. A device that accepts the proof but fails its own
         confirmation does not hold the password either, which is reported as
-        refused credentials. A register answer that names settings the
-        client does not know ends the login before any proof. A camera that
-        refuses the register itself as missing parameters, the code by which
-        cameras turn the older login down while their third-party
-        compatibility setting is not applied to them, or as invalid
-        arguments, raises TapoKasaCompatibilityError, which points to that
-        setting. A camera whose setting is off takes the register and
-        refuses the proof, as it refuses a wrong password, so that refusal
-        is returned like any other. The exchange is computed in a worker
-        thread.
+        refused credentials; one that leaves it empty gives an answer that
+        cannot be used. A register answer that names settings the client does
+        not know ends the login before any proof. A camera that refuses the
+        register itself as missing parameters, the code by which cameras turn
+        the older login down while their third-party compatibility setting is
+        not applied to them, or as invalid arguments, raises
+        TapoKasaCompatibilityError, which points to that setting. A camera
+        whose setting is off takes the register and refuses the proof, as it
+        refuses a wrong password, so that refusal is returned like any other.
+        The exchange is computed in a worker thread.
         """
         try:
             register = await self._async_step(
@@ -752,7 +752,8 @@ class TapoKasaTpapTransport(TapoKasaTransport):
         except (KeyError, TypeError, ValueError) as err:
             raise TapoKasaResponseError from err
         if not (
-            (token := as_text(share.get("stok")))
+            confirmation
+            and (token := as_text(share.get("stok")))
             and type(start := share.get("start_seq")) is int
         ):
             raise TapoKasaResponseError

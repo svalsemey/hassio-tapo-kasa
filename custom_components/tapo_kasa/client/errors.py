@@ -18,11 +18,12 @@ request only and a request sent again too soon each have their own class,
 so that none of them is taken for a lost session or for a device the client
 cannot handle.
 
-Two failures tell that a request ran nothing on the device, which makes it
+Three failures tell that a request ran nothing on the device, which makes it
 safe to send again, a write included: a connection the device refused to
-open, and a request it turned down for a session it no longer knows, in a
-way that leaves no doubt about it. Each has its own class, beneath the
-failures of the connection and the lost sessions respectively.
+open, a request it turned down for a session it no longer knows, in a way
+that leaves no doubt about it, and a login another one crossed, before the
+request was sent. Each has its own class, beneath the failures of the
+connection for the first and the lost sessions for the others.
 """
 
 from typing import ClassVar, Final, override
@@ -169,6 +170,19 @@ class TapoKasaSessionLostError(TapoKasaRetryableError):
     """
 
     _text = "Session no longer known by the device"
+
+
+class TapoKasaCrossedLoginError(TapoKasaSessionLostError):
+    """Report a login the device did not let go on, as when another one crosses it.
+
+    The device answered without the proof that it knows the password, or
+    refused the digest after a proof that matched, as it does when another
+    client logs in meanwhile. Neither tells anything about the password, and
+    the request that needed the session was not sent yet, so that even a
+    write can be sent again after a new login.
+    """
+
+    _text = "Login crossed by another one on the device"
 
 
 class TapoKasaRateError(TapoKasaRetryableError):

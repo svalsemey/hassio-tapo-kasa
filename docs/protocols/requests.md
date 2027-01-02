@@ -646,7 +646,7 @@ as any other failure (see [Lists](#lists)).
 | `-40405` … `-40409` | Factory state, out of limit, other error, system blocked, nonce expired | Camera login | Refused method. |
 | `-40411`, `-60502` | Account name refused. Both come inside `result.data.code` of an outer `-40401`. The secure login refuses a name other than `admin`: a C200 (hardware 3.0, firmware 1.3.15) with `-40411` and `encrypt_type: ["1","2"]`, an H200 or an H500 with `-60502` and no `encrypt_type`. Unconfirmed: a D235 on 1.2.2 accepted the e-mail address and refused `admin` | Camera login | Authentication failure; the integration always logs in as `admin`. |
 | `-40412` | HomeKit login failed | Login | Authentication failure. |
-| `-40413` | Invalid nonce; also the challenge of the secure camera login | Camera | On a session, lost before the request ran (`SESSION_CODES`): new session, query again, a write once; challenge during a login. |
+| `-40413` | Invalid nonce; also the challenge of the secure camera login | Camera | On a session, lost before the request ran (`SESSION_CODES`): new session, query again, a write once. During a login, the challenge, or a login that another one crossed when it comes without the proof of the device or in answer to the digest: see [Crossed logins](camera-channel.md#crossed-logins). |
 | `-40414` | Login needs the local password | Camera login | Refused method. |
 | `-40418` | TPAP authentication failed; on a frame, a token that expired | `pake_share`, TPAP frame | At `pake_share`: proof refused (next passcode form, then authentication failure). On a frame refused in clear text: session lost before the request ran (`TapoKasaSessionLostError`), new session, query again, a write once. |
 | `-40420` | TPAP tag signature check failed | TPAP frame | Session lost before the request ran (`TapoKasaSessionLostError`): new session, query again, a write once. |
@@ -1164,7 +1164,7 @@ Implemented.
 | Failure of an attempt | Session | Pause | Next |
 |---|---|---|---|
 | `TapoKasaRateError` (`-40109`) | Kept | 1 s | Sent again once, read or write; a second one is raised. |
-| `TapoKasaSessionLostError` (a session the device refused before running the request) | Forgotten | 1 s | A read with attempts left: again on a new session. A write: sent again once on a new session, whatever its attempts. |
+| `TapoKasaSessionLostError` (a session the device refused before running the request) and its subclass `TapoKasaCrossedLoginError` (a login another one crossed, before the request was sent) | Forgotten | 1 s | A read with attempts left: again on a new session. A write: sent again once on a new session, whatever its attempts. |
 | Any other `TapoKasaRetryableError` (lost session) | Forgotten | 1 s | A read with attempts left: again on a new session. A write: raised. |
 | `TapoKasaTimeoutError` of a query to the device itself | Forgotten | 1 s | As for a lost session. |
 | `TapoKasaTimeoutError` of a relayed query | Kept | — | Raised: the parent was waiting for its child. |
@@ -1178,8 +1178,9 @@ Implemented.
   request sent too soon apart.
 - A write is sent again only after an answer that shows the device ran
   nothing of it: `-40109`, a session the device turned down before running
-  the request (`TapoKasaSessionLostError`, once, on a new session), and a
-  connection the device refused to open (`TapoKasaRefusedError`). Any other
+  the request or never opened because another login crossed its own
+  (`TapoKasaSessionLostError`, once, on a new session), and a connection
+  the device refused to open (`TapoKasaRefusedError`). Any other
   failure may come after the device ran it: a write is never sent again
   after HTTP 500 without a code, an answer that cannot be read, a time
   limit reached or a connection that broke once the request was written.
@@ -1282,7 +1283,9 @@ Implemented.
   refused with `-64303` is sent again once after `cruiseStop`
   (`{"motor":{"cruise_stop":{}}}`, `STOP_PATROL`). Implemented.
 - **Coordinator.** A failed refresh raises `UpdateFailed` with the translation
-  of the failure (`retry_after` set for a lockout); refused credentials raise
+  of the failure (`retry_after` set for a lockout and for a login another one
+  crossed, see [Crossed logins](camera-channel.md#crossed-logins)); refused
+  credentials raise
   `ConfigEntryAuthFailed`; a device that refuses its stored login scheme
   (`TapoKasaUnsupportedError` with a scheme, `TapoKasaCompatibilityError`)
   schedules one reload of the loaded entry, which identifies it again (see

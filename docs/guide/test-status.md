@@ -191,6 +191,11 @@ details.
   these models, once with the right account and once with a wrong one, with
   debug logging on, would confirm it.
   Details: [setting the clock](../devices/cameras/system.md#setting-the-clock).
+- Unconfirmed: at which request of its login a camera or a camera hub stops
+  when another client logs in at the same moment. With debug logging on, the
+  line *Login crossed by another one on the device, at its …* would tell: it
+  ends with *first request* or *digest*.
+  Details: [crossed logins](../protocols/camera-channel.md#crossed-logins).
 - Unconfirmed: whether a camera hub serves the media of two of its cameras
   (stills, speaker, recordings) at the same time; the integration opens one
   media connection per camera for its stills and recordings, and another

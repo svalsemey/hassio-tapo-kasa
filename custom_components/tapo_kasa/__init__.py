@@ -180,7 +180,7 @@ from .failures import (
     TapoKasaTranslation,
     credentials_refused,
     error_translation,
-    lockout_delay,
+    retry_delay,
     translation,
 )
 from .handover import (
@@ -537,7 +537,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
             **error_translation(err),
             retry_after=_COMPATIBILITY_RETRY
             if isinstance(err, TapoKasaCompatibilityError)
-            else lockout_delay(err),
+            else retry_delay(err),
         ) from err
     entry.async_on_unload(device.async_close)
     async_follow_reachability(hass, None, entry_id=entry.entry_id, name=entry.title)

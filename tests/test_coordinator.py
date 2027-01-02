@@ -34,6 +34,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaChildOfflineError,
     TapoKasaCompatibilityError,
     TapoKasaConnectionError,
+    TapoKasaCrossedLoginError,
     TapoKasaDevice,
     TapoKasaDeviceError,
     TapoKasaDeviceKind,
@@ -49,6 +50,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaQuery,
     TapoKasaResponseError,
     TapoKasaRetryableError,
+    TapoKasaSessionLostError,
     TapoKasaStreamBusyError,
     TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
@@ -61,6 +63,7 @@ from custom_components.tapo_kasa.client.const import (
     DEFAULT_TIMEOUT,
     LOCKOUT_DELAY,
 )
+from custom_components.tapo_kasa.client.crypto import sha256_hex
 from custom_components.tapo_kasa.client.transport import suspend
 from custom_components.tapo_kasa.const import (
     BATTERY_UPDATE_INTERVAL,
@@ -87,6 +90,7 @@ from custom_components.tapo_kasa.failures import (
     credentials_refused,
     error_translation,
     lockout_delay,
+    retry_delay,
 )
 from custom_components.tapo_kasa.handover import async_inherit
 from custom_components.tapo_kasa.hub_events import TapoKasaHubEvents
@@ -205,7 +209,7 @@ from .fake_device import (
 )
 from .wire_klap import HANDSHAKE1, HANDSHAKE2, REQUEST, KlapWire
 from .wire_media import JPEG, MediaWire
-from .wire_passthrough import HOST, PassthroughWire
+from .wire_passthrough import HOST, PassthroughWire, WireStep
 from .wire_tpap import REGISTER, TpapWire
 
 # Folder of the integration.
@@ -634,6 +638,19 @@ def _answer_garbage(wire: PassthroughWire, device: FakeDevice, attempts: int) ->
     wire.fail((200, b"<html></html>"))
 
 
+def _cross_login(
+    wire: PassthroughWire, device: FakeDevice, attempts: int, *, step: WireStep
+) -> None:
+    """Make another client end the session, then cross the logins that follow.
+
+    Such a client uses the device at the same time: its login ends the
+    session, which takes the repeat of a query, and the login that follows
+    meets another one.
+    """
+    wire.expire()
+    wire.cross(step, attempts)
+
+
 def _renamed(device: FakeDevice, name: str, sw_version: str) -> JsonObject:
     """Return the identity answer of a camera renamed and given a new firmware."""
     answer = device.responses["getDeviceInfo"]
@@ -928,6 +945,13 @@ def _read_uses(path: Path) -> set[tuple[str, str | None, TapoKasaQuery]]:
             None,
             False,
         ),
+        (
+            TapoKasaCrossedLoginError(method="login"),
+            "login_crossed",
+            {},
+            None,
+            False,
+        ),
         (TapoKasaConnectionError(), "cannot_connect", {}, None, False),
         (TapoKasaTimeoutError(), "cannot_connect", {}, None, False),
         (TapoKasaOtherDeviceError(), "unexpected_device", {}, None, False),
@@ -970,6 +994,36 @@ def test_error_translation(
     } == set(placeholders)
     assert lockout_delay(err) == delay
     assert credentials_refused(err) is refused
+
+
+@pytest.mark.parametrize(
+    ("err", "interval", "delay"),
+    [
+        pytest.param(TapoKasaCrossedLoginError(), timedelta(0), 30, id="setup"),
+        pytest.param(TapoKasaCrossedLoginError(), HUB_UPDATE_INTERVAL, 30, id="hub"),
+        pytest.param(TapoKasaCrossedLoginError(), UPDATE_INTERVAL, 30, id="mains"),
+        pytest.param(
+            TapoKasaCrossedLoginError(), BATTERY_UPDATE_INTERVAL, None, id="battery"
+        ),
+        pytest.param(
+            TapoKasaLockoutError(seconds=300),
+            BATTERY_UPDATE_INTERVAL,
+            300,
+            id="lockout",
+        ),
+        pytest.param(TapoKasaSessionLostError(), timedelta(0), None, id="session_lost"),
+        pytest.param(TapoKasaConnectionError(), timedelta(0), None, id="connection"),
+    ],
+)
+def test_retry_delay(
+    err: TapoKasaError, interval: timedelta, delay: int | None
+) -> None:
+    """Test the wait each failure asks for before another attempt.
+
+    A crossed login never brings the next attempt forward: a battery powered
+    device keeps its longer interval.
+    """
+    assert retry_delay(err, interval.total_seconds()) == delay
 
 
 @pytest.mark.parametrize(
@@ -1166,14 +1220,24 @@ async def test_hub_interval_follows_children(
 
 
 @pytest.mark.parametrize(
-    ("fail", "attempts", "key"),
+    ("fail", "attempts", "key", "delay"),
     [
-        (_drop_connection, (ATTEMPTS, ATTEMPTS), "cannot_connect"),
+        (_drop_connection, (ATTEMPTS, ATTEMPTS), "cannot_connect", None),
         # The session opened again after a timeout has served no query when
         # the next refresh runs out of time, so that refresh makes one attempt.
-        (_time_out, (ATTEMPTS, 1), "cannot_connect"),
-        (_answer_garbage, (1, 1), "invalid_response"),
-        (_refuse_identity, (1, 1), "invalid_params"),
+        (_time_out, (ATTEMPTS, 1), "cannot_connect", None),
+        (_answer_garbage, (1, 1), "invalid_response", None),
+        (_refuse_identity, (1, 1), "invalid_params", None),
+        *(
+            pytest.param(
+                partial(_cross_login, step=step),
+                (1, 1),
+                "login_crossed",
+                UPDATE_INTERVAL.total_seconds(),
+                id=f"login_crossed_at_its_{step.name.lower()}",
+            )
+            for step in WireStep
+        ),
     ],
 )
 @pytest.mark.parametrize(
@@ -1189,6 +1253,7 @@ async def test_update_failure(
     fail: Callable[[PassthroughWire, FakeDevice, int], None],
     attempts: tuple[int, int],
     key: str,
+    delay: float | None,
     late: timedelta,
 ) -> None:
     """Test failed refreshes in a row, then the one after them that succeeds.
@@ -1222,7 +1287,7 @@ async def test_update_failure(
     assert isinstance(coordinator.last_exception, UpdateFailed)
     assert coordinator.last_exception.translation_domain == DOMAIN
     assert coordinator.last_exception.translation_key == key
-    assert coordinator.last_exception.retry_after is None
+    assert coordinator.last_exception.retry_after == delay
     assert hass.states.get("switch.living_room_camera_led").state == STATE_UNAVAILABLE
     assert len(_coordinator_logs(caplog, logging.ERROR)) == 1
 
@@ -1263,22 +1328,37 @@ async def test_failure_long_after_last_success(
     assert hass.states.get("switch.living_room_camera_led").state == state
 
 
+@pytest.mark.parametrize(
+    ("credential", "value"),
+    [
+        pytest.param("username", "other", id="account_name"),
+        pytest.param("hashed", sha256_hex("new-password", upper=True), id="password"),
+    ],
+)
 async def test_refused_credentials_start_reauth(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     init_integration: TapoKasaConfigEntry,
     camera_wire: PassthroughWire,
+    credential: str,
+    value: str,
 ) -> None:
-    """Test a device that no longer lets the account in."""
-    (coordinator,) = init_integration.runtime_data.coordinators.values()
-    camera_wire.username = "other"
-    camera_wire.expire()
+    """Test a device that no longer lets the account in, after a single request.
 
+    A device whose password changed proves the new one in its challenge.
+    """
+    (coordinator,) = init_integration.runtime_data.coordinators.values()
+    setattr(camera_wire, credential, value)
+    camera_wire.expire()
+    logins = len(camera_wire.logins)
+
+    await advance(hass, freezer)
     await advance(hass, freezer)
 
     assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
     assert coordinator.last_exception.translation_key == "invalid_auth"
     assert flow_sources(hass) == [SOURCE_REAUTH]
+    assert len(camera_wire.logins) == logins + 1
 
 
 @pytest.mark.parametrize("fixture_name", [DEFAULT_FIXTURE, HUB_FIXTURE])
@@ -1467,6 +1547,37 @@ async def test_suspended_logins_end_for_hub_and_camera(
     # One login takes two requests: one for the challenge, one that answers it.
     assert len(camera_wire.logins) == logins + 2
     assert issue_registry.async_get_issue(DOMAIN, f"device_locked_{ENTRY_ID}") is None
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_crossed_logins_space_the_refreshes_of_a_hub(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    init_integration: TapoKasaConfigEntry,
+    camera_wire: PassthroughWire,
+) -> None:
+    """Test a hub read every few seconds while another client crosses its logins.
+
+    The first failed refresh keeps the readings and the interval. Each later
+    one leaves the hub alone for half a minute, so that its logins do not add
+    up to a suspension, until one goes through.
+    """
+    runtime = init_integration.runtime_data
+    hub = runtime.coordinators[runtime.device.info.device_id]
+    camera_wire.expire()
+    camera_wire.cross(WireStep.DIGEST, 3)
+    logins = len(camera_wire.logins)
+
+    # One login takes two requests, and the lost session took the repeat. A
+    # refresh may start a second early, as Home Assistant counts its interval
+    # from the start of the current second.
+    for wait, sent in ((5, 2), (5, 4), (28, 4), (3, 6), (28, 6), (3, 8)):
+        await advance(hass, freezer, timedelta(seconds=wait))
+        assert len(camera_wire.logins) == logins + sent
+
+    assert hub.last_update_success
+    assert hub.update_interval == HUB_UPDATE_INTERVAL
+    assert not flow_sources(hass)
 
 
 async def test_changed_login_scheme_reloads_entry(

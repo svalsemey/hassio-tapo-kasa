@@ -245,6 +245,14 @@ class TapoKasaDetectionEntityDescription(TapoKasaBinarySensorEntityDescription):
     off_delay: timedelta | None = None
     end_timeout: timedelta | None = None
 
+    def turned_on(self, snapshot: TapoKasaSnapshot) -> bool | None:
+        """Return whether the detection is turned on, None when that is not read."""
+        return (
+            None
+            if self.position is None
+            else _setting(snapshot.get(self.query, *self.position))
+        )
+
 
 # Binary sensors polled with the device, each created when the device
 # reports its state. The main state of a sensor paired with a hub is the
@@ -552,11 +560,8 @@ class TapoKasaDetectionBinarySensor(TapoKasaEntity, BinarySensorEntity):
         lenses are those listed at the connection or, after a refusal, at a
         refresh.
         """
-        description = self.entity_description
         turned_off = (
-            description.position is not None
-            and _setting(snapshot.get(description.query, *description.position))
-            is False
+            self.entity_description.turned_on(snapshot) is False
             and len(self.coordinator.device.lenses) < 2
             and not secondary_lenses(snapshot)
         )

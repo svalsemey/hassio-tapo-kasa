@@ -441,6 +441,8 @@ More in [Security and privacy](docs/guide/security-and-privacy.md).
 
 **A detection sensor shows *Unknown*.** The detection is turned off. Turn on its switch on the page of the device, such as *Motion detection* for the *Motion* sensor.
 
+**A detection is turned on, but its sensor does not show.** The sensor is disabled. Open the repair in **Settings → System → Repairs** and select **Enable these sensors**. Without a repair, [enable](#entities) the sensor yourself.
+
 **Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app, and check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
 
 **A sensor or light switch gives no event.** [Enable](#entities) its event entity, which is disabled by default.

@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "Urządzenie {name} jest nieosiągalne",
       "description": "Urządzenie {name} nie odpowiada od kilku godzin. Upewnij się, że jest włączone i podłączone do sieci oraz że jego adres się nie zmienił; jeśli się zmienił, skonfiguruj ponownie integrację z nowym adresem. Ten problem zniknie, gdy tylko urządzenie znów odpowie."
+    },
+    "detection_sensors_disabled": {
+      "title": "Czujniki wykrywania urządzenia {name} są wyłączone",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Czujniki wykrywania urządzenia {name} są wyłączone",
+            "description": "Te funkcje wykrywania urządzenia {name} są włączone, ale ich czujniki są wyłączone, dlatego Home Assistant ich nie pokazuje:\n\n{sensors}\n\nGdy włączysz czujniki, Home Assistant po około pół minucie sam ponownie wczyta urządzenie {name}, a potem je pokaże.",
+            "menu_options": {
+              "confirm": "Włącz te czujniki",
+              "ignore": "Ignoruj"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Nie ma już czujnika do włączenia. Każdy został w międzyczasie włączony lub wyłączony albo wyłączono jego wykrywanie.",
+          "issue_ignored": "Ten problem jest ignorowany. Pojawi się ponownie, jeśli wyłączysz, a potem znów włączysz jedną z tych funkcji wykrywania."
+        }
+      }
     }
   },
   "services": {

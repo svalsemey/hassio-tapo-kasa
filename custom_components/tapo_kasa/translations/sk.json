@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "Zariadenie {name} je nedostupné",
       "description": "Zariadenie {name} už niekoľko hodín neodpovedá. Uistite sa, že je zapnuté a pripojené k sieti a že sa jeho adresa nezmenila; ak áno, znova nakonfigurujte integráciu s novou adresou. Tento problém zmizne, hneď ako zariadenie opäť odpovie."
+    },
+    "detection_sensors_disabled": {
+      "title": "Snímače detekcie zariadenia {name} sú zakázané",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Snímače detekcie zariadenia {name} sú zakázané",
+            "description": "Tieto detekcie zariadenia {name} sú zapnuté, ale ich snímače sú zakázané, takže ich Home Assistant nezobrazuje:\n\n{sensors}\n\nKeď snímače povolíte, Home Assistant približne po pol minúte sám znova načíta zariadenie {name} a potom ich zobrazí.",
+            "menu_options": {
+              "confirm": "Povoliť tieto snímače",
+              "ignore": "Ignorovať"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Nezostáva žiadny snímač na povolenie. Každý bol medzitým povolený alebo zakázaný, alebo bola jeho detekcia vypnutá.",
+          "issue_ignored": "Tento problém je ignorovaný. Znova sa zobrazí, ak niektorú z týchto detekcií vypnete a znova zapnete."
+        }
+      }
     }
   },
   "services": {

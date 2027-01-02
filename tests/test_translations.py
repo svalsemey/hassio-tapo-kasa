@@ -47,7 +47,11 @@ from custom_components.tapo_kasa.client import (
 from custom_components.tapo_kasa.const import ATTR_ALARM_TIME
 from custom_components.tapo_kasa.entity import TapoKasaEventEntityDescription
 from custom_components.tapo_kasa.failures import _REFUSAL_KEYS, error_translation
-from custom_components.tapo_kasa.issues import TapoKasaIssue, async_raise_issue
+from custom_components.tapo_kasa.issues import (
+    FIXABLE_ISSUES,
+    TapoKasaIssue,
+    async_raise_issue,
+)
 from custom_components.tapo_kasa.select import (
     TapoKasaAlarmMode,
     TapoKasaAlarmSound,
@@ -965,20 +969,58 @@ def test_exception_keys() -> None:
 def test_issue_keys() -> None:
     """Test that every repair issue the code raises has its texts, and the reverse.
 
-    The title and the description together have exactly the placeholders
-    the code passes.
+    The title and the text together have exactly the placeholders the code
+    passes. The text of an issue with a fix flow is that of the menu of the flow.
     """
     raised = _raised_issues()
     assert set(TapoKasaIssue) <= raised.keys()
     assert raised.keys() == STRINGS["issues"].keys()
+    described = {
+        key: texts if key not in FIXABLE_ISSUES else texts["fix_flow"]["step"]["init"]
+        for key, texts in STRINGS["issues"].items()
+    }
     for key, placeholder_sets in raised.items():
-        texts = STRINGS["issues"][key]
-        assert texts.keys() == {"title", "description"}, key
+        title = STRINGS["issues"][key]["title"]
+        assert described[key]["title"] == title, key
         for placeholders in placeholder_sets:
             assert (
-                _placeholders(texts["title"]) | _placeholders(texts["description"])
+                _placeholders(title) | _placeholders(described[key]["description"])
                 == placeholders
             ), key
+
+
+def test_fix_flow_texts() -> None:
+    """Test that the issues with a fix flow have its texts, and the others none.
+
+    The options of the menu and the reasons the flow ends for are those the
+    code of the flow gives.
+    """
+    options, reasons = (
+        {
+            node.value
+            for module, call in _calls()
+            if module == "repairs.py" and _called(call) == method
+            for node in ast.walk(_keyword(call, argument) or ast.Pass())
+            if isinstance(node, ast.Constant)
+        }
+        for method, argument in (
+            ("async_show_menu", "menu_options"),
+            ("async_abort", "reason"),
+        )
+    )
+    assert options
+    assert reasons
+    for key, texts in STRINGS["issues"].items():
+        assert texts.keys() == {
+            "title",
+            "fix_flow" if key in FIXABLE_ISSUES else "description",
+        }, key
+    for key in FIXABLE_ISSUES:
+        flow = STRINGS["issues"][key]["fix_flow"]
+        assert flow.keys() == {"step", "abort"}, key
+        assert flow["step"].keys() == {"init"}, key
+        assert flow["step"]["init"]["menu_options"].keys() == options, key
+        assert flow["abort"].keys() == reasons, key
 
 
 def test_selector_keys() -> None:

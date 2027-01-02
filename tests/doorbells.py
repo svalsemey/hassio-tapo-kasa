@@ -1,4 +1,4 @@
-"""Doorbells of the tests of the rings: what they report, announce and show.
+"""Doorbells of the tests: what they report, announce and show.
 
 A hub of the tests pairs up to two doorbells, the porch one in place of the
 camera of its fixture and the back door one, a copy of it.
@@ -59,6 +59,42 @@ PORT_BACK: Final = "Doorbell rings are received again on UDP port 20005"
 
 # Time before the registration is tried again.
 RETRY: Final = timedelta(seconds=30)
+
+
+def make_hybrid(device: FakeDevice, power_mode: str | None) -> None:
+    """Make a fake doorbell a hybrid one, with a battery, in a power mode.
+
+    A power mode of None leaves the mode out of the identity, as a doorbell
+    that runs on its battery answers.
+    """
+    components = device.responses["getAppComponentList"]
+    assert isinstance(components, dict)
+    names = components["app_component"]["app_component_list"]
+    if all(item["name"] != "battery" for item in names):
+        names.append({"name": "battery", "version": 3})
+    set_power_mode(device, power_mode)
+
+
+def set_power_mode(device: FakeDevice, power_mode: str | None) -> None:
+    """Set the power mode and the battery level a fake doorbell reports."""
+    answer = device.responses["getDeviceInfo"]
+    assert isinstance(answer, dict)
+    basic = {
+        key: value
+        for key, value in answer["device_info"]["basic_info"].items()
+        if key != "power_mode"
+    } | {"battery_percent": 90}
+    device.set(
+        "getDeviceInfo",
+        answer
+        | {
+            "device_info": answer["device_info"]
+            | {
+                "basic_info": basic
+                | ({} if power_mode is None else {"power_mode": power_mode})
+            }
+        },
+    )
 
 
 def pair_doorbells(hub: FakeDevice, count: int) -> None:

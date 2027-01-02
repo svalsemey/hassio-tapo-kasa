@@ -93,14 +93,15 @@ integration ends such a removal the same way, before any entry is set up,
 when Home Assistant stopped before it stored it all. Once the entities
 listen, the setup starts what runs beside the coordinators for the
 lifetime of the entry: the subscription to the ONVIF events, held while
-at least one binary sensor is enabled and feeding them, the poller of
-the trigger logs of a hub, the synchronisation of the clock when the
-option asks for it, the registration with the ring listener, a single
-socket shared by every entry and closed when Home Assistant stops, which
-feeds the event entities of the doorbells, and, for a hub, the search of
-the networks Home Assistant reaches for the cameras it lists without an
-entry of their own, which the discovery module offers for setup. Each of
-them ends when the entry unloads.
+at least one binary sensor is enabled and feeding them, the repair issue
+of the detection sensors left disabled while their detection is on, the
+poller of the trigger logs of a hub, the synchronisation of the clock
+when the option asks for it, the registration with the ring listener, a
+single socket shared by every entry and closed when Home Assistant stops,
+which feeds the event entities of the doorbells, and, for a hub, the
+search of the networks Home Assistant reaches for the cameras it lists
+without an entry of their own, which the discovery module offers for
+setup. Each of them ends when the entry unloads.
 
 The platforms describe their entities against the read catalogue of the
 client and add them through the helper of the entity module, which creates
@@ -173,6 +174,10 @@ from .coordinator import (
     TapoKasaCoordinator,
     TapoKasaRuntimeData,
     entry_key,
+)
+from .disabled_sensors import (
+    async_follow_disabled_sensors,
+    async_leave_disabled_sensors,
 )
 from .discovery import TapoKasaCameraSearch, async_setup_discovery
 from .events import TapoKasaEventManager, async_delete_issues, onvif_factory
@@ -624,8 +629,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
     if (events := runtime.events) is None:
         # A camera account the entry no longer has leaves no repair issue.
         async_delete_issues(hass, entry.entry_id)
+        async_leave_disabled_sensors(hass, entry)
     else:
         events.async_start()
+        async_follow_disabled_sensors(hass, entry, root)
     if (triggers := runtime.triggers) is not None:
         triggers.async_start()
         entry.async_on_unload(triggers.async_stop)

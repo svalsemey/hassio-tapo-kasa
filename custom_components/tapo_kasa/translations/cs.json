@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "Zařízení {name} je nedostupné",
       "description": "Zařízení {name} už několik hodin neodpovídá. Ujistěte se, že je zapnuté a připojené k síti a že se jeho adresa nezměnila; pokud ano, znovu nakonfigurujte integraci s novou adresou. Tento problém zmizí, jakmile zařízení opět odpoví."
+    },
+    "detection_sensors_disabled": {
+      "title": "Senzory detekce zařízení {name} jsou zakázané",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Senzory detekce zařízení {name} jsou zakázané",
+            "description": "Tyto detekce zařízení {name} jsou zapnuté, ale jejich senzory jsou zakázané, takže je Home Assistant nezobrazuje:\n\n{sensors}\n\nJakmile senzory povolíte, Home Assistant asi po půl minutě sám znovu načte zařízení {name} a pak je zobrazí.",
+            "menu_options": {
+              "confirm": "Povolit tyto senzory",
+              "ignore": "Ignorovat"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Nezbývá žádný senzor k povolení. Každý byl mezitím povolen nebo zakázán, nebo byla jeho detekce vypnuta.",
+          "issue_ignored": "Tento problém je ignorován. Znovu se zobrazí, pokud některou z těchto detekcí vypnete a znovu zapnete."
+        }
+      }
     }
   },
   "services": {

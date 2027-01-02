@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} ist nicht erreichbar",
       "description": "{name} antwortet seit mehreren Stunden nicht. Stelle sicher, dass es eingeschaltet und mit dem Netzwerk verbunden ist und dass sich seine Adresse nicht geändert hat; falls doch, konfiguriere die Integration mit der neuen Adresse neu. Dieses Problem verschwindet, sobald das Gerät wieder antwortet."
+    },
+    "detection_sensors_disabled": {
+      "title": "Erkennungssensoren von {name} sind deaktiviert",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Erkennungssensoren von {name} sind deaktiviert",
+            "description": "Diese Erkennungen von {name} sind eingeschaltet, aber ihre Sensoren sind deaktiviert, daher zeigt Home Assistant sie nicht an:\n\n{sensors}\n\nSobald du die Sensoren aktivierst, lädt Home Assistant {name} nach etwa einer halben Minute von selbst neu und zeigt sie dann an.",
+            "menu_options": {
+              "confirm": "Diese Sensoren aktivieren",
+              "ignore": "Ignorieren"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Es gibt keinen Sensor mehr zu aktivieren. Jeder wurde inzwischen aktiviert oder deaktiviert, oder seine Erkennung wurde ausgeschaltet.",
+          "issue_ignored": "Dieses Problem wird ignoriert. Es wird wieder angezeigt, wenn du eine dieser Erkennungen aus- und wieder einschaltest."
+        }
+      }
     }
   },
   "services": {

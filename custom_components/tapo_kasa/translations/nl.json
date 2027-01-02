@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} is onbereikbaar",
       "description": "{name} reageert al enkele uren niet. Zorg ervoor dat het is ingeschakeld en met het netwerk is verbonden, en dat zijn adres niet is gewijzigd; als dat wel zo is, configureer de integratie dan opnieuw met het nieuwe adres. Dit probleem verdwijnt zodra het apparaat weer reageert."
+    },
+    "detection_sensors_disabled": {
+      "title": "Detectiesensoren van {name} zijn uitgeschakeld",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Detectiesensoren van {name} zijn uitgeschakeld",
+            "description": "Deze detecties van {name} staan aan, maar hun sensoren zijn uitgeschakeld, waardoor Home Assistant ze niet toont:\n\n{sensors}\n\nZodra je de sensoren inschakelt, laadt Home Assistant {name} na ongeveer een halve minuut vanzelf opnieuw en toont ze dan.",
+            "menu_options": {
+              "confirm": "Deze sensoren inschakelen",
+              "ignore": "Negeren"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Er is geen sensor meer om in te schakelen. Elke sensor is intussen in- of uitgeschakeld, of de detectie ervan is uitgezet.",
+          "issue_ignored": "Dit probleem wordt genegeerd. Het wordt opnieuw getoond als je een van deze detecties uitzet en weer aanzet."
+        }
+      }
     }
   },
   "services": {

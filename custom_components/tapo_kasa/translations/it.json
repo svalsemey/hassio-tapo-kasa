@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} non è raggiungibile",
       "description": "{name} non risponde da diverse ore. Assicurati che sia acceso e connesso alla rete e che il suo indirizzo non sia cambiato; se è cambiato, riconfigura l'integrazione con il nuovo indirizzo. Questo problema scompare non appena il dispositivo risponde di nuovo."
+    },
+    "detection_sensors_disabled": {
+      "title": "Alcuni sensori di rilevamento di {name} sono disattivati",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Alcuni sensori di rilevamento di {name} sono disattivati",
+            "description": "Questi rilevamenti di {name} sono attivi, ma i loro sensori sono disattivati, quindi Home Assistant non li mostra:\n\n{sensors}\n\nUna volta attivati i sensori, Home Assistant ricarica {name} da solo dopo circa mezzo minuto, poi li mostra.",
+            "menu_options": {
+              "confirm": "Attiva questi sensori",
+              "ignore": "Ignora"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Non resta alcun sensore da attivare. Ognuno è stato attivato o disattivato nel frattempo, oppure il suo rilevamento è stato disattivato.",
+          "issue_ignored": "Questo problema è ignorato. Verrà mostrato di nuovo se disattivi e poi riattivi uno di questi rilevamenti."
+        }
+      }
     }
   },
   "services": {

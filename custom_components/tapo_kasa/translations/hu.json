@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} nem érhető el",
       "description": "{name} több órája nem válaszol. Győződjön meg róla, hogy be van kapcsolva és csatlakozik a hálózathoz, és hogy a címe nem változott meg; ha megváltozott, konfigurálja újra az integrációt az új címmel. Ez a probléma megszűnik, amint az eszköz ismét válaszol."
+    },
+    "detection_sensors_disabled": {
+      "title": "{name} észlelési érzékelői le vannak tiltva",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{name} észlelési érzékelői le vannak tiltva",
+            "description": "{name} alábbi észlelései be vannak kapcsolva, de az érzékelőik le vannak tiltva, ezért a Home Assistant nem jeleníti meg őket:\n\n{sensors}\n\nMiután engedélyezi az érzékelőket, a Home Assistant körülbelül fél perc múlva magától újratölti a(z) {name} eszközt, majd megjeleníti őket.",
+            "menu_options": {
+              "confirm": "Ezen érzékelők engedélyezése",
+              "ignore": "Figyelmen kívül hagyás"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Nincs több engedélyezendő érzékelő. Időközben mindegyiket engedélyezték vagy letiltották, vagy kikapcsolták az észlelését.",
+          "issue_ignored": "Ez a probléma figyelmen kívül van hagyva. Újra megjelenik, ha ezen észlelések egyikét kikapcsolja, majd újra bekapcsolja."
+        }
+      }
     }
   },
   "services": {

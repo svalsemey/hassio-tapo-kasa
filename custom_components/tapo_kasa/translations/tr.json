@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} cihazına ulaşılamıyor",
       "description": "{name} birkaç saattir yanıt vermiyor. Cihazın açık ve ağa bağlı olduğundan ve adresinin değişmediğinden emin olun; değiştiyse entegrasyonu yeni adresle yeniden yapılandırın. Bu sorun, cihaz yeniden yanıt verdiğinde ortadan kalkar."
+    },
+    "detection_sensors_disabled": {
+      "title": "{name} cihazının algılama sensörleri devre dışı",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{name} cihazının algılama sensörleri devre dışı",
+            "description": "{name} cihazının bu algılamaları açık ancak sensörleri devre dışı, bu nedenle Home Assistant bunları göstermiyor:\n\n{sensors}\n\nSensörleri etkinleştirdiğinizde Home Assistant yaklaşık yarım dakika sonra {name} cihazını kendiliğinden yeniden yükler, ardından bunları gösterir.",
+            "menu_options": {
+              "confirm": "Bu sensörleri etkinleştir",
+              "ignore": "Yoksay"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Etkinleştirilecek sensör kalmadı. Her biri bu arada etkinleştirildi veya devre dışı bırakıldı ya da algılaması kapatıldı.",
+          "issue_ignored": "Bu sorun yok sayılıyor. Bu algılamalardan birini kapatıp yeniden açarsanız tekrar gösterilir."
+        }
+      }
     }
   },
   "services": {

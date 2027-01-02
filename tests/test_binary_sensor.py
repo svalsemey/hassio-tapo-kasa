@@ -267,7 +267,7 @@ def stream_account_fixture() -> bool:
     return True
 
 
-def _turn(device: FakeDevice, query: TapoKasaQuery, position: Any) -> None:
+def turn(device: FakeDevice, query: TapoKasaQuery, position: Any) -> None:
     """Make a camera answer that a detection is in a position."""
     module, section, setting = POSITIONS[query]
     sections = as_object(as_object(device.responses[query.method])[module])
@@ -275,6 +275,21 @@ def _turn(device: FakeDevice, query: TapoKasaQuery, position: Any) -> None:
         query.method,
         {module: sections | {section: sections[section] | {setting: position}}},
     )
+
+
+def keep_position(device: FakeDevice, query: TapoKasaQuery) -> list[Any]:
+    """Make a camera keep the positions of a detection it is written; return them."""
+    module, section, setting = POSITIONS[query]
+    written = []
+
+    def store(params: Any) -> int:
+        """Keep the position the camera is written."""
+        written.append(position := params[module][section][setting])
+        turn(device, query, position)
+        return 0
+
+    device.set(f"set{query.method.removeprefix('get')}", store)
+    return written
 
 
 async def _refresh(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -309,7 +324,7 @@ async def pulls_fixture(
     The camera has every detection turned on.
     """
     for query in SWITCHED:
-        _turn(fake_device, query, "on")
+        turn(fake_device, query, "on")
     return await _async_pulled(hass, onvif, mock_config_entry)
 
 
@@ -774,17 +789,7 @@ async def test_follows_its_switch(
     """
     runtime_data = mock_config_entry.runtime_data
     others = {*SWITCHED.values()} - {entity_id}
-    position = "on"
-
-    def store(params: Any) -> int:
-        """Keep the position the camera is written."""
-        nonlocal position
-        module, section, setting = POSITIONS[query]
-        position = params[module][section][setting]
-        _turn(fake_device, query, position)
-        return 0
-
-    fake_device.set(f"set{query.method.removeprefix('get')}", store)
+    positions = keep_position(fake_device, query)
     assert hass.states.get(entity_id).state == STATE_OFF
 
     for service, written, state in (
@@ -797,7 +802,7 @@ async def test_follows_its_switch(
             {ATTR_ENTITY_ID: f"switch.living_room_camera_{query.key}"},
             blocking=True,
         )
-        assert position == written
+        assert positions[-1] == written
         assert hass.states.get(entity_id).state == state
         assert {hass.states.get(other).state for other in others} == {STATE_OFF}
     assert mock_config_entry.runtime_data is runtime_data
@@ -825,7 +830,7 @@ async def test_only_a_position_read_as_off_counts(
     state: str,
 ) -> None:
     """Test that a position the sensor cannot read hides no detection."""
-    _turn(fake_device, catalog.MOTION_DETECTION, position)
+    turn(fake_device, catalog.MOTION_DETECTION, position)
     await _async_pulled(hass, onvif, mock_config_entry)
 
     assert hass.states.get(MOTION).state == state
@@ -852,7 +857,7 @@ async def test_turned_off_while_detecting(
 
     for position, state in (("off", STATE_UNKNOWN), ("on", STATE_OFF)):
         for query in (catalog.MOTION_DETECTION, catalog.VEHICLE_DETECTION):
-            _turn(fake_device, query, position)
+            turn(fake_device, query, position)
         await _refresh(hass, mock_config_entry)
         assert hass.states.get(MOTION).state == state
         assert hass.states.get(VEHICLE).state == state
@@ -885,13 +890,13 @@ async def test_detection_received_while_turned_off(
     still going on is then shown when the camera sends its states again.
     """
     caplog.set_level(logging.DEBUG, logger=BINARY_SENSOR_LOGGER)
-    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    turn(fake_device, catalog.MOTION_DETECTION, "off")
     await _refresh(hass, mock_config_entry)
     await pulls.release(motion("true"))
     await _idle(hass, freezer, onvif, pulls, elapsed)
     assert hass.states.get(MOTION).state == STATE_UNKNOWN
 
-    _turn(fake_device, catalog.MOTION_DETECTION, "on")
+    turn(fake_device, catalog.MOTION_DETECTION, "on")
     await _refresh(hass, mock_config_entry)
     assert hass.states.get(MOTION).state == state
     await _idle(hass, freezer, onvif, pulls, 61)
@@ -927,13 +932,13 @@ async def test_hidden_detection_keeps_its_delay(
 
     Once the setting is read as on, the detection is shown for what is left.
     """
-    _turn(fake_device, query, "off")
+    turn(fake_device, query, "off")
     await _refresh(hass, mock_config_entry)
     await pulls.release(smart_detection(item, "true"))
     await _idle(hass, freezer, onvif, pulls, hidden)
     assert hass.states.get(SWITCHED[query]).state == STATE_UNKNOWN
 
-    _turn(fake_device, query, "on")
+    turn(fake_device, query, "on")
     await _refresh(hass, mock_config_entry)
     assert hass.states.get(SWITCHED[query]).state == STATE_ON
 
@@ -956,7 +961,7 @@ async def test_detection_received_while_the_camera_is_not_read(
     through, and the detection may have been turned on meanwhile. One received
     long before stays hidden.
     """
-    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    turn(fake_device, catalog.MOTION_DETECTION, "off")
     await _refresh(hass, mock_config_entry)
     await pulls.release(motion("true"))
     await _idle(hass, freezer, onvif, pulls, 61)
@@ -991,7 +996,7 @@ async def test_setting_no_longer_read(
     the detection until the read is given up.
     """
     device = mock_config_entry.runtime_data.device
-    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    turn(fake_device, catalog.MOTION_DETECTION, "off")
     await _refresh(hass, mock_config_entry)
     fake_device.set(catalog.MOTION_DETECTION.method, NO_SUCH_METHOD)
     for _ in range(MOST_REFRESHES):
@@ -1014,7 +1019,7 @@ async def test_turned_off_without_subscription(
     mock_config_entry: MockConfigEntry,
 ) -> None:
     """Test that a detection turned off is unavailable while no event is received."""
-    _turn(fake_device, catalog.MOTION_DETECTION, "off")
+    turn(fake_device, catalog.MOTION_DETECTION, "off")
     await _refresh(hass, mock_config_entry)
     await pulls.expire()
     await until(partial(state_is, hass, MOTION, STATE_UNAVAILABLE))

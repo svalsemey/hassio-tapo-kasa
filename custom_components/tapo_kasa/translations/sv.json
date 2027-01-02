@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} går inte att nå",
       "description": "{name} har inte svarat på flera timmar. Se till att den är påslagen och ansluten till nätverket och att dess adress inte har ändrats; om den har ändrats, konfigurera om integrationen med den nya adressen. Det här problemet försvinner så snart enheten svarar igen."
+    },
+    "detection_sensors_disabled": {
+      "title": "Detekteringssensorer för {name} är inaktiverade",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Detekteringssensorer för {name} är inaktiverade",
+            "description": "De här detekteringarna från {name} är påslagna, men deras sensorer är inaktiverade, så Home Assistant visar dem inte:\n\n{sensors}\n\nNär du aktiverar sensorerna läser Home Assistant självt in {name} på nytt efter ungefär en halv minut och visar dem sedan.",
+            "menu_options": {
+              "confirm": "Aktivera de här sensorerna",
+              "ignore": "Ignorera"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Det finns ingen sensor kvar att aktivera. Var och en har under tiden aktiverats eller inaktiverats, eller så har dess detektering stängts av.",
+          "issue_ignored": "Det här problemet ignoreras. Det visas igen om du stänger av en av de här detekteringarna och sedan slår på den igen."
+        }
+      }
     }
   },
   "services": {

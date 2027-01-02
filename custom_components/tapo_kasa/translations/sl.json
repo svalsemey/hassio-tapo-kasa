@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "Naprava {name} ni dosegljiva",
       "description": "Naprava {name} se že več ur ne odziva. Prepričajte se, da je vklopljena in povezana v omrežje ter da se njen naslov ni spremenil; če se je, znova konfigurirajte integracijo z novim naslovom. Ta težava izgine, ko se naprava znova odzove."
+    },
+    "detection_sensors_disabled": {
+      "title": "Senzorji zaznavanja naprave {name} so onemogočeni",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Senzorji zaznavanja naprave {name} so onemogočeni",
+            "description": "Ta zaznavanja naprave {name} so vklopljena, vendar so njihovi senzorji onemogočeni, zato jih Home Assistant ne prikazuje:\n\n{sensors}\n\nKo omogočite senzorje, Home Assistant po približno pol minute sam znova naloži napravo {name} in jih nato prikaže.",
+            "menu_options": {
+              "confirm": "Omogoči te senzorje",
+              "ignore": "Prezri"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Ni več senzorja, ki bi ga bilo treba omogočiti. Vsak je bil medtem omogočen ali onemogočen ali pa je bilo njegovo zaznavanje izklopljeno.",
+          "issue_ignored": "Ta težava je prezrta. Znova se prikaže, če eno od teh zaznavanj izklopite in znova vklopite."
+        }
+      }
     }
   },
   "services": {

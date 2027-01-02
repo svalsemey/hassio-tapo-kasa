@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "无法访问 {name}",
       "description": "{name} 已有数小时没有响应。请确保其已通电并已连接到网络，且其地址没有更改；如果地址已更改，请使用新地址重新配置集成。此问题会在设备重新响应后立即消失。"
+    },
+    "detection_sensors_disabled": {
+      "title": "{name} 的检测传感器已禁用",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{name} 的检测传感器已禁用",
+            "description": "{name} 的以下检测已开启，但其传感器已禁用，因此 Home Assistant 不会显示它们：\n\n{sensors}\n\n启用这些传感器后，Home Assistant 会在大约半分钟后自动重新加载 {name}，然后显示它们。",
+            "menu_options": {
+              "confirm": "启用这些传感器",
+              "ignore": "忽略"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "没有需要启用的传感器了。在此期间，每个传感器都已被启用或禁用，或者其检测已关闭。",
+          "issue_ignored": "此问题已忽略。如果您关闭其中一项检测后再重新开启，它会再次显示。"
+        }
+      }
     }
   },
   "services": {

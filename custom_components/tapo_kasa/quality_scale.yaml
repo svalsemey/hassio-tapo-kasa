@@ -79,7 +79,7 @@ rules:
   reconfiguration-flow: done
   repair-issues:
     status: done
-    comment: Issues for detections that are not received or are shared with another client, a device that turns local applications away, a changed login scheme, suspended logins, a device unreachable for hours and a memory card or built-in disk that needs attention, each deleted once the problem is gone, and with the device it concerns, however that device leaves the entry.
+    comment: Issues for detections that are not received or are shared with another client, a device that turns local applications away, a changed login scheme, suspended logins, a device unreachable for hours, a memory card or built-in disk that needs attention and detection sensors left disabled while their detection is on, the only one with a fix flow, which enables them, each deleted once the problem is gone, and with the device it concerns, however that device leaves the entry.
   stale-devices:
     status: done
     comment: "A sub-GHz device missing from three complete child lists of its hub in a row, or unpaired from Home Assistant, is removed with its entities; a camera or doorbell the hub stops listing keeps its device, without entities, since it may live on the network: it can be deleted from its page, or is taken up again by an entry of its own or by a hub that lists it again. A list cut short removes nothing. Deleting a device a hub still lists, read in full, is refused with a translated error naming the hub and what to do in the Tapo app, and so is deleting the device of an entry, with the hub's name while a hub lists it."

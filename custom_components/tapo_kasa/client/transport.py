@@ -302,7 +302,9 @@ def suspension(session: ClientSession, origin: str) -> TapoKasaLockoutError | No
     if (known := _SUSPENSIONS.get(session, {}).get(origin)) is None:
         return None
     if (left := ceil(known.until - monotonic())) > 0:
-        return TapoKasaLockoutError(seconds=left, code=known.code, method=METHOD_LOGIN)
+        return TapoKasaLockoutError(
+            seconds=left, code=known.code, method=METHOD_LOGIN, remembered=True
+        )
     del _SUSPENSIONS[session][origin]
     return None
 
@@ -325,13 +327,21 @@ def suspend(
     the code of the suspension remembered, the one it starts or the one
     already running, and of the method of the lockout met, so that whoever
     reports a lockout tells how long the client keeps its logins back.
-    That lockout, handed back once raised, renews the suspension with the
-    same code and with its seconds left, rounded up to the second.
+
+    A lockout made from the memory changes nothing when it comes back here,
+    as each one raised without any traffic does. Its seconds are rounded up:
+    noting them would put the end off at every attempt, for good once a hub
+    and the cameras it relays ask in turn.
     """
+    if lockout.remembered:
+        return lockout
     if not lockout.seconds:
         if (known := suspension(session, origin)) is not None:
             return TapoKasaLockoutError(
-                seconds=known.seconds, code=known.code, method=lockout.method
+                seconds=known.seconds,
+                code=known.code,
+                method=lockout.method,
+                remembered=True,
             )
         _LOGGER.warning(
             "A device suspended its logins without telling for how long, no login "
@@ -340,7 +350,10 @@ def suspend(
         )
         _LOGGER.debug("Device with suspended logins: %s", origin)
         lockout = TapoKasaLockoutError(
-            seconds=LOCKOUT_DELAY, code=lockout.code, method=lockout.method
+            seconds=LOCKOUT_DELAY,
+            code=lockout.code,
+            method=lockout.method,
+            remembered=True,
         )
     _SUSPENSIONS.setdefault(session, {})[origin] = _Suspension(
         until=monotonic() + lockout.seconds, code=lockout.code
@@ -523,7 +536,8 @@ async def async_login_request(
     """Send one login request to the root of a device and return its reply.
 
     While the device suspends its logins, nothing is sent and the lockout is
-    raised with the seconds left, since every login request may prolong it.
+    raised with the seconds left, since the device would refuse the login
+    whatever its credentials.
     A reply that refuses the login is searched for a lockout, told by its
     code or by its duration, which is remembered and raised as
     TapoKasaLockoutError as suspend returns it. Any other reply is returned

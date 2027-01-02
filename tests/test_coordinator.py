@@ -1426,6 +1426,47 @@ async def test_suspended_logins_outlast_child_refreshes(
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_suspended_logins_end_for_hub_and_camera(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    init_integration: TapoKasaConfigEntry,
+    camera_wire: PassthroughWire,
+) -> None:
+    """Test a hub and a camera it relays that wake around the end of a suspension.
+
+    Both wait for the seconds left, rounded up, and wake at different moments
+    of the same second. The one that wakes before the end sends nothing and
+    does not put the end off: the first to wake after it logs in, for both.
+    """
+    runtime = init_integration.runtime_data
+    hub = runtime.coordinators[runtime.device.info.device_id]
+    camera = runtime.coordinators[HUB_CAMERA_ID]
+    camera_wire.blocked = SUSPENSION
+    camera_wire.expire()
+    await hub.async_refresh()
+    await camera.async_refresh()
+    logins = len(camera_wire.logins)
+    camera_wire.blocked = 0
+
+    freezer.tick(SUSPENSION - 0.3)
+    await hub.async_refresh()
+    assert isinstance(hub.last_exception, UpdateFailed)
+    assert hub.last_exception.translation_key == "login_suspended"
+    assert hub.last_exception.retry_after == 1
+    assert len(camera_wire.logins) == logins
+
+    freezer.tick(0.5)
+    await camera.async_refresh()
+    await hub.async_refresh()
+    assert camera.last_update_success
+    assert hub.last_update_success
+    # One login takes two requests: one for the challenge, one that answers it.
+    assert len(camera_wire.logins) == logins + 2
+    assert issue_registry.async_get_issue(DOMAIN, f"device_locked_{ENTRY_ID}") is None
+
+
 async def test_changed_login_scheme_reloads_entry(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,

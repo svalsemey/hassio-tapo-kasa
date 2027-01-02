@@ -285,6 +285,45 @@ MALFORMED: Final = "Entry of a paired device skipped, its member {} is malformed
 # by an identifier of its form.
 MALFORMED_ID: Final = "Device listed by a hub left out, its identifier is malformed"
 
+# Models of the doorbells TP-Link sells, and models of cameras of each of its
+# series, the dual-lens ones that end in a D included. The last camera gives no
+# model, and the one before it is a door lock, whose name starts like the one
+# of a doorbell.
+DOORBELL_MODELS: Final = (
+    "D130",
+    "D205",
+    "D210",
+    "D225",
+    "D230",
+    "D230S1",
+    "D235",
+    "D235L",
+    "D260",
+    "D315",
+    "TD20",
+    "TD21",
+    "TD23",
+    "TD25",
+    "TD25L",
+    "TDB21",
+)
+CAMERA_MODELS: Final = (
+    "C100",
+    "C21A",
+    "C246D",
+    "C325WB",
+    "C420",
+    "C545D",
+    "C645D",
+    "TC40GW",
+    "TC70",
+    "TC93D",
+    "TCA41",
+    "TCB82",
+    "DL110",
+    "",
+)
+
 # Value of the wrong type for each member of an entry of a hub that tells what
 # a listed device is or whether it is within reach.
 WRONG_TYPES: Final = {
@@ -908,13 +947,18 @@ def test_hold_of_any_refusal_count(failures: int) -> None:
     assert (hold >= 3600) is (failures >= 10)
 
 
-@given(st.text(max_size=20), st.sampled_from(TapoKasaDialect))
-@example("SMART.TAPOHUB", TapoKasaDialect.SMART)
-@example("SMART.KASAHUB", TapoKasaDialect.CAMERA)
-def test_kind_of_any_family(family: str, dialect: TapoKasaDialect) -> None:
-    """Test that a family gives a kind of its dialect, or is refused in SMART only."""
+@given(st.text(max_size=20), st.sampled_from(TapoKasaDialect), st.text(max_size=20))
+@example("SMART.TAPOHUB", TapoKasaDialect.SMART, "H100")
+@example("SMART.KASAHUB", TapoKasaDialect.CAMERA, "D230")
+@example("SMART.TAPOCHIME", TapoKasaDialect.SMART, "D100C")
+def test_kind_of_any_family(family: str, dialect: TapoKasaDialect, model: str) -> None:
+    """Test that a family gives a kind of its dialect, or is refused in SMART only.
+
+    The model never makes a doorbell of a hub, nor of a device of the SMART
+    vocabulary.
+    """
     try:
-        kind = device_kind(family, dialect)
+        kind = device_kind(family, dialect, model)
     except TapoKasaUnsupportedError:
         assert dialect is TapoKasaDialect.SMART
         return
@@ -958,6 +1002,30 @@ def test_kind_of_announced_family(
             device_kind(family, dialect)
     else:
         assert device_kind(family, dialect) is kind
+
+
+@pytest.mark.parametrize(
+    ("model", "kind"),
+    [
+        *((model, TapoKasaDeviceKind.DOORBELL) for model in DOORBELL_MODELS),
+        *((model, TapoKasaDeviceKind.CAMERA) for model in CAMERA_MODELS),
+    ],
+)
+def test_kind_of_a_model_of_the_camera_family(
+    model: str, kind: TapoKasaDeviceKind
+) -> None:
+    """Test that the model tells the doorbells of the family of the cameras apart."""
+    assert device_kind("SMART.IPCAMERA", TapoKasaDialect.CAMERA, model) is kind
+
+
+@given(st.sampled_from(("C", "TC", "TCA", "TCB")), st.text(max_size=10))
+@example("C", "246D2")
+def test_no_camera_series_makes_a_doorbell(series: str, number: str) -> None:
+    """Test that a model of a series of the cameras is a camera, whatever follows."""
+    assert (
+        device_kind("SMART.IPCAMERA", TapoKasaDialect.CAMERA, series + number)
+        is TapoKasaDeviceKind.CAMERA
+    )
 
 
 @given(
@@ -1031,23 +1099,28 @@ async def test_connect_camera(connect: Callable[..., Any]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("device_type", "kind"),
+    ("device_type", "model", "kind"),
     [
-        ("SMART.IPCAMERA", TapoKasaDeviceKind.CAMERA),
-        ("SMART.TAPODOORBELL", TapoKasaDeviceKind.DOORBELL),
-        ("smart.tapodoorbell", TapoKasaDeviceKind.DOORBELL),
-        ("SMART.TAPOHUB", TapoKasaDeviceKind.HUB),
-        ("SMART.SOMETHINGNEW", TapoKasaDeviceKind.CAMERA),
-        ("", TapoKasaDeviceKind.CAMERA),
-        (None, TapoKasaDeviceKind.CAMERA),
+        ("SMART.IPCAMERA", "C225", TapoKasaDeviceKind.CAMERA),
+        ("SMART.IPCAMERA", "D210", TapoKasaDeviceKind.DOORBELL),
+        ("SMART.TAPODOORBELL", "D210", TapoKasaDeviceKind.DOORBELL),
+        ("SMART.TAPODOORBELL", None, TapoKasaDeviceKind.DOORBELL),
+        ("smart.tapodoorbell", "C225", TapoKasaDeviceKind.DOORBELL),
+        ("SMART.TAPOHUB", "H200", TapoKasaDeviceKind.HUB),
+        ("SMART.SOMETHINGNEW", "C225", TapoKasaDeviceKind.CAMERA),
+        ("", "C225", TapoKasaDeviceKind.CAMERA),
+        (None, None, TapoKasaDeviceKind.CAMERA),
     ],
 )
-async def test_kind_follows_the_family(
-    connect: Callable[..., Any], device_type: str | None, kind: TapoKasaDeviceKind
+async def test_kind_follows_the_family_and_the_model(
+    connect: Callable[..., Any],
+    device_type: str | None,
+    model: str | None,
+    kind: TapoKasaDeviceKind,
 ) -> None:
-    """Test the kind of device derived from the family it announces."""
+    """Test the kind of device derived from the family and the model it reports."""
     fake = FakeDevice.load("camera_c225")
-    _basic_info(fake)["device_type"] = device_type
+    _basic_info(fake).update(device_type=device_type, device_model=model)
 
     _, device = await connect(fake)
 
@@ -2937,10 +3010,24 @@ async def test_connect_hub(connect: Callable[..., Any]) -> None:
     assert sensor.list_state is None
 
 
-async def test_connect_hub_with_doorbell_child(connect: Callable[..., Any]) -> None:
-    """Test that the kind of a child follows the family the hub lists for it."""
+@pytest.mark.parametrize(
+    "told",
+    [
+        pytest.param({"device_type": "SMART.TAPODOORBELL"}, id="family"),
+        pytest.param({"device_model": "D230", "hw_ver": "1.0"}, id="model"),
+        pytest.param({"device_model": None, "model": "D230"}, id="other_member"),
+    ],
+)
+async def test_connect_hub_with_doorbell_child(
+    connect: Callable[..., Any], told: JsonObject
+) -> None:
+    """Test that the family or the model a hub lists a child with makes it a doorbell.
+
+    A hub lists a D230 of hardware 1.0 with the family of the cameras. The
+    model is read under either of the names devices give it.
+    """
     fake = FakeDevice.load("hub_h200")
-    _listed(fake)[0] |= {"device_type": "SMART.TAPODOORBELL", "online": False}
+    _listed(fake)[0] |= told | {"online": False}
 
     _, hub = await connect(fake)
 
@@ -5452,17 +5539,19 @@ async def test_cameras_listed_apart_within_the_most_devices_a_hub_pairs() -> Non
 
 
 @pytest.mark.parametrize(
-    ("device_type", "kind"),
+    ("device_type", "model", "kind"),
     [
-        ("SMART.TAPODOORBELL", TapoKasaDeviceKind.DOORBELL),
-        ("SMART.IPCAMERA", TapoKasaDeviceKind.CAMERA),
-        (None, TapoKasaDeviceKind.CAMERA),
-        ("SMART.TAPOHUB", None),
+        ("SMART.TAPODOORBELL", "D230", TapoKasaDeviceKind.DOORBELL),
+        ("SMART.IPCAMERA", "D230", TapoKasaDeviceKind.DOORBELL),
+        ("SMART.IPCAMERA", "C260", TapoKasaDeviceKind.CAMERA),
+        (None, "C260", TapoKasaDeviceKind.CAMERA),
+        ("SMART.TAPOHUB", "H200", None),
     ],
 )
 async def test_family_of_a_camera_listed_apart(
     caplog: pytest.LogCaptureFixture,
     device_type: str | None,
+    model: str,
     kind: TapoKasaDeviceKind | None,
 ) -> None:
     """Test that a camera or a doorbell listed apart is driven, and a hub is not.
@@ -5472,7 +5561,7 @@ async def test_family_of_a_camera_listed_apart(
     """
     caplog.set_level(logging.DEBUG, logger=device_module.__name__)
     fake = FakeDevice.load(GENERAL_HUB)
-    _apart(fake)[0]["device_type"] = device_type
+    _apart(fake)[0] |= {"device_type": device_type, "device_model": model}
 
     _, hub = await attach(fake)
     await hub.async_refresh()

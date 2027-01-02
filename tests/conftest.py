@@ -680,15 +680,17 @@ def bare_address(mac: str) -> str:
 def stored_identity(device: FakeDevice) -> dict[str, str]:
     """Return what the config flow stores of a simulated device: its kind and identifier.
 
-    The kind follows from the family the device announces, read and turned
-    into a kind as the client does, so that every device the client drives
-    has one; a device of a family the client does not drive raises
-    TapoKasaUnsupportedError, as its login does.
+    The kind follows from the family and the model the device reports, read
+    and turned into a kind as the client does, so that every device the
+    client drives has one; a device of a family the client does not drive
+    raises TapoKasaUnsupportedError, as its login does.
     """
     info = identity(device)
     return {
         CONF_KIND: device_kind(
-            info.get("device_type") or info.get("type") or "", device.dialect
+            info.get("device_type") or info.get("type") or "",
+            device.dialect,
+            info.get("device_model") or info.get("model") or "",
         ).value,
         CONF_DEVICE_ID: device.device_id,
     }
@@ -1409,7 +1411,11 @@ def own_camera(listed: JsonObject, *, device_id: str, mac: str) -> FakeDevice:
     hub lists it under, so that none is the one of a fixture file.
     """
     content = fixture_content(
-        OWN_TEMPLATES[device_kind(listed["device_type"], TapoKasaDialect.CAMERA)]
+        OWN_TEMPLATES[
+            device_kind(
+                listed["device_type"], TapoKasaDialect.CAMERA, listed["device_model"]
+            )
+        ]
     )
     content["responses"]["getDeviceInfo"]["device_info"]["basic_info"] |= {
         "device_model": listed["device_model"],

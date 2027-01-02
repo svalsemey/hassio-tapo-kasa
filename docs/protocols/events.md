@@ -1121,12 +1121,13 @@ confirm it.
 
 **Registration** (`async_start_rings`, `custom_components/tapo_kasa/rings.py`):
 the entry setup registers the host of the entry when the entry holds at
-least one doorbell coordinator (`TapoKasaDeviceKind.DOORBELL`, a device
-family containing `DOORBELL`): a doorbell reached directly, or a hub with
-paired doorbells. A doorbell the hub lists apart from its child list does
-not count, since the hub relays nothing to it, and neither does a doorbell
-that another entry of the integration owns: the coordinator the entry of the
-hub keeps for it is held, reads nothing and fires nothing (see
+least one doorbell coordinator (`TapoKasaDeviceKind.DOORBELL`, see
+[doorbells.md](../devices/doorbells.md#telling-a-doorbell-from-a-camera)): a
+doorbell reached directly, or a hub with paired doorbells. A doorbell the
+hub lists apart from its child list does not count, since the hub relays
+nothing to it, and neither does a doorbell that another entry of the
+integration owns: the coordinator the entry of the hub keeps for it is held,
+reads nothing and fires nothing (see
 [camera-hubs.md](../devices/camera-hubs.md#one-device-per-product)).
 The registration follows the devices of the entry (`SIGNAL_NEW_DEVICE`): it
 is made when the first doorbell comes, and withdrawn when the last one

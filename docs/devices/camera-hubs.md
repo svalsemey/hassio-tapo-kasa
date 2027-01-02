@@ -318,9 +318,10 @@ any other way, a lost session included, is asked again after each hold,
 the cameras it listed earlier on the same connection being kept as they
 were meanwhile; one that never answered it shows no camera in its entry.
 Entries of category `camera` and `ipcamera` in a child list both become
-cameras or doorbells (`_child_kind` in
-`custom_components/tapo_kasa/client/device.py`), and `subg.` entries become
-sub-GHz children as on an H100.
+cameras or doorbells, told apart by their family and their model
+(`_child_kind` in `custom_components/tapo_kasa/client/device.py`, with the
+rule of [doorbells.md](doorbells.md#telling-a-doorbell-from-a-camera)), and
+`subg.` entries become sub-GHz children as on an H100.
 
 ## Paired devices
 
@@ -350,9 +351,15 @@ Flat answer, paged:
   `start_index` is not the one asked ends the list.
 - Cameras and doorbells, sensors and buttons all appear in the same list,
   with two different member sets. `category` tells them apart: `camera` for
-  cameras and doorbells (a doorbell has `device_type`
-  `SMART.TAPODOORBELL`), a dotted sub-GHz category for the others (for
+  cameras and doorbells, a dotted sub-GHz category for the others (for
   example `subg.trigger.temp-hmdt-sensor` for a T315).
+- `device_type` does not always tell a doorbell from a camera. An H200 on
+  firmware 1.3.3 and 1.3.6 lists a D230 of hardware 1.0 (firmware 1.1.16 and
+  1.1.17) as `SMART.IPCAMERA`, the family of the cameras, and a D230 of
+  hardware 1.20 (firmware 1.1.19) as `SMART.TAPODOORBELL`. The entries have
+  the same members otherwise, and `device_model` is `D230` in all of them:
+  the model tells the doorbell (see
+  [doorbells.md](doorbells.md#telling-a-doorbell-from-a-camera)).
 - Some cameras and doorbells are listed by another read,
   `getGeneralDeviceList`, and not by this one: the Wi-Fi cameras that use an
   H200 from firmware 1.6 as storage, and every camera and doorbell of an
@@ -425,11 +432,11 @@ Members of a camera or doorbell entry (placeholder values):
 | `device_id` | string, 40 hex digits | Identifier of the child, the id the relay takes. Unconfirmed: that it is the `dev_id` the child reports in its own identity. |
 | `parent_device_id` | string | `dev_id` of the hub. |
 | `category` | string | `camera` for cameras and doorbells. |
-| `device_type` | string | `SMART.IPCAMERA` or `SMART.TAPODOORBELL`. |
-| `device_model` | string | Model. |
+| `device_type` | string | `SMART.IPCAMERA` or `SMART.TAPODOORBELL`. A doorbell can have either. |
+| `device_model` | string | Model, without the hardware version. Tells a doorbell listed as `SMART.IPCAMERA`. |
 | `device_name` | string | Model and hardware version. |
 | `alias` | string | Name given in the Tapo app, in clear text. |
-| `dev_name` | string | Commercial name of the product, such as `Tapo Smart Wire-Free Camera`. |
+| `dev_name` | string | Commercial name of the product, such as `Tapo Smart Wire-Free Camera`, or `Tapo Smart Doorbell` for a D230 whatever its family. |
 | `avatar` | string | Icon chosen in the app. |
 | `hw_ver`, `sw_ver` | string | Hardware and firmware versions (named `hw_version` and `sw_version` in the child's own identity). |
 | `hw_id`, `oem_id` | string | As on a camera. |
@@ -889,26 +896,25 @@ hub keeps for them are not offered.
   left out and logged once at warning level, and an entry that cannot be
   read is skipped, as in the child list (see
   [Malformed entries](#malformed-entries)).
-- Devices: the kind follows the family (`device_type`, case ignored) as
-  for a camera reached directly (`_camera_kind` in
-  `custom_components/tapo_kasa/client/device.py`, through `device_kind`
-  in the camera dialect): a family that contains `DOORBELL`
-  (`SMART.TAPODOORBELL`) gives a doorbell; a family that ends in `HUB` is
-  left to the hub and logged once ("Device of family %s listed apart by a
-  hub left to the hub"); any other family (`SMART.IPCAMERA`), and an
-  entry without one, gives a camera. Such a device (`general` of
-  `TapoKasaDevice`) has the name `alias`, the model `device_model`, the
-  MAC address `mac`, its category, no components and no firmware or hardware version. It sends
-  nothing, since the hub relays nothing to it: its refresh returns the
-  entry the hub lists it with (`GENERAL_ENTRY`, never sent to the device),
-  and a write or a native request to it fails at once with
-  `TapoKasaMethodError`, without traffic. It is within reach as long as
-  the hub lists it and has not refused the list for good, its entry being
-  taken to tell nothing of its reach, which is unconfirmed, unless the hub
-  listed it with a malformed entry 3 times in a row (see
-  [Malformed entries](#malformed-entries)); its coordinator publishes each
-  entry after every refresh of the hub and has a refresh interval of 600
-  seconds (`BATTERY_UPDATE_INTERVAL`).
+- Devices: the kind follows the family (`device_type`, case ignored) and the
+  model (`device_model`) as for a camera reached directly (`_camera_kind` in
+  `custom_components/tapo_kasa/client/device.py`, through `device_kind` in
+  the camera dialect): a family that ends in `HUB` is left to the hub and
+  logged once ("Device of family %s listed apart by a hub left to the hub");
+  a family that contains `DOORBELL` (`SMART.TAPODOORBELL`) or the model of a
+  doorbell gives a doorbell; any other entry, one without a family included,
+  gives a camera. Such a device (`general` of `TapoKasaDevice`) has the name
+  `alias`, the model `device_model`, the MAC address `mac`, its category, no
+  components and no firmware or hardware version. It sends nothing, since
+  the hub relays nothing to it: its refresh returns the entry the hub lists
+  it with (`GENERAL_ENTRY`, never sent to the device), and a write or a
+  native request to it fails at once with `TapoKasaMethodError`, without
+  traffic. It is within reach as long as the hub lists it and has not
+  refused the list for good, its entry being taken to tell nothing of its
+  reach, which is unconfirmed, unless the hub listed it with a malformed
+  entry 3 times in a row (see [Malformed entries](#malformed-entries)); its
+  coordinator publishes each entry after every refresh of the hub and has a
+  refresh interval of 600 seconds (`BATTERY_UPDATE_INTERVAL`).
 - Changes: new cameras are adopted only from a list read in full, as many
   as the hub may still pair within `MAX_CHILDREN`; a camera missing from 3
   lists read in full in a row is let go: its device stays, without the

@@ -74,7 +74,7 @@ transport decide how it is spoken to, and are described in the
 | Button (`button`) | Button and remote dimmer | `SMART.TAPOSENSOR` | SMART, through the hub | hub child | [hub-children.md](hub-children.md) | Supported |
 | Thermostatic valve (`thermostatic_valve`) | Radiator valve | `SMART.KASAENERGY` | SMART, through the hub | hub child | [hub-children.md](hub-children.md) | Supported |
 | Camera (`camera`) | Indoor and outdoor cameras: fixed, pan and tilt, dual lens, with spotlight or floodlight, on mains or battery | `SMART.IPCAMERA`; `IOT.IPCAMERA` for the first-generation Kasa cameras; unknown for the KC300, KC401 and KC420WS | camera; IOT for the first-generation Kasa cameras; unknown for the KC300, KC401 and KC420WS | standalone, or hub child of a camera hub | [cameras/README.md](cameras/README.md) | Supported, except the Kasa cameras ([first generation](cameras/README.md#kasa-cameras-of-the-first-generation), KC300, KC401, KC420WS) |
-| Doorbell (`doorbell`) | Video doorbells, wired, on battery or hybrid | `SMART.TAPODOORBELL`; unknown for the Kasa KD110 | camera; unknown for the KD110 | standalone, or hub child of a camera hub | [doorbells.md](doorbells.md) | Supported, except the KD110 |
+| Doorbell (`doorbell`) | Video doorbells, wired, on battery or hybrid | `SMART.TAPODOORBELL`, or `SMART.IPCAMERA` for a D230 of hardware 1.0 in the list of its hub; unknown for the Kasa KD110 | camera; unknown for the KD110 | standalone, or hub child of a camera hub | [doorbells.md](doorbells.md) | Supported, except the KD110 |
 | Chime (`chime`) | Plug-in chime that rings for its paired doorbells | `SMART.TAPOCHIME` | SMART | standalone | [chimes.md](chimes.md) | Supported |
 | Camera hub (`camera_hub`) | Hub of battery cameras and doorbells, with a memory card or a built-in disk and a siren, that also pairs sub-GHz sensors and buttons | `SMART.TAPOHUB` (H200, H500); unknown for the Kasa KH300 | camera; unknown for the KH300 | standalone parent of its children | [camera-hubs.md](camera-hubs.md) | Supported, except the KH300 |
 | Robot vacuum (`robot_vacuum`) | Robot vacuums and mops | `SMART.TAPOROBOVAC` | SMART | standalone | [robot-vacuums.md](robot-vacuums.md) | Not supported |
@@ -356,7 +356,7 @@ are not part of this catalogue.
 | `SMART.TAPOHUB` | discovery; `get_device_info.type` (H100, H110) or `getDeviceInfo` `basic_info.device_type` (H200) | Tapo | SMART for H100 and H110, camera for H200 and H500 | H100, H110, H200, H500 |
 | `SMART.TAPOSENSOR` | `type` of a hub child | Tapo | SMART, through the hub | T100, T110, T300, T310, T315, S200B, S200D |
 | `SMART.TAPOREMOTE` | `type` of a stored IR remote profile (category `ir.remote`) | Tapo | SMART, through the IR hub | IR remote profiles |
-| `SMART.IPCAMERA` | discovery, `basic_info.device_type`; also cameras paired with a camera hub | Tapo | camera | C1xx to C8xx, TC4x to TC8x |
+| `SMART.IPCAMERA` | discovery, `basic_info.device_type`; also cameras paired with a camera hub, and a D230 of hardware 1.0 there | Tapo | camera | C1xx to C8xx, TC4x to TC8x, D230 |
 | `SMART.TAPODOORBELL` | same; also doorbells paired with a camera hub | Tapo | camera | D130, D205, D225, D230, D235, TD21 |
 | `SMART.TAPOCHIME` | discovery, `get_device_info.type` | Tapo | SMART | D100C |
 | `SMART.TAPOROBOVAC` | discovery, `get_device_info.type` | Tapo | SMART | RV20 Max Plus, RV30 Max, RV30 Max Plus, RV30C, RV50 Pro Omni |
@@ -411,9 +411,11 @@ kind.
   `SMART.TAPOHUB` like the H100: only its children (`ir.remote`) tell it
   apart.
 - **Camera.** `basic_info.device_type` ending with `HUB` is a camera hub,
-  containing `DOORBELL` a doorbell, anything else a camera. Whether a camera
-  has pan and tilt, a spotlight, several lenses or a battery is told by its
-  components (`ptz`, `whiteLamp`, `floodlight`, `battery`...) and by
+  containing `DOORBELL` a doorbell, anything else a camera, unless its model
+  is D, TD or TDB and a number, which is a doorbell too (see
+  [doorbells.md](doorbells.md#telling-a-doorbell-from-a-camera)). Whether a
+  camera has pan and tilt, a spotlight, several lenses or a battery is told by
+  its components (`ptz`, `whiteLamp`, `floodlight`, `battery`...) and by
   `getAllChnInfo`; see [cameras/README.md](cameras/README.md).
 
 ## Standalone devices, strip children and hub children
@@ -448,7 +450,7 @@ the reliable way to tell what the child is:
 | `subg.trigger.button` | Button | `SMART.TAPOSENSOR` | S200B, S200D | H100, H200 | [hub-children.md](hub-children.md) |
 | `subg.plugswitch.switch` | Wall switch | `SMART.TAPOSWITCH` | S210, S220 | H100 | [hub-children.md](hub-children.md) |
 | `subg.trv` | Radiator valve | `SMART.KASAENERGY` | KE100, KE110 | H100, KH100 | [hub-children.md](hub-children.md) |
-| `camera` | Camera or doorbell, refined by its own `device_type` | `SMART.IPCAMERA`, `SMART.TAPODOORBELL` | C420, D230 | H200 | [camera-hubs.md](camera-hubs.md) |
+| `camera` | Camera or doorbell, refined by its own `device_type` and `device_model` | `SMART.IPCAMERA`, `SMART.TAPODOORBELL` | C420, D230 | H200 | [camera-hubs.md](camera-hubs.md) |
 | `ir.remote` | IR remote profile | `SMART.TAPOREMOTE` | Remote profiles | H110 | [ir-hubs.md](ir-hubs.md) |
 
 - The smart hubs announce the categories they accept with
@@ -1117,7 +1119,7 @@ port 19443 (see [Kasa cameras of the first generation](cameras/README.md#kasa-ca
 | **D205** | Tapo |  |  |  | `SMART.TAPODOORBELL` | camera | Camera HTTPS 443 (expected) | standalone |  | [doorbells.md](doorbells.md) | Supported (`doorbell`) |
 | **D210** | Tapo |  |  |  | `SMART.TAPODOORBELL` | camera | Camera HTTPS 443 (expected) | standalone |  | [doorbells.md](doorbells.md), [cameras/power.md](cameras/power.md) | Supported (`doorbell`) |
 | **D225** | Tapo |  |  | 1.0 | `SMART.TAPODOORBELL` | camera | Camera HTTPS 443 (expected) | standalone |  | [doorbells.md](doorbells.md) | Supported (`doorbell`) |
-| **D230** | Tapo |  | EU | 1.20 | `SMART.TAPODOORBELL` | camera | via parent (1.1.19) | hub child of H200 (`camera`) |  | [doorbells.md](doorbells.md), [camera-hubs.md](camera-hubs.md), [cameras/power.md](cameras/power.md) | Supported (`doorbell`) |
+| **D230** | Tapo |  | EU | 1.0, 1.20 | `SMART.IPCAMERA`, `SMART.TAPODOORBELL` | camera | via parent (1.1.16, 1.1.17, 1.1.19) | hub child of H200 (`camera`) |  | [doorbells.md](doorbells.md), [camera-hubs.md](camera-hubs.md), [cameras/power.md](cameras/power.md) | Supported (`doorbell`) |
 | **D235** | Tapo |  |  |  | `SMART.TAPODOORBELL` | camera | Camera HTTPS 443 (expected) | standalone |  | [doorbells.md](doorbells.md) | Supported (`doorbell`) |
 | **D260** | Tapo |  |  |  | `SMART.TAPODOORBELL` | camera | Camera HTTPS 443 (expected) | standalone |  | [doorbells.md](doorbells.md), [cameras/power.md](cameras/power.md) | Supported (`doorbell`) |
 | **TD20** | Tapo |  |  |  | `SMART.TAPODOORBELL` | camera | Camera HTTPS 443 (expected) | standalone |  | [doorbells.md](doorbells.md) | Supported (`doorbell`) |
@@ -1129,7 +1131,8 @@ port 19443 (see [Kasa cameras of the first generation](cameras/README.md#kasa-ca
 - **D210**: Unconfirmed: not tested on this model; a diagnostics file would confirm it.
 - **D210**: Unconfirmed: no ONVIF, and the last alarm updated neither by getLastAlarmInfo nor in its answer on UDP 20004: a diagnostics file taken after a press would confirm it.
 - **D225**: Unconfirmed: power source: the test data of this repository models it on mains power, without a battery component; the component list of a device would confirm it.
-- **D230**: Battery doorbell seen paired with an H200 (category camera, type SMART.TAPODOORBELL).
+- **D230**: Battery doorbell seen paired with an H200 (category camera, type SMART.IPCAMERA on hardware 1.0 and SMART.TAPODOORBELL on hardware 1.20).
+- **D230**: Unconfirmed: whether the hardware or the firmware decides the type: the entry of a unit of hardware 1.0 on firmware 1.1.19 or later would confirm it.
 - **D235**: Hybrid doorbell: battery, or doorbell wiring.
 - **D235**: Unconfirmed: audio in Opus in a private stream of the media session: a capture of its stream would confirm it.
 - **D235**: Unconfirmed: RTSP and ONVIF while it runs on the doorbell wiring and is kept awake (power_mode wired_always_on): a port scan in that mode would confirm it.
@@ -1374,12 +1377,12 @@ camera, so the flow ends with
 
 `device_kind` in `custom_components/tapo_kasa/client/device.py` gives a
 `TapoKasaDeviceKind` (`custom_components/tapo_kasa/client/models.py`) from
-the type string and the dialect:
+the type string, the dialect and the model:
 
 | Dialect | Type string | Kind |
 |---|---|---|
 | camera | ends with `HUB` | `hub` |
-| camera | contains `DOORBELL` | `doorbell` |
+| camera | contains `DOORBELL`, or anything else with a model that is D, TD or TDB and a number | `doorbell` |
 | camera | anything else | `camera` |
 | SMART | ends with `HUB` | `hub` |
 | SMART | contains `CHIME` | `chime` |
@@ -1399,7 +1402,7 @@ same file gives it a kind from the `category` of its entry
 | `subg.plugswitch.switch` | `switch` |
 | `subg.trv` | `thermostat` |
 | any other category starting with `subg.` | `accessory` (the entities common to every child) |
-| `camera` or `ipcamera`, on a camera hub only | the kind of its `device_type` in the camera dialect |
+| `camera` or `ipcamera`, on a camera hub only | the kind of its `device_type` and `device_model` in the camera dialect |
 | anything else (`ir.remote`, an entry without category) | none: left to the hub |
 
 The kind decides what is read and offered: the reads of

@@ -34,6 +34,9 @@ BACK_DOOR: Final = "Back door"
 # Family and model a doorbell paired with a camera hub reports.
 DOORBELL_MODEL: Final = {"device_type": "SMART.TAPODOORBELL", "device_model": "D230"}
 
+# Family of the cameras, under which a hub lists a D230 of hardware 1.0 as well.
+CAMERA_FAMILY: Final = "SMART.IPCAMERA"
+
 # Child list and component list of a camera hub, each with the member that
 # holds its entries.
 HUB_LISTS: Final = (

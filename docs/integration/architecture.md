@@ -60,7 +60,7 @@ The client classifies every device into a `TapoKasaDeviceKind` (`client/models.p
 | First-generation Kasa devices (IOT family) | none | none | none | Not supported: a device that answers the legacy probe on port 9999 is refused by the probe with the scheme `xor`; the XOR protocol is never spoken |
 | Robot vacuums (`SMART.TAPOROBOVAC`) | none | none | none | Not supported: listed in `_UNDRIVEN_FAMILIES` of `client/probe.py` ([robot vacuums](../devices/robot-vacuums.md)) |
 
-`device_kind(device_type, dialect)` decides the kind of a device reached directly: a family ending with `HUB` is a hub in either dialect; in the smart dialect any other family must contain `CHIME`, else `TapoKasaUnsupportedError` (no scheme) is raised; in the camera dialect a family containing `DOORBELL` is a doorbell and anything else a camera.
+`device_kind(device_type, dialect, model)` decides the kind of a device reached directly, and of a camera or doorbell a hub lists: a family ending with `HUB` is a hub in either dialect; in the smart dialect any other family must contain `CHIME`, else `TapoKasaUnsupportedError` (no scheme) is raised; in the camera dialect a family containing `DOORBELL`, or the model of a doorbell ([rule](../devices/doorbells.md#telling-a-doorbell-from-a-camera)), is a doorbell and anything else a camera.
 
 ## Package layout
 

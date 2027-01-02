@@ -87,6 +87,7 @@ from .doorbells import (
     BACK_DOOR_EVENT,
     BACK_DOOR_ID,
     BACK_DOOR_MAC,
+    CAMERA_FAMILY,
     DOORBELL_EVENT,
     DOORBELL_FIXTURE,
     DOORBELL_MODEL,
@@ -641,6 +642,42 @@ async def test_hub_with_one_doorbell(
 
     assert rang_now(hass, PORCH_EVENT)
     assert _pressed(hass, PORCH_EVENT) == _now()
+
+
+@pytest.mark.parametrize(
+    ("fixture_name", "paired_doorbells"),
+    [
+        pytest.param(HUB_FIXTURE, 1, id="alone"),
+        pytest.param(HUB_FIXTURE, 2, id="next_to_another"),
+    ],
+)
+async def test_hub_with_a_doorbell_of_the_camera_family(
+    hass: HomeAssistant,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    ring_port: RingWire,
+) -> None:
+    """Test that a doorbell with the family of the cameras rings, and it alone.
+
+    A hub lists a D230 of hardware 1.0 that way. The announcement of its
+    press is not taken for one of the other doorbell of the hub.
+    """
+    porch = fake_device.children[HUB_CAMERA_ID]
+    for told in (
+        identity(porch),
+        next(listed_entries(fake_device.responses, fake_device.dialect)),
+    ):
+        told["device_type"] = CAMERA_FAMILY
+    await setup_integration(hass, mock_config_entry)
+    report_alarm(porch, str(LATEST))
+
+    await deliver_ring(hass, ring_port, HOST)
+
+    assert [
+        entity_id
+        for entity_id in hass.states.async_entity_ids(Platform.EVENT)
+        if rang_now(hass, entity_id)
+    ] == [PORCH_EVENT]
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])

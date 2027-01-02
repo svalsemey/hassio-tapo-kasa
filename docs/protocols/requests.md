@@ -161,9 +161,11 @@ Answers:
 - Several `control_child` relays, one per child, can travel in one
   `multipleRequest` of the parent; the elements of the answer each echo
   `"method":"control_child"` and come in the order of the relays.
-  Unconfirmed: that every SMART hub takes several relays in one batch and
-  keeps their order; the integration tries it and falls back to one request
-  per child (see [Several children in one query](#several-children-in-one-query)).
+  A P316M power strip (firmware 1.0.5) refuses every relay of such a batch
+  with `-1001`, while it answers the same relay sent alone. Unconfirmed: that
+  a SMART hub takes several relays in one batch and keeps their order; the
+  integration tries it and falls back to one request per child (see
+  [Several children in one query](#several-children-in-one-query)).
 
 Integration: `_smart_relay`, `_async_relay` in `client/protocol.py`. The
 relay request is stamped; the answer of the child is
@@ -637,20 +639,20 @@ as any other failure (see [Lists](#lists)).
 | `-1501` | Login error, account not accepted | SMART login | Authentication failure. |
 | `-2101` | SPAKE2+ attempt limit: logins suspended, for `lockedMinute` minutes (under `error_info`, `data`, `result` or `result.data`), with the attempts left in `remainAttempts`; in feature answers, account error. On a TPAP frame refused in clear text without those details, a session the device dropped | TPAP login, `discover`, TPAP frame | At a login, and at the top of an answer of the device itself (a single request, a batch): `TapoKasaLockoutError` for `lockedMinute` × 60 s; when the reply tells no duration the client assumes 1800 s (`LOCKOUT_DELAY`) and logs it once at warning level. No login reaches the device until the end, whatever the connection or the identification that sends it. On a TPAP frame refused in clear text, a lockout only when `error_info` tells `lockedMinute` above 0 or `remainAttempts` 0; otherwise the session is lost before the request ran (`TapoKasaSessionLostError`): new session, query again, a write once. As the code of a method inside a batch or of a relay: refused method. See [TPAP](tpap.md#lockout). |
 | `-2201`, `-2202` | SPAKE2+: cipher suites, passcode type not supported (in feature answers: statistics error, statistics not saved) | `pake_register` | At the login: `TapoKasaUnsupportedError(scheme="tpap")`, the integration cannot finish this login. Elsewhere: refused method. |
-| `-2203` | SPAKE2+: wrong credentials | `pake_share` (SMART) | Authentication failure (`AUTH_CODES`), reauthentication. |
+| `-2203` | SPAKE2+: wrong credentials, with the counters of the lockout under `error_info` on an L920 on 1.4.4 (see [TPAP](tpap.md#lockout)) | SMART: `pake_share` for a wrong password (KH100 on 1.8.0), `pake_register` for an account name other than `admin` (L920 on 1.4.4) | Authentication failure (`AUTH_CODES`), reauthentication. |
 | `-2402` | SPAKE2+ session invalid | TPAP frame (SMART) | Session lost before the request ran (`SESSION_CODES`, `TapoKasaSessionLostError`): the session is forgotten and the query is attempted again on a new one, a write once. |
 | `-40209` | Invalid arguments; invalid login credentials; `discover` refused; `pake_register` refused by a camera | Camera, login | Method answer: `TapoKasaInvalidParamsError`, translation key `invalid_params` with the method. Login: see [Camera HTTPS control channel](camera-channel.md#login-error-codes). `discover` of a camera: no offer, the camera takes the SPAKE2+ login with the usual settings of the cameras. `pake_register` of a camera: `TapoKasaCompatibilityError`, the third-party compatibility setting (see [TPAP](tpap.md#how-the-integration-chooses-tpap)). |
 | `-40211` | Missing necessary parameters, answered to the first login request. Three causes: the request carried no `cnonce`; the account-wide Third-Party Compatibility option is off or was not applied to this device; firmware that only accepts SPAKE2+. The option can stay unapplied on one device while an identical one on the same firmware has it (two C121 on 1.9.4); turning it off and on while the device is online cures it at once. Unconfirmed: that the device was offline when it was turned on. See [Camera HTTPS control channel](camera-channel.md#login-error-codes) | Camera login | Firmware that answers it, whatever the cause, only takes the SPAKE2+ login from local applications: the passthrough login raises `TapoKasaUnsupportedError(scheme="tpap")` at once, without any other request; the configuration flow logs in with TPAP, a loaded entry is identified again for that login. The identification sends `discover` for the settings the camera offers, and takes the usual settings of the cameras when the camera offers none or refuses the request (`-40209` included). The SPAKE2+ login then tells the setting apart: a camera that refuses `pake_register` itself with `-40211` or `-40209` raises `TapoKasaCompatibilityError` (the configuration flow shows `third_party_compatibility`, and a loaded entry raises the repair issue of that name at once and retries its setup after 30 s at least); a camera whose setting is off takes the register and refuses every proof as a wrong password, which is reported as refused credentials (the reauthentication form names the setting). Implemented. |
 | `-40401` | Session expired (invalid `stok`); during a login, an invitation to the plain-hash login or a refused proof | Camera, TPAP | On a session, lost before the request ran (`SESSION_CODES`): new session, query again, a write once; see [Camera HTTPS control channel](camera-channel.md#login-error-codes) for logins. |
-| `-40404` | Device blocked after failed logins; the seconds left are in `sec_left`, under `data` or `error_info` on some firmware and under `result` on others: during a lockout, `pake_register` of a C120 and a C121 on 1.9.4 answers `{"error_code":-40404,"result":{"sec_left":166}}`. Unconfirmed: that the older camera login places `sec_left` under `result` too | Camera login, TPAP | `TapoKasaLockoutError`, no login sent until the end, 1800 s (`LOCKOUT_DELAY`) when no `sec_left` is told; `sec_left` is looked for in `error_info`, `data`, `result` and `result.data` (`client/transport.py`). The same at the top of an answer of the device itself; as the code of a relay, the refusal of its methods. |
+| `-40404` | Device blocked after failed logins; the seconds left are in `sec_left`, under `data` or `error_info` on some firmware and under `result` on others: during a lockout, `pake_register` of a C120 and a C121 on 1.9.4 answers `{"error_code":-40404,"result":{"sec_left":166}}`, and so does the first request of the older camera login on a C100 on 1.5.7 | Camera login, TPAP | `TapoKasaLockoutError`, no login sent until the end, 1800 s (`LOCKOUT_DELAY`) when no `sec_left` is told; `sec_left` is looked for in `error_info`, `data`, `result` and `result.data` (`client/transport.py`). The same at the top of an answer of the device itself; as the code of a relay, the refusal of its methods. |
 | `-40405` … `-40409` | Factory state, out of limit, other error, system blocked, nonce expired | Camera login | Refused method. |
-| `-40411`, `-60502` | Account name refused. Both come inside `result.data.code` of an outer `-40401`. The secure login refuses a name other than `admin`: a C200 (hardware 3.0, firmware 1.3.15) with `-40411` and `encrypt_type: ["1","2"]`, an H200 or an H500 with `-60502` and no `encrypt_type`. Unconfirmed: a D235 on 1.2.2 accepted the e-mail address and refused `admin` | Camera login | Authentication failure; the integration always logs in as `admin`. |
+| `-40411`, `-60502` | Account name refused. Both come inside `result.data.code` of an outer `-40401`. The secure login refuses a name other than `admin`: a C200 (hardware 3.0, firmware 1.3.15) with `-40411` and `encrypt_type: ["1","2"]`, an H200 or an H500 with `-60502` and no `encrypt_type`. One D235 on 1.2.2 takes the e-mail address of the account and not `admin`, which it refuses without any of these codes: it sends a challenge that no form of the password matches. Unconfirmed: other devices that do the same | Camera login | Authentication failure; the integration always logs in as `admin`. |
 | `-40412` | HomeKit login failed | Login | Authentication failure. |
 | `-40413` | Invalid nonce; also the challenge of the secure camera login | Camera | On a session, lost before the request ran (`SESSION_CODES`): new session, query again, a write once. During a login, the challenge, or a login that another one crossed when it comes without the proof of the device or in answer to the digest: see [Crossed logins](camera-channel.md#crossed-logins). |
 | `-40414` | Login needs the local password | Camera login | Refused method. |
 | `-40418` | TPAP authentication failed; on a frame, a token that expired | `pake_share`, TPAP frame | At `pake_share`: proof refused (next passcode form, then authentication failure). On a frame refused in clear text: session lost before the request ran (`TapoKasaSessionLostError`), new session, query again, a write once. |
 | `-40420` | TPAP tag signature check failed | TPAP frame | Session lost before the request ran (`TapoKasaSessionLostError`): new session, query again, a write once. |
-| `-40421` | TPAP session token invalid | TPAP frame, top | Session lost before the request ran (`SESSION_CODES`, `TapoKasaSessionLostError`): new session, query again, a write once. |
+| `-40421` | TPAP session token invalid; with HTTP 401, the end of a session of the secure camera login (a C100 on 1.5.7, about every 10 minutes) | TPAP frame, top | Session lost before the request ran (`SESSION_CODES`, `TapoKasaSessionLostError`): new session, query again, a write once. |
 | `-60506` | Old password of the local account | Camera login | Refused method. |
 | `-80101` | Encryption not supported | Camera | Refused method. |
 | `-90000`, `-90001` | No password set on the device | Camera login | Refused method. |
@@ -1013,7 +1015,9 @@ every element paired, none refused, puts shared batches back in use. A
 query of one child, or of several without a shared batch, counts towards
 trying again.
 Unconfirmed: that a SMART hub takes several `control_child` relays in one
-`multipleRequest` and answers them in order. Implemented.
+`multipleRequest` and answers them in order; the trigger logs of two sensors
+asked in one batch would tell. A P316M power strip (firmware 1.0.5) does not:
+each relay of the batch comes back with `-1001`. Implemented.
 
 ### Lists
 
@@ -1400,9 +1404,10 @@ Integration:
   integration asks again only at the next connection or once a read of the
   identity of the hub reports another firmware.
 - Which models answer `1200` to a batch, and whether cameras do.
-- Whether every SMART hub takes several `control_child` relays, one per
-  paired device, in one `multipleRequest` and answers them in order; the
-  integration tries it and falls back to one request per paired device.
+- Whether a SMART hub takes several `control_child` relays, one per paired
+  device, in one `multipleRequest` and answers them in order, which a P316M
+  power strip on 1.0.5 does not; the integration tries it and falls back to
+  one request per paired device.
 - Whether a camera hub relays a SMART `multipleRequest` to a sub-GHz device
   paired with it; the integration sends one relay per method.
 - Whether every hub takes `get_trigger_logs` with `page_size` 10, and whether
@@ -1411,6 +1416,5 @@ Integration:
   that the Tapo app holds the media service.
 - The cause of a `-40211` when Third-Party Compatibility was left unapplied
   (the off-and-on remedy clears it on a C121 on 1.9.4).
-- The placement of `sec_left` under `result` on the older camera login.
 - The account name each model accepts at the secure login (`admin`, or the
-  e-mail address on a D235 1.2.2).
+  e-mail address on one D235 on 1.2.2).

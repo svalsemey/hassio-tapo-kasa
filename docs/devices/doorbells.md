@@ -4,14 +4,13 @@ This document covers the Tapo video doorbells: every device that announces
 the family `SMART.TAPODOORBELL`, or the model of a doorbell with the family
 of the cameras (see
 [Telling a doorbell from a camera](#telling-a-doorbell-from-a-camera)).
-These include the mains powered models (D130, and the D225 as the test data
-of this repository describes it), the battery models (TD20, TD21, D205,
+These include the mains powered D130, the battery models (TD20, TD21, D205,
 D210, D230) and the hybrid models that run either on their battery or on the
-doorbell wiring (D235, D260). A doorbell is a camera first: everything
-[cameras/README.md](cameras/README.md) and the documents next to it say
-about video, detections, alarm, image, storage and system settings applies
-to a doorbell too. This document only describes what a doorbell adds to a
-camera:
+doorbell wiring (D225, D235, D260, TD25). A doorbell is a camera first:
+everything [cameras/README.md](cameras/README.md) and the documents next to
+it say about video, detections, alarm, image, storage and system settings
+applies to a doorbell too. This document only describes what a doorbell adds
+to a camera:
 
 - the press of the button and how it reaches Home Assistant;
 - the quick responses (pre-recorded messages);
@@ -33,8 +32,9 @@ with its status in the integration.
 | Model | Power | Reached | Live video (RTSP) and ONVIF | Status |
 |---|---|---|---|---|
 | D130 | Mains (doorbell wiring) | Directly, on the local network | Yes | Supported |
-| D225 | Mains in the test data of this repository | Directly | Yes, when mains powered | Supported |
-| D235 | Hybrid: battery, or doorbell wiring | Directly | RTSP only when it runs on the wiring and is kept awake (from firmware 1.1.14 on); Unconfirmed: ONVIF | Supported |
+| D225 | Hybrid: battery, or doorbell wiring | Directly | RTSP only when it runs on the wiring, with the jumper cable, and is kept awake; ONVIF seen on firmware 1.2.2 (see [Hybrid doorbells](#hybrid-doorbells)) | Supported |
+| D235 | Hybrid: battery, or doorbell wiring | Directly | RTSP only when it runs on the wiring, with the jumper cable, and is kept awake (from firmware 1.1.14 on); Unconfirmed: ONVIF | Supported |
+| TD25 | Hybrid: battery, or doorbell wiring | Directly | RTSP as the D235 according to TP-Link; Unconfirmed: ONVIF | Supported, from its model alone: no answer of it was seen |
 | D260 | Hybrid: battery, or doorbell wiring | Directly | Unconfirmed: only when it runs on the wiring and is kept awake | Supported |
 | D205 | Battery (an adapter or a solar panel can feed it) | Directly | No (TCP port 554 closed on firmware 1.2.8) | Supported, as a battery doorbell |
 | D210 | Battery | Directly | No | Supported, as a battery doorbell |
@@ -52,9 +52,10 @@ not drive it: its identification ends as described for the
 [Kasa cameras of the first generation](cameras/README.md#status-of-the-first-generation).
 
 The D205 and the TD20 are battery doorbells (the TD20 reports `power`
-`BATTERY` and the avatar `camera d205`). Unconfirmed: whether the D225 is
-also sold in a battery version; a `getDeviceInfo` answer of such a model
-would confirm it (`basic_info.power`, `battery_percent`).
+`BATTERY` and the avatar `camera d205`). TP-Link states that the D225, the
+D235 and the TD25 run either on their battery or on the doorbell wiring. The
+D225 of the test data of this repository (firmware 1.1.9) reports no battery
+member and lists no `battery` component, like a mains powered doorbell.
 
 ## Identification
 
@@ -179,24 +180,39 @@ its recordings, which the integration does not read
 ### Ring announcement on UDP port 20005
 
 When a doorbell is rung, a UDP datagram is sent to port 20005 of the local
-network, so that the chimes paired with the doorbell can ring. Its facts:
+network, so that the chimes paired with the doorbell can ring: TP-Link lists
+the port as "Chime local control". Its facts:
 
 | Fact | Value |
 |---|---|
 | Transport | UDP, IPv4, destination port 20005 |
-| Sender | The doorbell itself when it is reached directly (seen on a D235 and a D130), and the H200 hub for a doorbell paired with the hub, the datagram then coming from the address of the hub. Unconfirmed: whether an H500 announces the rings of its doorbells the same way |
+| Sender | A doorbell on the Wi-Fi sends it itself, from its own address (D130, D205, D225, D235, D260), even when what it rings is a hub (a D260 with an H100) or when a camera hub is there (a D235 in a home with an H500). An H200 sends it, from the address of the hub, for a D230, which has no address on the LAN and reaches it only through its hub. Unconfirmed: who sends it for a D230 paired with an H500, and whether an H200 also sends it for a doorbell on the Wi-Fi |
 | Content | 147 bytes sent from UDP port 20006: a 16-byte header starting `01 00 00 01` with the length of the rest (`00 83`, 131), then 131 bytes that are not documented; the source address and the arrival are enough to tell that a ring happened |
-| Condition | Unconfirmed: sent only when a chime (D100C) or a hub (H100, H200) is paired with the doorbell |
-| Repetitions | Unconfirmed: one press can produce several datagrams within a short time |
+| Condition | A chime (D100C) or a hub that can ring is paired with the doorbell (below) |
+| Repetitions | One datagram per press on a D235, three on a D130 (captured behind a tagged VLAN, so copies made by the network equipment are not excluded) |
+| IP time to live | 255 on a D235, 64 on a D130 |
 
-The condition matters (Unconfirmed): a doorbell that drives no chime may
-send nothing on port 20005 at all. A D205 on firmware 1.2.8 with no hub
-paired sent no datagram on a press. The Tapo app still gets every press,
-through the vendor cloud, whatever is paired. Unconfirmed: a D260 on
-firmware 1.6.8, on the doorbell wiring, sent no datagram until an H100 hub
-was paired with it, and a D205 sent again once paired with an H100; a
-packet capture of a press on each, before and after a hub is paired, would
-confirm it.
+A doorbell with nothing to ring announces nothing, wherever both cases were
+compared. A D235 sent its first datagram as soon as a chime was added to it
+in the Tapo app, a D205 was heard only once a chime was paired with it, and
+a D260 on firmware 1.6.8, kept awake on the doorbell wiring with an empty
+list of chimes, only once an H100 was. The chime can be unplugged afterwards
+(D235), and the datagram goes out even when the chime itself stays silent
+(D205). Two D205 on firmware 1.2.8 with nothing paired sent none on a press,
+and a TD20 on firmware 1.2.6 with an empty list of chimes is not heard
+either. One of these D205 had been heard three weeks before, also with
+nothing known to be paired (its firmware at that time is not known), so the
+announcements of such a doorbell can stop; pairing an H100 brought back those
+of another silent doorbell, whose model is not known. The Tapo app still gets
+every press, through the vendor cloud, whatever is paired. Unconfirmed: that a
+D130, a D210 and a D225 need a paired chime too; a capture of a press on one
+with nothing paired would tell.
+
+Unconfirmed: why a D205 on firmware 1.2.3 and a D225 on firmware 1.2.2 sent
+nothing on a press, while other D205 and D225 are heard and a D235 on the
+same build as that D225 announces its presses; what these two had paired is
+not known, and a packet capture of a press before and after a chime is
+paired would tell.
 
 The datagram is a limited broadcast, to 255.255.255.255 and the Ethernet
 broadcast address: it stays on the network segment (and VLAN) of the
@@ -206,6 +222,62 @@ or digital chime wired to the doorbell also makes the doorbell send the
 datagram; a packet capture of a press on a doorbell without any paired
 Tapo device would confirm it.
 
+Unconfirmed: that only a press sends a datagram to this port, and that every
+press does. The silent hours of a chime may hold the announcement back, and
+other messages to the chime, such as a call answered or a chime removed, may
+use the same port. Since the integration never reads the content, a call
+answered more than 2 seconds after the press would then be taken for a
+second ring. A capture of a whole visit, the answer included, and of a press
+during the silent hours would tell.
+
+#### Announcements while the doorbell or its hub does not answer
+
+The announcement needs neither a session with the doorbell nor a request
+from Home Assistant. What is known of a press while the doorbell, its hub or
+the network is in trouble:
+
+| State | Is the press announced? |
+|---|---|
+| Battery doorbell asleep | Unconfirmed: yes. A D205 runs on its battery and sleeps most of the time (one that was idle answered about one ping in thirty), and is heard once a chime is paired. The datagram of a D235 has the time to live (255) of the discovery answers a C460 gives asleep, while the awake system of that camera sends with 64: the part of the doorbell that stays awake probably sends the announcement. No datagram of a doorbell known to be asleep was captured, and the delay after the press was never measured |
+| No Internet access, or vendor cloud down | Unconfirmed: yes. TP-Link states that the chime of a D130, D210, D225, D235 or TD25 still rings while the doorbell is offline in the Tapo app, as long as it is connected to the Wi-Fi, and a D225 without Internet access does ring its chime. The datagram itself was not captured in that state |
+| Login refused, suspended or busy | Unconfirmed: yes. Programs that never log in to the doorbell receive the announcements of a D235 and a D130 |
+| Doorbell frozen | It can be lost: a D235 on firmware 1.2.1 that no longer answered in the Tapo app rang by itself on a press but not on its chime, until it was restarted |
+| Doorbell off, out of battery or off the Wi-Fi | No: TP-Link states that the chime does not ring then, and that it rings again once the doorbell is back on the Wi-Fi, even without Internet access. No announcement of a press missed meanwhile is known |
+| Doorbell on the Wi-Fi, its hub silent or restarting | Unconfirmed: yes, since the doorbell sends the announcement itself |
+| D230, its hub cut off from the vendor cloud | Unconfirmed: yes. TP-Link states that an H200 still rings for a D230 that is offline in the Tapo app, and an H200 offline with its doorbell did; this is the sound of the hub, not the datagram |
+| D230, its H200 off or restarting | No: nothing else speaks for the doorbell. An automatic restart takes an H200 off the network for about one minute; a restart of an H500 takes about two |
+| D230, its hub on the network but not answering requests | Unconfirmed. An H200 on firmware 1.7.7 that was often offline rang about 10 minutes late, or not at all |
+
+A press on a doorbell of each kind, with its requests failing and a packet
+capture of UDP port 20005 running, would confirm the unconfirmed rows.
+
+#### A chime that rings while Home Assistant hears nothing
+
+A chime that rings does not prove that the datagram reached Home Assistant:
+TP-Link states that a Tapo chime gets its signal from the local network or
+from the vendor cloud, and that it also works on another network than the
+doorbell. The causes to look for:
+
+- the doorbell or the hub is on another VLAN, guest network or network
+  segment, or the access point filters broadcasts;
+- the frame reaches Home Assistant with a VLAN tag the system has no
+  interface for: a packet capture shows it, and no program receives it (seen
+  with a D130);
+- another program holds UDP port 20005 (see [Listener](#listener));
+- the config entry is not loaded: the address of the doorbell is registered
+  once the setup succeeded, so after a restart of Home Assistant no press is
+  heard until the doorbell, or its hub, lets the setup through;
+- the datagram comes from another address than the host of a config entry:
+  the address of the doorbell changed, or the doorbell sends its
+  announcement itself while only the entry of its hub exists;
+- Unconfirmed: the doorbell is connected to the Wi-Fi of an H200 or an H500
+  rather than to the router. TP-Link states that a doorbell set up for this
+  "Wi-Fi Backup" goes by itself to the stronger signal; whether its
+  broadcast then reaches the rest of the network is not known.
+
+The reverse also happens: a D235 of hardware 2 on firmware 1.2.5 leaves its
+paired D100C silent; whether it sends the datagram is not known.
+
 ### Last alarm read
 
 A doorbell keeps the type and the time of its last alarm:
@@ -214,14 +286,24 @@ A doorbell keeps the type and the time of its last alarm:
 |---|---|
 | `getLastAlarmInfo` with `{"system":{"name":["last_alarm_info"]}}` | `system.last_alarm_info` with `last_alarm_type` (text) and `last_alarm_time` (Unix time in seconds, as a string or a number; `"0"` or an empty string, with an empty type, when there is none) |
 
-`last_alarm_type` names what triggered the last alarm. The value `motion`
-is observed; the integration takes `ring` and `doorbell` (compared in lower
-case) as the values of a press. Unconfirmed: the exact value a doorbell
-reports for a press; the `last_alarm_type` of a doorbell read right after a
-press would confirm it. Unconfirmed: a D210 updates its last alarm neither
-through this read nor in its answer on UDP port 20004, so such a doorbell
-can only be followed through its announcements; a read of a D210 right
-after a press would confirm it.
+`last_alarm_type` names what triggered the last alarm, coarsely: `motion` is
+the only value seen, also on cameras that recognise more (a C545D reports a
+person as `motion`, a C840 every alarm). The integration takes `ring` and
+`doorbell` (compared in lower case) as the values of a press, but no
+doorbell was seen to report one:
+
+- on one D130 (firmware not known), read within seconds of each of three
+  presses, the type stayed `motion` and the time did not move;
+- a D210 on battery does not update its last alarm in this read, and its
+  answer on UDP port 20004 carries a new one only now and then, so such a
+  doorbell can only be followed through its announcements;
+- a D230 behind an H200 answers the read; what it holds after a press is not
+  known.
+
+Unconfirmed: whether the last alarm of a D130 changes later than a few
+seconds after the press, and what the other doorbells report for one; the
+`last_alarm_info` of a doorbell read right after a press, then a minute
+later, would confirm it.
 
 The integration sends this read (`LAST_ALARM` in
 `custom_components/tapo_kasa/client/catalog.py`) at each refresh to the
@@ -235,19 +317,20 @@ whatever the type of the alarm; `0` or an empty string leave it unknown.
 A doorbell with a memory card also lists each press in the index of its
 recordings, read with `searchDetectionList` like the detections of a camera
 (request, paging and event types in
-[cameras/detection.md](cameras/detection.md#recording-index)). On a D205
-on firmware 1.2.8, which sends no ring announcement without a hub, a press
-is an item with `alarm_type` 17 (doorbell call missed) or 18 (doorbell call
+[cameras/detection.md](cameras/detection.md#recording-index)). On a D205 on
+firmware 1.2.8, which sends no ring announcement without a hub, a press is
+an item with `alarm_type` 17 (doorbell call missed) or 18 (doorbell call
 answered), whose `events_1` mask holds type 10 (doorbell ring) and that
-type, next to the motion or person the doorbell saw (`events_1` 66050 for
-a missed call with motion). The item appears within about a minute of the
+type, next to the motion or person the doorbell saw (`events_1` 66050 for a
+missed call with motion). The item appears within about a minute of the
 press, once the clip is written, and spans about 30 seconds from its
 `start_time` to its `end_time`. The index is empty until the card holds a
 first recording, and the read then fails with `-71105`
-(`PLAYBACK_SEARCH_FAILED`) or `-71114` (`STORAGE_NOT_EXIST`). The start
-time of an item can move by about one second from one read to the next, so
-two items whose start times are less than about 2 seconds apart are one
-press.
+(`PLAYBACK_SEARCH_FAILED`) or `-71114` (`STORAGE_NOT_EXIST`). The start time
+of an item can move by about one second from one read to the next, so two
+items whose start times are less than about 2 seconds apart are one press.
+On an H500 on firmware 1.3.20 with two TD21, an item of type 17 in the index
+of the hub was checked against a real press.
 
 Not implemented: the integration does not send `searchDetectionList`, so it
 does not learn presses from the index.
@@ -279,7 +362,7 @@ once, as soon as possible, whatever reached Home Assistant first.
 - each datagram is dispatched by its source address only; its payload is
   never read, kept nor logged;
 - datagrams from one source closer than `RING_DEBOUNCE` (2 seconds) to the
-  previous one are one ring;
+  previous one are one ring, such as the three a D130 sends for a press;
 - a host name is resolved to an IPv4 address once, at registration;
 - a socket closed by an error withdraws every registration, and tells each
   config entry so that it registers its host again.
@@ -295,18 +378,20 @@ nothing of it and fires nothing (see
 and unpairs doorbells, and leaves them to their own entries or takes them
 back, while the entry runs, the registration follows them: it is made when
 the first doorbell comes and withdrawn when the last one leaves or the entry
-unloads. When the port cannot be bound (another program holds it) or
-the host cannot be resolved, the setup does not fail: a warning is logged by
-the first entry that fails, and not again while an entry fails ("Doorbell
-rings cannot be received on UDP port 20005, they may come late or be
-missed"), and the entry tries again every 30 seconds (`_RETRY_DELAY`), or at
-the next change of its devices when that comes first. It does the same once
-the socket is lost. Once no entry fails any more, the registration that
+unloads. When the port cannot be bound (another program holds it) or the
+host cannot be resolved, the setup does not fail: a warning is logged by the
+first entry that fails, and not again while an entry fails ("Doorbell rings
+cannot be received on UDP port 20005, they may come late or be missed"), and
+the entry tries again every 30 seconds (`_RETRY_DELAY`), or at the next
+change of its devices when that comes first. It does the same once the
+socket is lost. Once no entry fails any more, the registration that
 succeeded last logs it at info level ("Doorbell rings are received again on
 UDP port 20005"). Meanwhile a ring is only learned from the last alarm its
-doorbell reports at a refresh, and is missed when another alarm followed it
-before that refresh. The listener stops when Home Assistant stops, and rings
-that arrive while the entry is not loaded are dropped.
+doorbell reports at a refresh: it is missed when another alarm followed it
+before that refresh, or when the doorbell does not keep its presses there
+(see [Last alarm read](#last-alarm-read)). The listener stops when Home
+Assistant stops, and rings that arrive while the entry is not loaded are
+dropped.
 
 Since the announcement is a limited broadcast, the system hands each
 datagram to every socket bound to the port with `SO_REUSEPORT`, so programs
@@ -434,7 +519,10 @@ Limitations:
   unavailable.
 - A ring announced while the hub lists its doorbell out of reach, or from an
   address another device took, is fired on an unavailable entity: it is
-  recorded, and starts no automation.
+  recorded, and starts no automation. TP-Link states that an H200 still
+  rings for a doorbell the Tapo app shows offline. Unconfirmed: whether the
+  hub then lists that doorbell out of reach, and announces the ring; the
+  list of the hub and a packet capture of a press in that state would tell.
 - When a ring was announced while the doorbell did not answer, and the
   announcement of a later press was lost before the doorbell was read again,
   that later press is not reported: the last alarm read then is taken for the
@@ -445,7 +533,9 @@ Limitations:
   follow an announcement of the hub shows a press, the announcement is
   dropped, with the warning described above.
 - A doorbell that sends no announcement (nothing paired, see above) is only
-  followed through its last alarm, so a press is reported at the next
+  followed through its last alarm, and no doorbell was seen to keep a press
+  there (see [Last alarm read](#last-alarm-read)): expect its presses to be
+  missed. One whose last alarm does tell a press has it reported at the next
   refresh: up to 30 seconds later on a mains powered doorbell, up to 10
   minutes later on a battery doorbell (see
   [cameras/power.md](cameras/power.md)), and later still after failed
@@ -454,8 +544,8 @@ Limitations:
   alarm of another type, such as `motion`, before that refresh is missed.
 - A Home Assistant installation that cannot receive UDP datagrams from the
   doorbell (another network segment or VLAN without a relay of the
-  broadcast, a container without host networking) gets presses from the
-  last alarm only.
+  broadcast, a container without host networking) has the last alarm only,
+  with the same limits.
 - Any host of the local network can send a datagram from the address of a
   doorbell: a reported press is a hint for automations, never a proof that
   someone is at the door.
@@ -563,9 +653,9 @@ A doorbell can ring three kinds of chimes:
 
 | Chime | How it is driven | Seen from the doorbell |
 |---|---|---|
-| A mechanical or digital chime wired to the doorbell terminals (wired doorbells) | The doorbell closes the chime circuit on a press | A setting of the doorbell in the Tapo app (chime type) |
+| A mechanical or digital chime wired to the doorbell terminals (wired doorbells) | The doorbell closes the chime circuit on a press. TP-Link states that a D225, a D235 or a TD25 rings it only on the wiring, without the jumper cable and with the "always on" mode disabled | A setting of the doorbell in the Tapo app (chime type) |
 | A Tapo chime (D100C) | Paired in the Tapo app; it rings on the ring announcement, with its own tone, volume and duration per doorbell | `chimeCtrl` reads below; on the chime itself, its pair list (see [chimes.md](chimes.md)) |
-| A Tapo hub that can ring (H100, KH100, H200, H500; the H110 infrared hub) | Paired in the Tapo app. Unconfirmed: the hub plays the ring through its siren, with a tone of its doorbell tones | Hub settings (see [hubs.md](hubs.md) and [camera-hubs.md](camera-hubs.md)) |
+| A Tapo hub that can ring: TP-Link lists the H100 (from firmware 1.5.10), the H110 (1.1.0), the H200 (1.4.0) and the H500 (1.0.5), and not the KH100 | Paired in the Tapo app. An H500 and a D100C ring for the same press of a D235. According to TP-Link, a D230 paired with an H500 rings it only once the hub is also added as a chime of the doorbell. Unconfirmed: the hub plays the ring through its siren, with a tone of its doorbell tones | Hub settings (see [hubs.md](hubs.md) and [camera-hubs.md](camera-hubs.md)) |
 
 A D235 on firmware 1.2.2 lists an `existingChime` component (version 1),
 expected to carry the chime type setting (mechanical, digital, no chime) of
@@ -583,21 +673,20 @@ requests:
 | `getChimeCtrlList` | `{"chime_ctrl":{"get_paired_device_list":{}}}` | `mac_addr_list` at the top of the answer: the chimes paired with the doorbell, empty on a TD20 on firmware 1.2.6 with nothing paired. Unconfirmed: the form of an entry |
 | `getChimeRingPlan` | `{"chime_ring_plan":{"name":"chn1_chime_ring_plan"}}` | `chime_ring_plan.chn1_chime_ring_plan` with an `enabled` flag and one schedule, `ring_plan_1`: the silent hours of the chime |
 | `setChimeRingPlan` | `{"chime_ring_plan":{"chn1_chime_ring_plan":{"enabled":"on"\|"off","ring_plan_1":<plan>}}}` | Sets the silent hours of the chime |
-| `getRingStatus` | `{"ring":{"name":"status"}}` | `ring.status.enabled` `on` or `off`; `on` on a TD20 on firmware 1.2.6 and on the D225 of the test data (and, unconfirmed, on a D260 on firmware 1.6.8) |
+| `getRingStatus` | `{"ring":{"name":"status"}}` | `ring.status.enabled` `on` or `off`; `on` on a TD20 on firmware 1.2.6, on a D260 on firmware 1.6.8 and on the D225 of the test data. A D230 behind an H200 answers it too, without the `chimeCtrl` component |
 | `setRingStatus` | `{"ring":{"status":{"enabled":"on"\|"off"}}}` | Turns the ring on or off |
 
 `ring_plan_1` has the form of the other plans of a camera,
 `HHMM-HHMM,<days>` with the days as a bit mask (127 every day; see
-[cameras/alarm.md](cameras/alarm.md#schedules)); a TD20 with no silent
-hours answers `enabled` `off` and `0000-0000,127`. `getChimeCtrlList` answers
+[cameras/alarm.md](cameras/alarm.md#schedules)); a TD20 with no silent hours
+answers `enabled` `off` and `0000-0000,127`. `getChimeCtrlList` answers
 `mac_addr_list` at the top of the answer. Unconfirmed: the effect of
-`ring.status` (muting the chimes while the doorbell still reports presses,
-a "do not disturb", is expected), that `chime_ring_plan` holds the silent
-hours set in the Tapo app, the form of an entry of `mac_addr_list`, and
-whether `getRingStatus` is also answered by doorbells without `chimeCtrl`.
-A `getChimeRingPlan` answer with silent hours set in the Tapo app, a
-`getChimeCtrlList` answer with a chime paired and a press with
-`ring.status` `off` would confirm them.
+`ring.status` (muting the chimes while the doorbell still reports presses, a
+"do not disturb", is expected), that `chime_ring_plan` holds the silent
+hours set in the Tapo app, and the form of an entry of `mac_addr_list`. A
+`getChimeRingPlan` answer with silent hours set in the Tapo app, a
+`getChimeCtrlList` answer with a chime paired and a press with `ring.status`
+`off` would confirm them.
 
 Not implemented: the integration sends none of these requests. It has no
 entity for the ring on or off, the chime ring plan nor the list of paired
@@ -642,14 +731,15 @@ A battery doorbell (TD20, TD21, D205, D210, the D230 behind its hub, and
 the hybrid models while on battery) sleeps between events to save its
 battery. While it sleeps it does not answer on TCP port 443, it serves no
 RTSP stream and no ONVIF, and any connection to port 443 wakes it up and
-costs battery. The
-power members, the sleep and wake-up behaviour and the refresh constraints
-are described in [cameras/power.md](cameras/power.md); this section lists
-what is specific to doorbells.
+costs battery. The power members, the sleep and wake-up behaviour and the
+refresh constraints are described in [cameras/power.md](cameras/power.md);
+this section lists what is specific to doorbells.
 
-Unconfirmed: whether a TD21 or a D230 serves RTSP or ONVIF at all while it
-is awake (the D230 lists a `batCamRtsp` component whose role is unknown);
-an RTSP and an ONVIF request sent to an awake doorbell of each model would
+A D230 behind an H200 has no address on the LAN and offers neither RTSP nor
+ONVIF: its pictures go through the media service of the hub, on port 8800
+(the role of the `batCamRtsp` component it lists is unknown). A D210 on
+battery offers neither. Unconfirmed: whether a TD21 serves one of them while
+it is awake; an RTSP and an ONVIF request sent to an awake TD21 would
 confirm it.
 
 ### Wake-up trigger
@@ -740,14 +830,33 @@ discovered device, its host already filled in (see
 
 ### Hybrid doorbells
 
-The D235 and the D260 run either on their battery or on the doorbell
-wiring. On the wiring they can be kept awake (the "always on" mode): a
-D235 then serves RTSP (from firmware 1.1.14 on). Unconfirmed: whether they
-serve ONVIF (a D235 is believed to serve no ONVIF in any mode); an ONVIF
-request to a doorbell kept awake would confirm it. On battery, or on the wiring without the "always on" mode, they behave
-like battery doorbells. The power source is reported in `basic_info.power`
-or `basic_info.power_mode`: `BATTERY` or `SOLAR` on battery, `W-ALWAYS-ON`
-for a D235 on firmware 1.2.2 kept awake on the wiring; `getPowerMode`
+The D225, the D235, the D260 and the TD25 run either on their battery or on
+the doorbell wiring. On the wiring they can be kept awake (the "always on"
+mode): a D235 then serves RTSP (from firmware 1.1.14 on). TP-Link states
+that the D225, the D235 and the TD25 serve RTSP only that way, with the
+jumper cable installed on the wired chime. On battery, or on the wiring
+without the "always on" mode, they behave like battery doorbells.
+
+A D225 on firmware 1.2.2 (Build 260210) serves ONVIF: it takes pull points
+on TCP ports 2020, 1024 and 1025, and its `GetEventProperties` lists
+detections (motion, intrusion, line crossing, person, and the smart events
+that carry vehicles, pets and packages) but nothing for its button. The mode
+it ran in is not known. Unconfirmed: whether a D235, a D260 or a TD25 kept
+awake serves ONVIF. TP-Link states that the D235 supports it (profile S),
+without an event for its button, but a D235 on firmware 1.2.3 was found
+without it, its mode not known; an ONVIF request to a doorbell kept awake
+would confirm it.
+
+Before firmware 1.1.16 (Build 250118), a D225, a D235 or a TD25 kept awake
+stopped sending its presses to the phone while an RTSP or ONVIF client was
+connected, as Home Assistant is for the live video and the detections:
+TP-Link states that this firmware fixes it. The chime does not depend on the
+phone: it went on ringing for a D235 on firmware 1.1.16 whose presses no longer
+reached the phone at all.
+
+The power source is reported in `basic_info.power` or
+`basic_info.power_mode`: `BATTERY` or `SOLAR` on battery, `W-ALWAYS-ON` for
+a D235 on firmware 1.2.2 kept awake on the wiring; `getPowerMode`
 (`{"battery":{"name":"power"}}`) answers `battery.power.mode` (`battery` on
 a TD20). Unconfirmed: whether a D260 reports `wired_always_on` there or in
 `basic_info`.
@@ -816,15 +925,19 @@ update the firmware" (`update_low_battery`, `_CODE_LOW_ENERGY` in
 
 ## Quirks
 
-- A doorbell that drives no chime may send no ring announcement at all.
-  Unconfirmed: the announcement can stop after a firmware update, and
-  pairing a Tapo chime or hub brings it back.
-- A doorbell behind a hub is announced from the address of the hub, and the
-  announcement does not tell which doorbell rang.
+- A doorbell with no Tapo chime nor hub to ring sends no ring announcement,
+  and one heard so far can stop (a D205 on firmware 1.2.8); pairing a chime
+  or a hub that can ring makes it announce its presses.
+- A D230 is announced from the address of its H200, and the announcement
+  does not tell which doorbell rang. A doorbell on the Wi-Fi announces
+  itself from its own address, whatever hub it rings.
+- A chime that rings does not prove that the press was announced on the
+  network of Home Assistant: it can get its signal from the vendor cloud.
 - The ring announcement is a limited broadcast: it does not leave the
   network segment and VLAN of the doorbell or hub.
-- Unconfirmed: some battery doorbells (D210) do not update their last
-  alarm, so neither the time nor the type of a press can be read back.
+- A D210 on battery does not update its last alarm, and a D130 did not
+  within seconds of a press: neither the time nor the type of a press can be
+  read back from them.
 - `last_alarm_time` is reported as a string on some firmware and as a
   number on others, and as `"0"` or an empty string when there is no alarm.
 - The LED of a doorbell can be `auto`, a third value next to `on` and
@@ -844,22 +957,30 @@ update the firmware" (`update_low_battery`, `_CODE_LOW_ENERGY` in
 
 ## Unconfirmed points
 
-- Whether the D225 exists in a battery version.
 - Whether the hardware or the firmware of a D230 decides the family its hub
   gives it, and the family a D230 of hardware 1.0 gives itself.
 - The `last_alarm_type` value of a press (`ring` and `doorbell` are the
-  values the integration accepts).
+  values the integration accepts), and whether the last alarm of a D130
+  tells a press later than a few seconds after it.
+- Why a D205 on 1.2.3 and a D225 on 1.2.2 sent no ring announcement.
 - Whether a wired mechanical or digital chime makes the doorbell send the
   ring announcement.
-- Whether an H500 announces the rings of its doorbells from its own
-  address.
-- Whether a doorbell, or its hub, still announces a press while it does not
-  answer the requests of the integration.
+- Whether an H500 announces the rings of a D230 from its own address, and
+  whether an H200 also announces those of a doorbell on the Wi-Fi.
+- Whether a D130, a D210 and a D225 announce a press with nothing paired.
+- Whether a doorbell announces a press while it sleeps, has no Internet
+  access or refuses its login (expected), and how long after the press;
+  whether an H200 does for a D230 while it has no Internet access or does
+  not answer the requests of the integration.
+- Whether the silent hours of a chime hold the announcement back, and
+  whether anything else than a press, such as a call answered, sends a
+  datagram to the same port.
+- Whether the announcement of a doorbell connected to the Wi-Fi of its hub
+  reaches the rest of the network.
 - The requests and values of the chime type setting (`existingChime`
   component) of a wired doorbell.
-- The effect of `ring.status`, the content of the chime ring plan, the
-  form of an entry of `mac_addr_list`, and whether `getRingStatus` is
-  answered without the `chimeCtrl` component.
+- The effect of `ring.status`, the content of the chime ring plan, and the
+  form of an entry of `mac_addr_list`.
 - Whether some firmware gives the quick response list at the top of the
   answer or without `file_N` wrappers, and whether a doorbell plays a
   quick response whose identifier is sent as a number.
@@ -867,9 +988,7 @@ update the firmware" (`update_low_battery`, `_CODE_LOW_ENERGY` in
 - The method names of the PIR sensitivity and clip writes, and the ranges
   they accept.
 - The `basic_info` members of a D260 running wired and always on, and
-  whether a hybrid doorbell then serves ONVIF.
-- Whether a TD21 or a D230 serves RTSP or ONVIF while awake, and the role
-  of `batCamRtsp`.
-- The ring announcements of a D260 on 1.6.8 without a paired hub, and the
-  last alarm of a D210.
+  whether a D235, a D260 or a TD25 then serves ONVIF.
+- Whether a TD21 serves RTSP or ONVIF while awake, and the role of
+  `batCamRtsp`.
 - The DHCP host name of the TD series.

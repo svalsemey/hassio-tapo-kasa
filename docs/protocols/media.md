@@ -32,7 +32,7 @@ and the code organisation in [architecture.md](../integration/architecture.md).
 | Mains camera or doorbell reached directly (C100, C200, C210, C220, C520WS, D130…) | Yes | Yes | Yes | Yes, with a memory card | Supported |
 | Dual-lens camera (C246D…) | Yes, four paths | Yes | Yes | Yes | Supported |
 | Battery camera or doorbell reached directly (C410, C425, C460, D210, D230…) | No | No | Yes, wakes the device | Yes | Supported (stills, recordings, speaker; no live video) |
-| Hybrid doorbell (D235, D260) | On battery, no; wired and always on, yes on a D235 from firmware 1.1.14 (Unconfirmed: the D260) | No on battery; Unconfirmed when wired and always on (a D235 on 1.2.3 was found without it) | Yes | Yes | Supported: as a battery device on battery, as a mains device wired and always on |
+| Hybrid doorbell (D225, D235, TD25, D260) | On battery, no; wired and always on, yes on a D235 from firmware 1.1.14, and on a D225 and a TD25 according to TP-Link (Unconfirmed: the D260) | No on battery; yes on a D225 on firmware 1.2.2, its mode not known; Unconfirmed on the others when wired and always on (TP-Link states that the D235 supports it, but one on 1.2.3 was found without it) | Yes | Yes | Supported: as a battery device on battery, as a mains device wired and always on |
 | Camera or doorbell paired with a camera hub | No | No | Yes, through the hub | Yes, through the hub | Supported (stills, recordings, speaker; no live video) |
 | Camera hub (H200 family) | No video of its own | No | Relays for its children | Relays for its children | Supported |
 
@@ -47,10 +47,15 @@ powered; the camera platform adds the condition that the device is reached
 directly, not through a hub (`custom_components/tapo_kasa/camera.py`,
 `_streams`).
 
-A D235 wired and always on serves RTSP from firmware 1.1.14 on. Unconfirmed:
-whether a D260 does, and whether a hybrid doorbell wired and always on
-serves ONVIF; a diagnostics file of such a doorbell with the camera account
-set, and a test of ports 554 and 2020 on it, would confirm it.
+A D235 wired and always on serves RTSP from firmware 1.1.14 on. TP-Link
+states that the D225, the D235 and the TD25 serve RTSP only when they are
+hardwired, with the jumper cable installed and the always-on mode enabled. It
+also states that the D235 supports ONVIF (profile S), without saying in which
+mode, but one on firmware 1.2.3 was found without it. A D225 on firmware 1.2.2
+serves ONVIF pull points; the mode it ran in is not known. Unconfirmed:
+whether a D260 wired and always on serves RTSP, and whether a D235, a TD25 or
+a D260 then serves ONVIF; a diagnostics file of such a doorbell with the
+camera account set, and a test of ports 554 and 2020 on it, would confirm it.
 
 ## RTSP
 
@@ -67,6 +72,8 @@ RTSPS. The paths are the same on every model:
 | `stream7` | Second lens, standard definition | `SECOND_SD` | `second_lens_sd_stream` | No |
 
 The second lens is the fixed (wide) or telephoto lens of a dual-lens camera.
+TP-Link gives `stream6` and `stream7` for the telephoto lens, and states that
+ONVIF offers the wide lens alone.
 A single-lens camera serves only `stream1` and `stream2`. The members live in
 `custom_components/tapo_kasa/client/stream.py` (`TapoKasaStream`, `RTSP_PORT`
 = 554).
@@ -165,9 +172,26 @@ camera, packets and RTCP reports included, would confirm them.
 
 ### Sessions, limits and transport
 
-- A device serves a few RTSP sessions at a time, whoever holds them. One viewer
-  too many has its login accepted, and is turned down after the description of
-  the stream, in one of two ways:
+- A C200 (firmware 1.3.17 and 1.5.7), a C310 and a C260 serve two viewers of
+  `stream1` at a time, whoever they are. `stream2` has a limit of its own (seen
+  on a C260 with firmware 1.3.2). A TC70 (V1, firmware 1.1.15) served three in
+  all without its memory card, one of `stream1` and two of `stream2`.
+  Unconfirmed: the same count on other models; opening streams one by one until
+  the refusal would tell.
+- TP-Link states that a camera gives up to two streams in high definition and
+  two in standard definition at once, generally to three local viewers at most,
+  the Tapo app and the RTSP and ONVIF clients together, and that a cloud
+  subscription takes one of the high definition streams.
+- TP-Link also states that only two of these work together: the cloud storage,
+  the local storage (the memory card or a camera hub), and a recorder over RTSP
+  or ONVIF. The third one puts an end to the recorder. A TC70 (V1, firmware
+  1.1.15) did so as long as its cloud storage was on; once it was off, the
+  camera served two recorders and the Tapo app while it recorded on its card.
+- The `stream_max_sessions` a device declares in its `module_spec` is not this
+  limit: it is `10` on every model read, a C200 that serves two viewers
+  included.
+- One viewer too many has its login accepted, and is turned down after the
+  description of the stream, in one of two ways:
   - `SETUP` is answered `406 Not Acceptable` (C200 with firmware 1.3.17 and
     1.5.7, for the third viewer of `stream1`);
   - the connection is closed without an answer (C310, C260). A C260 paired with
@@ -190,8 +214,11 @@ camera, packets and RTCP reports included, would confirm them.
   ten calls a second kept being refused, while the video of the session being
   served froze. Unconfirmed: that the calls are what froze it.
 - A session ends when the client stays silent for longer than the device
-  announces with it, 15 seconds on a C260 (`Session: ...;timeout=15`). Any
-  request, such as `OPTIONS`, keeps it open.
+  announces with it, 15 seconds on a C260 (`Session: ...;timeout=15`). `OPTIONS`
+  keeps it open. `SET_PARAMETER` is not fit for it: a C100 and a C110 answer it
+  `400 Bad Request`, under the `CSeq` of the request before.
+- A session has no other time limit: TP-Link states none, and two C200 were
+  recorded for 12 hours without a break.
 - The camera account must be the one of the device; a camera whose `stream2`
   kept answering `400 Bad Request` worked again once the account was created
   anew in the Tapo app.
@@ -199,10 +226,11 @@ camera, packets and RTCP reports included, would confirm them.
   cameras drop frames over TCP; others lose packets over UDP, which may also
   arrive out of order. The integration only uses TCP.
 
-Unconfirmed: the exact number of sessions per model, and whether a hub that
-records a camera takes one of them. Opening sessions one by one with a plain
-RTSP client until the refusal, with and without the hub, would confirm it, and
-tell whether a model answers `401 Unauthorized` to one viewer too many.
+Unconfirmed: the number of sessions on the other models, and whether a hub that
+records a camera takes one of them, a C260 paired with an H500 serving two
+viewers of `stream1` all the same. Opening sessions one by one with a plain RTSP
+client until the refusal, with and without the hub, would confirm it, and tell
+whether a model answers `401 Unauthorized` to one viewer too many.
 
 Unconfirmed: how many wrong logins lock the RTSP service, 10 being told for a
 C200, how long the lock lasts, from 5 minutes to 24 hours being told and half an
@@ -417,11 +445,21 @@ info level when a warning was. While privacy mode is on, a stream without a
 picture is only told at debug level; a failure that follows once it is off is a
 warning.
 Privacy mode is the one of the latest refresh, up to 30 seconds old: a lens
-masked from the Tapo app may be warned of. A C260 goes on sending pictures
-while its lens is masked, all black, so its stream does not stop (see
-[privacy mode](../devices/cameras/image-and-light.md#privacy-mode)).
-Unconfirmed: whether other models do the same; the log of one watched as
-privacy mode is switched on would tell.
+masked from the Tapo app may be warned of.
+
+What the streams become while the lens is masked depends on the model and on
+its firmware (see
+[privacy mode](../devices/cameras/image-and-light.md#privacy-mode)):
+
+| Device | RTSP streams in privacy mode |
+|---|---|
+| C260; C216 (hardware 1.0, firmware 1.3.2) | Go on, with black pictures |
+| C200 (hardware 1.0, firmware 1.0.14); C225 (hardware 1.0, and hardware 2.0 from firmware 1.0.11) | Go on, with a still picture that tells of privacy mode |
+| C110 | Go on, both the picture and the sound track, at about 106 kbit/s instead of 1200 (Unconfirmed: what they then hold) |
+| C225 (hardware 2.0, firmware 1.0.7) | Stop |
+
+Unconfirmed: the other models; the log of one watched as privacy mode is
+switched on would tell.
 
 #### Limits of the relay
 
@@ -454,7 +492,8 @@ the device, a reader is only given the codecs and their parameters.
   the `segments` one to the stream component. Neither calls the device.
 - The frontend offers WebRTC, with the sound and hardly any delay, when the
   browser plays the codec and reaches the WebRTC provider of Home Assistant.
-  It plays HLS otherwise, without the sound.
+  It plays HLS otherwise, without the sound. H.265 over WebRTC needs Chrome 136
+  or Safari 18 at least; Firefox plays only H.264 that way.
 - The WebRTC provider reads a local address: one that runs on another machine
   than Home Assistant cannot reach it, and the live video is then played over
   HLS.
@@ -755,7 +794,7 @@ acknowledgements would confirm it.
 
 | Code | Meaning | Integration |
 |---|---|---|
-| `-52405` | Too many requests | Busy: always raised, also for a thumbnail |
+| `-52405` | Too many requests: one download or one live view more than the device serves (see [Keep-alive, closing and concurrency](#keep-alive-closing-and-concurrency)) | Busy: always raised, also for a thumbnail |
 | `-52407` | Too many clients on the media port | Busy, as above |
 | `-52417` | Playback session occupied | Busy, as above |
 | `-52435` | Playback sessions full | Busy, as above |
@@ -908,14 +947,30 @@ implemented**; the integration only uses `download`.
 | `channels` | array of integers | `[0]` |
 | `resolutions` | array of strings | `["HD"]` or `["VGA"]` |
 
-The device streams encrypted `video/mp2t` parts without end. Every lens of
-a dual-lens camera comes as its own video stream inside the same transport
-stream, next to the microphone audio; the video is H.264 (H.265 on 4K
-models) and the audio G.711. This is the only live video of battery devices
-and of cameras paired with a hub. Unconfirmed: a battery C425 on 1.2.4
-streams 2560x1440 for `HD` and 1280x720 for `VGA`, both H.264 next to 8 kHz
-A-law audio, and wakes up for it; a capture of both resolutions would
-confirm it.
+The device streams encrypted `video/mp2t` parts without end. Each lens of a
+dual-lens camera comes as its own video stream inside the same transport
+stream, next to the microphone audio, except on a C840 (see below). This is the
+only live video of battery devices and of cameras paired with a hub.
+
+The codecs depend on the model. Those below were read on this service, and say
+nothing of the RTSP streams:
+
+| Model | Firmware | `HD` | `VGA` | Sound |
+|---|---|---|---|---|
+| C325WB | 1.4.4 | H.264 | H.264 | G.711 A-law |
+| C225 | 1.3.2 | H.264 | H.264 | G.711 A-law |
+| D235 | 1.2.2 | H.265, 2560x1920 | H.264 | Opus |
+| C840 | 1.4.5 | H.265 | H.264 | AAC, announced by a second program map table about 60 ms after the first |
+
+- The 4K models send H.265 in `HD` as well.
+- On a C840 on 1.4.5, a connection carries one lens, which changes from one
+  connection to the next whatever `channels` asks for (`0`, `1` or `2`).
+- A C225 on 1.3.2 in privacy mode accepts the live view and sends nothing,
+  while its RTSP streams go on. A client needs a time limit of its own.
+
+Unconfirmed: a battery C425 on 1.2.4 streams 2560x1440 for `HD` and 1280x720
+for `VGA`, both H.264 next to 8 kHz A-law audio, and wakes up for it; a
+capture of both resolutions would confirm it.
 
 Integration: `async_live(hd=True)` builds the request and yields the
 decrypted payloads, but nothing calls it. Status: **Not implemented** in
@@ -1111,10 +1166,11 @@ Unconfirmed, each from a single observation:
 
 - An H200 on 1.6.1 whose acceptance carried no nonce in its key exchange
   served the transfer once a `type=playback` session was opened first.
-- A hub serves one download of a camera at a time: an H500 on 1.3.24 answered
-  a second media session for the same C615F with the HTTP status 503, and the
-  download in progress went on. Whether the limit is that of the camera or of
-  the whole hub is not known.
+- A hub serves one media session for a camera at a time: while an H500 on 1.3.24
+  sent a recording of a C615F, it answered a second session for the same camera
+  with the HTTP status 503, after the login and before the key exchange, and the
+  download in progress went on. What the 503 means is not known, nor whether the
+  limit would be that of the camera or of the whole hub.
 
 Captures of an H200 and of an H500 reading two recordings at once would
 confirm them.
@@ -1128,23 +1184,33 @@ without `dev_id`; its digest always names `algorithm=MD5` with
 ### Keep-alive, closing and concurrency
 
 - No keep-alive message is known on cameras: the data parts and their
-  acknowledgements are the only traffic. Unconfirmed: whether, and after how
-  long, the device closes a logged-in connection left idle; timing an idle
-  connection would confirm it. The integration reuses an idle connection
-  only while the device has not closed it, and opens a new one otherwise.
+  acknowledgements are the only traffic. A C120 on 1.9.4 takes back the place of
+  a client that falls silent with its connection open after about 38 seconds.
+  Unconfirmed: whether, and after how long, the device closes a logged-in
+  connection on which nothing is under way; timing an idle connection would
+  confirm it. The integration reuses an idle connection only while the device
+  has not closed it, and opens a new one otherwise.
   The newer shape of hub transfers has a heartbeat every 15 s (see
   [Recordings stored on a camera hub](#recordings-stored-on-a-camera-hub)).
-- No stop request is known on cameras: the integration ends a live preview,
-  a talk or a download by closing the connection. The newer shape of hub
-  transfers has one (`do` with `stop`).
+- The integration ends a live preview, a talk or a download by closing the
+  connection, which frees the place at once: a C120 on 1.9.4 takes a new
+  download 40 ms after it. That C120 also takes the stop request of the newer
+  shape of hub transfers, `{"method":"do","stop":"null"}`, and a new download
+  0.3 seconds after that request and the close of its connection.
 - A device serves a talk session on a second connection while a live
-  preview runs on the first. Unconfirmed: whether every device does so next
-  to a download or a snapshot; one that cannot refuses the talk with a busy
-  code.
+  preview runs on the first (seen on a C225, a C325WB and a D235). `stream1` of
+  that D235 over RTSP goes on beside its live preview. Unconfirmed: whether
+  every device serves a talk next to a download or a snapshot; one that cannot
+  refuses the talk with a busy code.
 - A device serves a few media clients at a time and few playback sessions
-  (codes `-52407`, `-52417`, `-52435`). The Tapo app holds the media port
-  while it shows the device; the playback client identifiers are a small
-  pool too (see `getUserID`).
+  (codes `-52405`, `-52407`, `-52417`, `-52435`). A C120 on 1.9.4 serves one
+  download and three live views, a download beside a live view included. It
+  answers the one too many with `-52405`, then `HTTP/1.0 400 Bad Request`, and
+  closes that connection; the transfers under way are not disturbed.
+  Unconfirmed: the same count on other models and on a hub.
+- TP-Link states that only one device at a time can view the recordings of a
+  memory card. The Tapo app holds the media port while it shows the device; the
+  playback client identifiers are a small pool too (see `getUserID`).
 
 The integration keeps **at most two connections per device**: one that
 stills, thumbnails, recordings and the live preview share, and one of the
@@ -1196,9 +1262,9 @@ straddle two parts.
 | Stream type | Content | Notes |
 |---|---|---|
 | `0x1B` | H.264 video | Most models |
-| `0x24` | H.265 video | 4K models |
-| `0x0F` | AAC audio | Seen on some firmware; read by ffmpeg directly |
-| `0x06` | Private data | Opus audio at 48 kHz on a D235 |
+| `0x24` | H.265 video | 4K models; also a D235 on 1.2.2 and a C840 on 1.4.5 in high definition |
+| `0x0F` | AAC audio | Seen on a C840 on 1.4.5, whose first program map table leaves it out; read by ffmpeg directly |
+| `0x06` | Private data | Opus audio at 48 kHz on a D235 (firmware 1.2.2) |
 | `0x90` | G.711 A-law audio | 8 kHz mono; outside the standard range, ignored by common demultiplexers |
 | `0x91` | G.711 µ-law audio | 16 kHz on the firmware that uses it; same remark |
 
@@ -1919,18 +1985,19 @@ See [The speaker stream](#the-speaker-stream) for the exact bytes of
 
 ## Unconfirmed points
 
-- Whether a D260 wired and always on opens RTSP, and whether a hybrid
-  doorbell wired and always on opens ONVIF.
+- Whether a D260 wired and always on opens RTSP, and whether a D235, a TD25 or
+  a D260 wired and always on opens ONVIF.
 - Whether every firmware decodes a `%20`-encoded space in the RTSP
   credentials (some firmware may need `+`).
 - The sub stream resolution per model, and the number of simultaneous RTSP
-  sessions per model (two for `stream1` of a C260).
+  sessions on models other than the C200, the C260 and the C310 (two for
+  `stream1` of each).
 - Whether a camera hub that records a camera holds one of its RTSP sessions,
   and whether repeated calls to a device that serves no more viewers are what
   freezes the video of the session it serves.
 - The timing of the packets on models other than the C260.
-- Whether cameras other than the C260 send pictures while privacy mode masks
-  their lens.
+- What the RTSP streams become while privacy mode masks the lens, on models
+  other than the C110, the C200, the C216, the C225 and the C260.
 - How a device provisioned without a cloud account (C101 1.5.7) expects the
   media login, since it answers without a challenge.
 - Which devices announce `username="none"` in the key exchange.
@@ -1946,6 +2013,8 @@ See [The speaker stream](#the-speaker-stream) for the exact bytes of
   microphone on the talk session.
 - Whether the device uses the PTS of the speaker stream.
 - Whether and when the device closes an idle media connection.
+- How many downloads and live views the media service serves at once on models
+  other than the C120, and on a camera hub.
 - The duration of the day-range search on an H500, and on an H200 on other
   firmware than 1.7.7.
 - The `player_id` form of the day search on a C510W on 1.3.4 (32

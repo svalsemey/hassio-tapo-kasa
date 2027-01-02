@@ -18,9 +18,11 @@ today](#what-the-integration-does-today)).
 **How much is known.** The H110 answers `get_device_info` on firmware 1.4.4
 and 1.5.4 with the members of an H100 (`subg_phyid` and the siren members
 included); firmware 1.5.4 announces among its components `alarm` (version
-1), `alarm_logs` and `chime`; and the child list of firmware 1.4.4 holds a
-T100 and three remotes with their keys. The siren and the sub-GHz children
-work as on an H100, and a key is sent by its name with `sendIrCmdById`. The
+1), `alarm_logs` and `chime`; the child list of firmware 1.4.4 holds a
+T100 and three remotes with their keys, and the one of firmware 1.5.4 an
+S200D and a television remote with its 55 keys. The siren and the sub-GHz
+children work as on an H100 (sensors on 1.0.11, a T100 on 1.4.4, an S200D on
+1.5.4), and a key is sent by its name with `sendIrCmdById`. The
 test data of this repository holds an H110 (EU) on firmware 1.5.4 that
 announces KLAP, lists no component for its infrared functions, and lists
 two `ir.remote` entries next to its sensors; it is test data, not a device
@@ -59,17 +61,21 @@ one and gathered in [Unconfirmed points](#unconfirmed-points).
 
 | Model | Family (`device_type`) | Dialect | Transport | Firmware known | Children | Status |
 |---|---|---|---|---|---|---|
-| H110 | `SMART.TAPOHUB` | smart, with camel-case IR methods | KLAP version 2 on HTTP port 80; TPAP on firmware 1.5.4 | 1.4.4, 1.5.4 | IR remotes (`SMART.TAPOREMOTE`), and the sub-GHz children of [hub-children.md](hub-children.md) | Supported as a sensor hub; IR remotes Not implemented |
+| H110 | `SMART.TAPOHUB` | smart, with camel-case IR methods | KLAP version 2 on HTTP port 80; TPAP on firmware 1.5.4 | 1.0.11, 1.4.4, 1.5.4 | IR remotes (`SMART.TAPOREMOTE`), and the sub-GHz children of [hub-children.md](hub-children.md) | Supported as a sensor hub; IR remotes Not implemented |
 
 - The H110 shares its family `SMART.TAPOHUB` with the H100 sensor hub and
   with the H200 and H500 camera hubs. Only the model (`H110`) tells it
   apart; see [hubs.md](hubs.md) for how the smart and camera hubs differ.
-- Unconfirmed: a variant named H110C, with no known protocol fact, and
-  whether it behaves as the H110. The catalogue lists it as *Supported* (kind
-  `hub`) because the integration decides on the announcement, not on the
-  model: an H110C that announces `SMART.TAPOHUB` with KLAP, as the H110
-  does, is driven exactly as the H110 (see
-  [README.md](README.md#reading-the-tables)).
+- The H110C is a variant sold in Japan. An H110C (JP) on firmware 1.4.4
+  announces `SMART.TAPOHUB`, `device_model` `H110C(JP)` and the SPAKE2+ login
+  on HTTP port 80: management scheme `TPAP` with `lv` 2, `tpap`
+  `{"dac":1,"noc":1,"pake":[2],"port":80,"tls":0}` and `tpap_preferred: true`.
+  Unconfirmed: that it takes this login with the account password and that
+  it behaves as the H110 once logged in; its answers to `get_device_info`
+  and to the child list would tell. The catalogue lists it as *Supported*
+  (kind `hub`) because the integration decides on the announcement, not on
+  the model: an H110C that announces `SMART.TAPOHUB` with KLAP or TPAP is
+  driven exactly as the H110 (see [README.md](README.md#reading-the-tables)).
 - No other Tapo or Kasa product with an infrared blaster is known.
 
 ## What an IR hub does
@@ -93,7 +99,8 @@ app shows as the state of an air conditioner is the last state the hub sent.
 - **Discovery.** The H110 answers the UDP discovery of the smart dialect
   (see [protocols/discovery.md](../protocols/discovery.md)) with
   `device_type` `SMART.TAPOHUB` and a `device_model` starting with `H110`.
-  Unconfirmed: the region suffix and the exact members of its answer.
+  The H110C adds its region, `H110C(JP)`. Unconfirmed: the region suffix of
+  the H110 and the exact members of its answer.
 - **KLAP.** Most firmware speaks KLAP version 2 on HTTP port 80, as the H100
   does (see [protocols/transports.md](../protocols/transports.md)).
   Unconfirmed: some EU firmware is not identified correctly from its
@@ -103,8 +110,9 @@ app shows as the state of an air conditioner is the last state the hub sent.
   discover request on port 80 with an offer, and its login answers with
   `extra_crypt` of type `password_shadow` and `passwd_id` 4, which means that
   the SPAKE2+ secret is built from the password unchanged (see
-  [protocols/tpap.md](../protocols/tpap.md#extra_crypt)). Unconfirmed: the
-  port that offer names (80 expected), what the discovery answer of this
+  [protocols/tpap.md](../protocols/tpap.md#extra_crypt)), and with the
+  channel cipher `aes_128_ccm`. Unconfirmed: the port that offer names (80
+  expected, as on the H110C), what the discovery answer of this
   firmware announces, and whether it also takes KLAP. The test data of this
   repository describes an H110 on 1.5.4 that announces KLAP.
 - **Credentials.** The Tapo account e-mail and password, as for every smart
@@ -136,11 +144,12 @@ apart by its type and category, never by its model:
 | `nickname` | string, base64 of UTF-8 | | name given in the app |
 | `avatar` | string | | icon chosen in the app |
 | `fw_ver`, `hw_id`, `hw_ver` | string | empty | a remote has no firmware |
-| `remote_id` | integer | `0` for a generic remote | identifier of the profile in the vendor's code database (Unconfirmed) |
+| `remote_id` | integer | `0` for a generic remote, `7545` on a television remote of the code database | identifier of the profile in the vendor's code database (Unconfirmed) |
 | `remote_type` | integer | `1` on generic remotes and on remotes of the code database alike | kind of profile (Unconfirmed: other values) |
 | `key_sum` | integer | | number of keys |
 | `customize_key_sum` | integer | | number of learned keys |
-| `downloaded_key_sum` | integer | | number of keys from the code database |
+| `downloaded_key_sum` | integer | | number of keys from the code database; equal to `key_sum` on a remote without learned keys |
+| `isThirdPartySub` | boolean | `true` (firmware 1.5.4) | Unconfirmed: that it marks a remote as a device of another maker |
 | `key_list[]` | list of objects | | keys, see [Keys](#keys) |
 | `ac_status` | string | | air conditioners only, see [Air conditioners](#air-conditioners) |
 
@@ -204,15 +213,19 @@ Each item of `key_list[]`:
 |---|---|---|
 | `name` | string | identifier of the key, used to send it. Keys from the code database have a function name; learned keys have a short random-looking token, for example 7 characters |
 | `id` | integer | `-1` for a learned key; otherwise the identifier of the key in the code database |
-| `display_name` | string, base64 | label shown on the key: at most 4 bytes once decoded, padded with NUL bytes |
+| `display_name` | string, base64 | label shown on the key: 4 bytes once decoded, the label ending at the first NUL byte or cut at 4 bytes (`POWE`, `VOL+`, `OK`) |
 | `pwm` | integer, kHz | carrier frequency of the code, greater than 0 |
 | `icon` | string | icon of a learned key in the app, as a word such as `One` or `Zero`; absent on keys of the code database |
 | `order` | integer | position of a learned key in the app; absent on keys of the code database |
 | `type` | string | kind of key: empty text on learned keys, absent on keys of the code database (Unconfirmed: other values) |
 
-- `display_name` decodes to a short label (`ON`, `VOL+`, `1`...), which may
-  contain control bytes besides the padding; a client strips them and falls
-  back to a generic label ("Button 3") when nothing readable is left.
+- `display_name` decodes to a short label (`ON`, `VOL+`, `1`...). On firmware
+  1.5.4 the bytes after the first NUL can be anything, readable or not
+  (`MABuaw==` is `0`, a NUL, then `nk`): a client keeps what comes before that
+  NUL, strips the control bytes left, and falls back to the `name` of the key
+  or to a generic label ("Button 3") when nothing readable remains. The
+  labels are not unique: the four arrows of a television remote all read
+  `NAVI`, and only their `name` (`NAVIGATE_UP`...) tells them apart.
 - Keys of the code database usually carry no waveform: only their `name`
   and `pwm`. They are sent by name like learned keys; their code cannot be
   read or edited.
@@ -375,16 +388,27 @@ child's answer is `result.responseData.result.responses[0]`, whose
 The H110 also relays for the sub-GHz sensors, buttons and switches of
 [hub-children.md](hub-children.md), with the same child list, relay, trigger
 logs and siren (`play_alarm`, `stop_alarm`, `get_support_alarm_type_list`)
-as the H100; see [hubs.md](hubs.md). A child list of an H110 on firmware
-1.4.4 holds a T100 next to its remotes, and the T100 answers its reads and
-its trigger log through the hub as on an H100. Unconfirmed: other firmware.
-Two differences apply:
+as the H100; see [hubs.md](hubs.md). Known from hubs:
+
+- firmware 1.0.11: a contact sensor and a temperature and humidity sensor
+  paired with the hub give their readings locally;
+- firmware 1.4.4: a T100 is listed next to the remotes, and answers its reads
+  and its trigger log through the hub as on an H100;
+- firmware 1.5.4: an S200D (1.12.0) is listed, and its trigger log holds its
+  turns, each a `rotation` event whose `params.rotate_deg` is the angle in
+  degrees: positive clockwise (`30`, `60`, `90`), negative counter-clockwise.
+
+TP-Link states that firmware 1.5.4 adds the T150 and the E100 to the devices
+the hub pairs. Unconfirmed: thermostatic valves, the S210 and the S220 behind
+an H110; the child list of a hub with one of them would tell. Two differences
+with the H100 apply:
 
 - the child list mixes sub-GHz children and IR remotes, so a client must
   dispatch on `type` and `category` before reading child members;
-- Unconfirmed: on the H110, the rotation records of an S200D dimmer appear
-  in `get_trigger_logs` only after the turn ends, as a batch of steps (see
-  [hub-children.md](hub-children.md)).
+- on one H110 whose firmware is not known, the rotation records of a button
+  with a dial appear in `get_trigger_logs` only after the turn ends, as a
+  batch of steps (see [hub-children.md](hub-children.md)). Unconfirmed: the
+  same on other firmware.
 
 An H110 on firmware 1.5.4 announces `alarm` (version 1), `alarm_logs` and
 `chime`, as an H100 does. Unconfirmed: the rest of its components, in
@@ -478,7 +502,9 @@ not implemented.
   suffixes, DHCP host name, and its MAC ranges other than `18:69:45`.
 - Whether firmware 1.5.4, which takes the TPAP login, announces TPAP, KLAP,
   or either depending on its *Third-Party Compatibility* setting or its
-  region, and the port of its TPAP login.
+  region, and the port its offer names (80 expected).
+- Whether thermostatic valves, the S210 and the S220 work behind an H110, and
+  on which firmware the turns of a dial are only readable once they end.
 - Whether the `ir.remote` entry whose `device_id` is the hub's followed by
   `030B0001` is an internal child of the infrared side, listed once remotes
   are programmed, or a stored remote; its other members, and the
@@ -487,7 +513,8 @@ not implemented.
   remote entries of the child list and `sendIrCmdById`.
 - What the EU firmware that needs KLAP version 2 forced announces.
 - Whether some H110 units refuse the account credentials, and why.
-- Existence of an H110C.
+- Whether an H110C takes the SPAKE2+ login it announces, and behaves as the
+  H110 once logged in.
 - The values of `icon` and `type` in keys, and the unit of `pulse`.
 - Meaning of `remote_id`, `remote_type`, `frequency`, `brand`, `hexData`
   and `copy_device_id`.

@@ -68,12 +68,12 @@ Every model of a type below is expected to work the same way.
 | Floodlight and spotlight cameras | C720, TC55, C325WB, TC40 | Supported |
 | Battery and solar cameras | C402, C410, C425, C460 | Supported |
 | Wired doorbells | D130 | Supported |
-| Battery and hybrid doorbells | TD21, D205, D235 | Supported |
+| Battery and hybrid doorbells | TD21, D205, D225, D235 | Supported |
 | Camera hubs | H200, H500 | Supported, see [Cameras paired with a hub](#cameras-paired-with-a-hub) |
 | Smart hubs | H100, KH100 | Supported |
 | Smart hub with infrared | H110 | Supported, except its infrared remotes |
 | Chimes | D100C | Supported |
-| Other camera, doorbell and hub models | C121, C230, C235WB, C411, C51A, C530W, C560WS, C615F, C840, TC46, TC71, TC90, D210, D225, D260, TD20, H110C | Untested |
+| Other camera, doorbell and hub models | C121, C230, C235WB, C411, C51A, C530W, C560WS, C615F, C840, TC46, TC71, TC90, D210, D260, TD20, TD25, H110C | Untested |
 
 | Device paired with a hub | Example models | Status |
 |---|---|---|
@@ -383,7 +383,7 @@ More examples in the user guide:
 - **Battery cameras and doorbells** are read every 10 minutes, so that they can sleep.
 - **Sensors, buttons, switches and valves** are read through their hub, every 5 seconds.
 - **Detections** arrive as they happen, with the camera account.
-- **Doorbell rings** should arrive as they happen while a chime or a hub is paired with the doorbell. Otherwise they come with the next read, and can be missed.
+- **Doorbell rings** should arrive as they happen while a chime or a hub is paired with the doorbell. Without one, expect to miss them.
 
 These intervals cannot be changed, but an automation can [refresh a device on your own schedule](docs/guide/data-updates.md#refresh-on-your-own-schedule). Every rule is in [Data updates](docs/guide/data-updates.md).
 
@@ -443,7 +443,7 @@ More in [Security and privacy](docs/guide/security-and-privacy.md).
 
 **A detection is turned on, but its sensor does not show.** The sensor is disabled. Open the repair in **Settings → System → Repairs** and select **Enable these sensors**. Without a repair, [enable](#entities) the sensor yourself.
 
-**Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app, and check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
+**Doorbell rings do not arrive.** Pair a chime or a hub with the doorbell in the Tapo app. You can unplug the chime afterwards. Also check that no firewall blocks UDP port 20005 ([other causes](docs/guide/troubleshooting.md#doorbell-rings)).
 
 **A sensor or light switch gives no event.** [Enable](#entities) its event entity, which is disabled by default.
 

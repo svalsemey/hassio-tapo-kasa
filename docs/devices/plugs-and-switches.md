@@ -19,7 +19,7 @@ enumeration, how parents relay for their sockets and children, the refresh
 cost, the quirks seen across firmware, and the entities a Home Assistant
 implementation would create.
 
-The battery-free S210 and S220 wall switches are children of a sub-GHz hub
+The battery-powered S210 and S220 wall switches are children of a sub-GHz hub
 and are described in [hub-children.md](hub-children.md); their hub is in
 [hubs.md](hubs.md). Bulbs, light strips, the P306 lamp socket seen as a bulb
 and the dimmer outputs seen as lights are described from the lighting side in
@@ -132,7 +132,7 @@ dimmer; it is listed with the dimmers.
 | HS220 (hw 3.26) | Kasa | `SMART.KASASWITCH` | dimmer | US, hw 3.26 | no | AES (1.0.1) | Not supported |
 | KS225 | Kasa | `SMART.KASASWITCH` | dimmer | US, hw 1.0 | yes | AES (1.0.2); KLAP (1.1.0, 1.1.1) | Not supported |
 | KS240 | Kasa | `SMART.KASASWITCH`, children `SMART.KASASWITCH` | fan speed control and dimmer in one wall plate, as two children | US, hw 1.0 | no (HomeKit) | AES (1.0.4, 1.0.5); KLAP (1.0.7) | Not supported |
-| S210, S220 | Tapo | `SMART.TAPOSWITCH` | battery-free hub children | EU | no | through the hub | Supported through the hub, see [hub-children.md](hub-children.md) |
+| S210, S220 | Tapo | `SMART.TAPOSWITCH` | battery hub children | EU | no | through the hub | Supported through the hub, see [hub-children.md](hub-children.md) |
 
 ### Legacy IOT dialect (first-generation Kasa)
 
@@ -206,6 +206,9 @@ matter here, with placeholder values:
 }
 ```
 
+- `device_id` is the MD5 of the 40-digit `get_device_info.device_id`, written
+  in lower case by a P110 EU (see
+  [../protocols/discovery.md](../protocols/discovery.md#members-of-result)).
 - `device_model` carries the region in parentheses; the model without it is
   what `get_device_info.model` reports.
 - `mgt_encrypt_schm.encrypt_type` is `AES`, `KLAP` or `TPAP` on the devices of
@@ -300,7 +303,7 @@ Children, from the `category` member of their list entry:
 | `plug.powerstrip.sub-bulb` | dimmable lamp output | P306 |
 | `kasa.switch.outlet.sub-fan` | fan | KS240 |
 | `kasa.switch.outlet.sub-dimmer` | dimmer | KS240 |
-| `subg.plugswitch.switch` | battery-free wall switch | H100, KH100 (see [hub-children.md](hub-children.md)) |
+| `subg.plugswitch.switch` | battery wall switch | H100, KH100 (see [hub-children.md](hub-children.md)) |
 
 IOT dialect, from the `get_sysinfo` answer, first match wins:
 
@@ -338,8 +341,10 @@ apart: a TPAP firmware answers `result.tpap` and `result.mac`, with
 `tpap_preferred` true. Firmware without TPAP answers `{"error_code":1003}`
 (L530 1.3.1); a P110 UK 1.4.8 running the KLAP login answers
 `{"sub_method":"discover","tpap_preferred":false}` without `tpap`.
-Unconfirmed: this request does not count towards the lockout, and a locked
-device answers `-2101`.
+This request does not count towards the lockout of an L530 bulb and of an L920
+light strip (firmware 1.4.4), and the L920 answers it with `-2101` once it is
+locked (see [../protocols/tpap.md](../protocols/tpap.md#lockout)). Unconfirmed:
+the same on plugs, power strips and switches.
 
 ## Smart dialect: requests every device answers
 
@@ -1043,11 +1048,12 @@ Every per-socket read and write is relayed by the strip:
   `"requestData":{"method":"multipleRequest","params":{"requests":[{"method":"get_energy_usage"},{"method":"get_emeter_data"}]}}`;
   the answer is under `result.responseData.result.responses`, matched by
   `method`.
-- One `control_child` addresses one socket; sockets cannot be combined in one
-  relay, but several `control_child` requests can travel in one outer
-  `multipleRequest` of the strip (Unconfirmed: the outer batch then holds
-  several sub-requests with the same method name `control_child`, which a
-  client cannot match by name; send them one by one).
+- One `control_child` addresses one socket, and sockets cannot be combined in
+  one relay: send the relays one by one. A P316M (1.0.5) answers `-1001` to
+  each `control_child` placed in one outer `multipleRequest` of the strip, and
+  serves the same relay sent alone. Unconfirmed: whether another strip takes
+  such a batch, whose answers all carry the method name `control_child` and
+  can only be matched by position.
 - Unconfirmed: a paged list asked through the relay is not continued; ask
   the socket for small lists only.
 - Methods answered by each socket through the relay: `component_nego`,
@@ -1121,7 +1127,7 @@ The paddle changes `device_on`. Unconfirmed: nothing is pushed to the
 client, and wall switches may ignore the paddle briefly while answering a
 request; a refresh interval of 30 seconds or more keeps that unnoticeable.
 
-### Battery-free wall switches (hub children)
+### Battery wall switches (hub children)
 
 The S210 (one gang) and S220 (two gangs) are sub-GHz children of an H100 or
 KH100 hub, category `subg.plugswitch.switch`. They are described in
@@ -1521,7 +1527,7 @@ The codes specific to the features of this document:
 | −2301, −2302 | daylight-saving error, not saved | clock |
 | 1003 | the transport does not know the credentials or the scheme; an HS200 1.4.0 announcing AES refuses the AES handshake with it, and firmware without TPAP answers the discover request of the TPAP login with it (L530 1.3.1) | login |
 | 9999 | session expired: open a new session and repeat | transport |
-| −2101 | locked after too many failed logins (TPAP; `error_info.lockedMinute`, `remainAttempts`) | login |
+| −2101 | locked after too many failed logins (TPAP; `error_info.lockedMinute`, `failedAttempts`, `remainAttempts`). An S505D 1.4.0 also answers it to three logins sent at once, and takes them one after the other; Unconfirmed: the details of that answer, which would tell a lockout from a device too busy | login |
 | −2203 | wrong credentials (TPAP) | login |
 | −2402 | session invalid (TPAP) | transport |
 | −1 with `module not support` | IOT module absent | IOT |
@@ -1725,8 +1731,8 @@ Each point says what would confirm it.
 - `get_connect_cloud_state.status` values 0, 1, 2 and −1001 (whether 0 means
   connected); `get_latest_fw.type`.
 - Physical role of the P306 `plug.powerstrip.sub-bulb` output.
-- Whether several `control_child` requests can share one outer
-  `multipleRequest`.
+- Whether a strip other than the P316M, which refuses it, takes several
+  `control_child` requests in one outer `multipleRequest`.
 - Whether setting `brightness` on a dimmer that is off turns it on; whether a
   per-request transition exists for dimmers.
 - KS240 fan: whether `fan_speed_level` 0 is accepted as off, whether
@@ -1737,9 +1743,10 @@ Each point says what would confirm it.
 - XOR-only IOT devices listening on HTTP 80 or HTTPS 443 (matters only when
   the legacy datagram does not reach Home Assistant: the flow then reports
   `cannot_connect` or `unsupported_device`).
-- The answer of the discover request on a locked device (−2101), and
-  whether that request counts towards the lockout: one exchange with each
-  firmware.
+- The answer of the discover request on a locked plug, strip or switch (−2101
+  on an L920), and whether that request counts towards their lockout: one
+  exchange with each firmware.
+- What `-2101` tells when an S505D answers it to logins sent at once.
 - The SPAKE2+ credential of a device in setup mode (`pake` `[0]`).
 - Factory accounts (blank, `kasa@tp-link.net`, `test@tp-link.net`): a login
   to a device never bound and to a bound one. Whether every device that
@@ -1778,7 +1785,7 @@ Each point says what would confirm it.
   and its status.
 - [lighting.md](lighting.md): bulbs, light strips, the P306 lamp output.
 - [hubs.md](hubs.md) and [hub-children.md](hub-children.md): S210 and S220
-  battery-free switches and their hub.
+  battery switches and their hub.
 - [chimes.md](chimes.md): with the smart hubs, the smart-dialect devices the
   integration drives today.
 - [../protocols/discovery.md](../protocols/discovery.md): TDP and legacy

@@ -16,7 +16,8 @@ camera hub in [../camera-hubs.md](../camera-hubs.md) and
 | Model | Kind | Power | Reached | Status |
 |---|---|---|---|---|
 | C410, C411 | Camera | Battery (the C411 is also sold as a solar kit) | Directly | Supported, as a battery device |
-| C420, C425, C420S | Camera | Battery | Directly, or through an H200 hub | Supported, as a battery device |
+| C420, C420S | Camera | Battery | Directly, or through an H200 hub | Supported, as a battery device |
+| C425 | Camera | Battery | Directly, also while an H200 hub stores its recordings | Supported, as a battery device |
 | C400 | Camera | Battery | Through the H200 hub of its kit | Supported, as a battery device |
 | C235WB | Camera | Battery | Directly | Supported, as a battery device |
 | C460 | Camera | Battery with solar charging | Directly | Supported, as a battery device |
@@ -25,7 +26,7 @@ camera hub in [../camera-hubs.md](../camera-hubs.md) and
 | TC90 | Camera | Battery with solar charging | Directly | Supported, as a battery device |
 | TD21, D210 | Doorbell | Battery | Directly | Supported, as a battery device |
 | D230 | Doorbell | Battery | Through an H200 hub | Supported, as a battery device |
-| D235, D260 | Doorbell | Hybrid: battery or doorbell wiring | Directly | Supported, as a mains powered device while it is wired and kept awake (`power` or `power_mode` containing `ALWAYS`), whatever battery it reports, and as a battery device otherwise (see [Hybrid devices](#hybrid-devices)) |
+| D235, D260 (D225 and TD25 according to TP-Link) | Doorbell | Hybrid: battery or doorbell wiring | Directly | Supported, as a mains powered device while it is wired and kept awake (`power` or `power_mode` containing `ALWAYS`), whatever battery it reports, and as a battery device otherwise (see [Hybrid devices](#hybrid-devices)) |
 
 "Supported, as a battery device" means that the integration reads the
 device slowly, serves no live stream and no ONVIF for it, and shows still
@@ -258,20 +259,21 @@ carries:
 | `firmware_version`, `hardware_version`, `device_model`, `mac` | Identity |
 | `encrypt_type`, `mgt_encrypt_schm.is_support_https`, `protocol_version`, `factory_default` | Login scheme and setup state |
 
-`sleep` flips to `false` for about 0.1 seconds every 4 seconds while the
-device sleeps: two answers in a row with `sleep` `false` are needed before
-the device can be taken as awake. When a doorbell wakes for a press or a
-detection, `sleep` turns false; the answer does not tell why it woke.
+On a C460 (firmware 1.2.2), `sleep` flips to `false` for about 0.1 seconds
+every 4 seconds while the camera sleeps: two answers in a row with `sleep`
+`false` are needed before the device can be taken as awake. Unconfirmed: the
+same on other models. When a doorbell wakes for a press or a detection,
+`sleep` turns false; the answer does not tell why it woke.
 
 This channel gives the battery level, the charging state and the time of
 the last alarm without the cost of a wake-up.
 
 ### Network quirks of sleeping devices
 
-- A camera ignores a TCP SYN whose source address is its own default
-  gateway. Home Assistant on another VLAN, behind a router that rewrites
-  the source address (NAT) to the address of the gateway, therefore cannot
-  wake it up nor reach it.
+- A C460 (firmware 1.2.2) ignores a TCP SYN whose source address is its own
+  default gateway. Home Assistant on another VLAN, behind a router that
+  rewrites the source address (NAT) to the address of the gateway, therefore
+  cannot wake it up nor reach it. Unconfirmed: the same on other models.
 - Every login-phase request counts, including the `discover` request that
   precedes the SPAKE2+ login (see [../../protocols/tpap.md](../../protocols/tpap.md))
   and a first login step without a password: a C460 (firmware 1.2.2) reports the
@@ -289,9 +291,10 @@ the last alarm without the cost of a wake-up.
 A battery device serves no ONVIF, so its detections are not pushed to the
 local network. Two local sources tell about them:
 
-- the last alarm (`getLastAlarmInfo`, see [../doorbells.md](../doorbells.md)):
-  the type and time of the latest alarm only. Unconfirmed: a D210 updates
-  it neither there nor in its discovery answer;
+- the last alarm (`getLastAlarmInfo`, see
+  [detection.md](detection.md#last-alert)): the type and time of the latest
+  alarm only. One D210 on battery does not update it there, and its
+  discovery answer carries a new one only now and then;
 - the recording index of the memory card, read with `searchDetectionList`
   (see [storage-and-recordings.md](storage-and-recordings.md)):
 
@@ -327,10 +330,22 @@ any battery device. Wired and always on, a D235 still reports its battery
 (`battery_percent`, `battery_charging`, the `battery` component) and serves
 RTSP (from firmware 1.1.14 on).
 
-Unconfirmed: whether a hybrid doorbell wired and always on serves ONVIF (a
-D235 on firmware 1.2.3 was found without any ONVIF service), and why a D235
-in the "always on" mode stopped setting off automations until the mode was
-turned off; a check of port 2020 in each mode would confirm it.
+TP-Link states that three doorbells run either way, the D225, the D235 and the
+TD25, and serve RTSP only when they are hardwired, with the jumper cable
+installed and the always-on mode enabled.
+
+TP-Link also states that these three doorbells, in the always-on mode, stopped
+sending the notification of a press once a recorder was connected to them over
+RTSP or ONVIF, other notifications such as motion still coming, and that
+firmware 1.1.16 corrects it.
+
+A D225 on firmware 1.2.2 serves ONVIF pull points; the mode it ran in is not
+known. Unconfirmed: whether a D235, a D260 or a TD25 wired and always on serves
+ONVIF (TP-Link states that the D235 supports it, but one on firmware 1.2.3 was
+found without any ONVIF service); a check of port 2020 in each mode would
+confirm it. Unconfirmed: why a D235 in the "always on" mode stopped setting off
+automations until the mode was turned off, which the fault above may explain;
+the same D235 on a later firmware would tell.
 
 ## Integration behaviour
 
@@ -470,9 +485,9 @@ still images from the media service:
 - `battery_temperature` and `battery_voltage` are only in the child list
   of a hub, not in `basic_info`.
 - The power saving write takes `auto` for on, not `on`.
-- A sleeping device answers UDP port 20004 but not port 20002, and its
-  `sleep` flag blips to `false` every 4 seconds.
-- A camera ignores connections whose source is its default gateway.
+- A sleeping device answers UDP port 20004 but not port 20002, and the
+  `sleep` flag of a C460 blips to `false` every 4 seconds.
+- A C460 ignores connections whose source is its default gateway.
 - Login attempts are counted, the `discover` request of the login
   included, and run out after 10.
 - Battery devices refuse a firmware upgrade on a low battery (-90404).
@@ -494,11 +509,13 @@ still images from the media service:
 - Whether a request relayed by a hub wakes its child, and whether the hub
   keeps the battery members of a sleeping child.
 - Whether the UDP discovery datagram counts as a login attempt.
+- Whether battery devices other than the C460 show the short `false` blips of
+  `sleep` and ignore their own gateway.
 - The `events_1` bit of a pet detection, and whether a camera paired with a
   hub answers `searchDetectionList`.
 - The meaning of `noHubBatteryCam`, `batCamOsd`, `aov` and `aovSupportHub`.
 - The power source members of the C235WB, C400, C411 and TC90; the daily
-  solar charge of the TC90 on the wire; whether a D210 updates its last
-  alarm.
-- The members a hybrid doorbell reports while wired and always on.
+  solar charge of the TC90 on the wire.
+- The members a hybrid doorbell other than the D235 reports while wired and
+  always on, and whether a D235, a D260 or a TD25 then serves ONVIF.
 - The meaning of `cam_uptime` and `last_activity_timestamp`.

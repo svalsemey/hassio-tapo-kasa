@@ -10,8 +10,9 @@ would tell whether they behave like the D100C.
 
 The doorbell side of the pairing (the ring announcement, the chime settings
 a doorbell keeps) is described in [doorbells.md](doorbells.md). The Tapo
-hubs that can also ring for a doorbell (H100, KH100, H200, and the H110
-infrared hub) are described in [hubs.md](hubs.md) and
+hubs that can also ring for a doorbell according to TP-Link (H100, H200,
+H500, and the H110 infrared hub, not the Kasa KH100) are described in
+[hubs.md](hubs.md), [ir-hubs.md](ir-hubs.md) and
 [camera-hubs.md](camera-hubs.md).
 
 ## Models
@@ -165,9 +166,9 @@ the tones the chime can play, each entry being also the identifier of its
 tone. The tones of a D100C are numbered: a D100C on firmware 1.1.5 reports
 the tone of its paired doorbell as `3`, and takes a tone back written as
 text (`"3"`). The integration takes a tone or a volume given as a whole
-number as its text, so either JSON type works. Unconfirmed: the complete
-list of a D100C and the JSON type of its entries (numbered texts are
-expected); the answer of a chime would confirm it.
+number as its text, so either JSON type works. One D100C whose firmware is
+not known lists six tones, the texts `"1"` to `"6"`. Unconfirmed: the list on
+other firmware; the answer of another chime would tell.
 
 ### Ring settings per doorbell
 
@@ -204,8 +205,22 @@ several firmware versions would confirm it.
 `alarm_duration` is a number of seconds, `alarm_type` an entry of
 `alarm_type_list` written as text and `alarm_volume` a text from `"1"` to
 `"15"`, the same types as the ring settings. The request names no doorbell.
-Unconfirmed: whether a duration of 1 to 4 seconds is refused as in the ring
-settings, and whether a running tone can be stopped by a request.
+
+One D100C whose firmware is not known, reached over TPAP, shows more:
+
+- It takes `alarm_volume` as a word and a duration under 5 seconds: tone
+  `"1"` with `alarm_volume` `"normal"` and `alarm_duration` 3 was heard, and
+  the same request with `"low"` and 1 was accepted. Neither changed the
+  settings of the chime.
+- `stop_alarm`, without parameters, cuts a tone that is playing.
+- `get_alarm_configure`, without parameters, answers a tone setting of the
+  chime that names no doorbell: `type` (text), `volume` (one of the words
+  `mute`, `low`, `normal` and `high`) and `duration` (whole number of
+  seconds).
+
+Unconfirmed: that other firmware does the same; the same three requests sent
+to a chime of known firmware would tell. The integration sends neither
+`stop_alarm` nor `get_alarm_configure` to a chime.
 
 ### Status LED
 
@@ -391,12 +406,14 @@ at most the first 64 names are offered, and any name longer than 255 characters 
 
 ### Ring duration rule
 
-A chime accepts a ring duration of 0, or of 5 to 30 seconds. Home Assistant
-refuses values outside 0 to 30 itself; the integration refuses 1 to 4 with
-a `ServiceValidationError` translated as "The duration must be 0 or between
-5 and 30 seconds" (`number_invalid_chime_duration`, `_SHORTEST_RING` in
-`custom_components/tapo_kasa/number.py`), for `doorbell_duration` and
-`ring_duration` alike.
+The ring settings of a doorbell take a duration of 0, or of 5 to 30 seconds.
+Home Assistant refuses values outside 0 to 30 itself; the integration
+refuses 1 to 4 with a `ServiceValidationError` translated as "The duration
+must be 0 or between 5 and 30 seconds" (`number_invalid_chime_duration`,
+`_SHORTEST_RING` in `custom_components/tapo_kasa/number.py`), for
+`doorbell_duration` and `ring_duration` alike, although one D100C takes 1 and 3
+seconds in `play_alarm` (see
+[Playing a tone on demand](#playing-a-tone-on-demand)).
 
 ### Playing a tone
 
@@ -488,14 +505,17 @@ alone and the `time_sync` option does not apply to it.
 
 - **HTTP 403 at login**: a D100C on firmware 1.3.1 answers
   `/app/handshake1` with HTTP 403 and announces `encrypt_type` `TPAP` with
-  `http_port` 80 and `lv` 2. Unconfirmed: that a reset of the chime, or
-  turning the Third-Party Compatibility option of the Tapo app off and on
-  and restarting the chime, brings KLAP back; a discovery answer and a
-  handshake1 of a D100C on 1.3.1 after the remedy would confirm it. The
+  `http_port` 80 and `lv` 2. That chime let local clients log in again after
+  a full reset, the Third-Party Compatibility option of the Tapo app turned
+  off and on, and a restart. Unconfirmed: which of these steps is enough,
+  and that the chime is back on KLAP afterwards; a discovery answer and a
+  handshake1 of a D100C on 1.3.1 after each step would tell. The
   integration drives a chime that announces TPAP with the TPAP
   login (`async_probe` in `custom_components/tapo_kasa/client/probe.py`),
-  and identifies a chime again when it refuses its stored scheme. A 403 at
-  handshake1 or handshake2 raises `TapoKasaCompatibilityError`
+  and identifies a chime again when it refuses its stored scheme. One D100C
+  whose firmware is not known takes that login: it offers `pake` `[2]` with
+  `tls` 0, asks for `passwd_id` 2 and encrypts with `aes_128_ccm` on port 80.
+  A 403 at handshake1 or handshake2 raises `TapoKasaCompatibilityError`
   (`custom_components/tapo_kasa/client/klap.py`), shown as the error
   `third_party_compatibility` in the configuration flow and as the repair
   issue of the same name at run time, both naming the setting
@@ -522,23 +542,22 @@ alone and the `time_sync` option does not apply to it.
 - Whether a chime keeps a KLAP session for 24 hours, and whether it answers
   a batch of 6 or more reads.
 - Whether `signal_level` takes values beyond 1 to 3 (0 to 3 is expected).
-- The complete `alarm_type_list` of a D100C and the JSON type of its
-  entries (numbered texts are expected).
+- Whether every D100C lists the six tones `"1"` to `"6"`.
 - Whether `get_chime_alarm_configure` answers carry the `mac` member, and
   whether every firmware version answers these requests with the same
   members.
-- What a `duration` of 0 plays, whether `play_alarm` refuses 1 to 4
-  seconds, and whether a running tone can be stopped.
+- What a `duration` of 0 plays, and whether every firmware takes a
+  `play_alarm` of 1 to 4 seconds, the volume as a word and `stop_alarm`, as
+  one D100C does.
 - The units of `upgrade_time`, `reboot_time` and of the automatic update
   window, and the status values of `get_fw_download_state` other than 0, 2
   and 3.
 - The request of the silent hours (do not disturb) of a chime.
-- Why a D100C on firmware 1.3.1 switches from KLAP to TPAP, and whether
-  the remedy always brings KLAP back.
+- Why a D100C on firmware 1.3.1 switches from KLAP to TPAP, which step of
+  the remedy brings its local logins back, and whether they use KLAP then.
 - Whether a D100C on firmware 1.3.1 accepts the TPAP login with the account
-  password, and the `pake` list, the password form and the channel cipher
-  it asks for: a discover answer and a TPAP login of such a chime would
-  confirm them.
+  password, as one D100C of unknown firmware does with `passwd_id` 2 and
+  `aes_128_ccm`: a TPAP login of such a chime would confirm it.
 - Whether a D100C that is the only chime of its doorbell answers
   `get_led_info`.
 - Whether `fw_download` behaves on a D100C as on the other smart dialect

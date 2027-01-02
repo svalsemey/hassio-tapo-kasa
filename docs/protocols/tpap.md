@@ -56,7 +56,7 @@ Scalars are big-endian unsigned integers.
 |---|---|---|---|
 | `SMART.IPCAMERA`, `SMART.TAPODOORBELL`, camera hubs (`SMART.TAPOHUB` with `is_support_https: true`) | Discovery: top-level `encrypt_type: ["4"]` with `tpap: {"noc":1,"pake":[2],"port":443,"tls":1}`, or management scheme `TPAP`. HTTP: the first request of the older login answered `{"error_code":-40211}` | 443, `https` | Supported (`TapoKasaEncryption.TPAP`, `TapoKasaDialect.CAMERA`) |
 | `SMART.TAPOPLUG`, `SMART.KASAPLUG`, `SMART.KASASWITCH`, `SMART.TAPOSWITCH` on recent firmware | Discovery: `tpap` with `tls: 0`, `port: 80`, `pake: [2]` (or `[2, 5]`), `dac` and `noc` both 0 or both 1, and `tpap_preferred: true` | 80, `http` | The login is implemented for the SMART dialect, but these families are not supported as devices: `device_kind` refuses them after the identification. |
-| `SMART.TAPOHUB` (H100, H110), `SMART.KASAHUB` (KH100), `SMART.TAPOCHIME` | Discovery: management scheme `TPAP`, or a `tpap` offer holding `pake` `2`. KH100 1.7.5 lists the component `tpap` and announces `tpap_preferred: false` while it speaks KLAP. An H110 on firmware 1.5.4 answers `discover` on port 80 with an offer and asks the `passwd_id` 4 form, which is the password unchanged. An H100 on firmware 1.7.10 announces TPAP and takes the SPAKE2+ login with the account password. A KH100 on firmware 1.8.0 announces `tpap` `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}`, `tpap_preferred: true` and the management scheme `TPAP` with `lv` 2, and takes the login on port 80. Unconfirmed: that a D100C on firmware 1.3.1, which announces TPAP, takes this login; which `passwd_id` and channel ciphers the H100, the KH100 and that chime ask for; and the port the offers of the H100 and the H110 name (80 expected, as on the KH100) | 80, `http` | Supported (`TapoKasaEncryption.TPAP`, `TapoKasaDialect.SMART`); see [Hubs](../devices/hubs.md). |
+| `SMART.TAPOHUB` (H100, H110), `SMART.KASAHUB` (KH100), `SMART.TAPOCHIME` | Discovery: management scheme `TPAP`, or a `tpap` offer holding `pake` `2`. KH100 1.7.5 lists the component `tpap` and announces `tpap_preferred: false` while it speaks KLAP. An H110 on firmware 1.5.4 answers `discover` on port 80 with an offer, asks the `passwd_id` 4 form, which is the password unchanged, and takes the login with `aes_128_ccm`. An H100 on firmware 1.7.10 announces TPAP and takes the SPAKE2+ login with the account password and `aes_128_ccm`. A KH100 on firmware 1.8.0 announces `tpap` `{"tls":0,"dac":1,"noc":1,"pake":[2],"port":80}`, `tpap_preferred: true` and the management scheme `TPAP` with `lv` 2, and takes the login on port 80 with `passwd_id` 2 and `aes_128_ccm`; one session then served a request a minute for 45 minutes. An H110C sold in Japan announces the same offer on firmware 1.4.4. One D100C whose firmware is not known announces `pake` `[2]` with `tls` 0 and takes the login on port 80 with `passwd_id` 2 and `aes_128_ccm`. Unconfirmed: that a D100C on firmware 1.3.1, which announces TPAP on port 80, and the H110C take this login; which `passwd_id` the H100 asks for (2 expected); and the port the offers of the H100 and the H110 name (80 expected, as on the KH100) | 80, `http` | Supported (`TapoKasaEncryption.TPAP`, `TapoKasaDialect.SMART`); see [Hubs](../devices/hubs.md). |
 | `SMART.TAPOROBOVAC` (RV20 1.3.0) | `tpap` with `tls: 2`, `port: 4433`, `dac: 1` | 4433, `https` with a certificate of the vendor authority | Not supported. |
 
 A firmware update can move a device from one transport to another (AES or
@@ -231,13 +231,16 @@ Posted to the login URL, without any credential.
 | SMART device without TPAP firmware (a bulb, L530) | `{"error_code":1003}` | TPAP not available. |
 | SMART device, compatibility off | `{"error_code":0,"result":{"mac":"00005E005301","sub_method":"discover","tpap":{"dac":1,"noc":1,"pake":[2],"port":80,"tls":0},"tpap_preferred":true}}` | Offer and MAC address, 12 hexadecimal digits without separators (P110M 1.4.3). |
 | SMART device, compatibility on | `result.tpap_preferred: false` without `tpap` | Older scheme kept. |
-| SMART device locked after failed logins | `{"error_code":-2101,…}` | See [Lockout](#lockout). |
+| SMART device locked after failed logins (L920 1.4.4, KH100 1.8.0) | `{"error_info":{"lockedMinute":<minutes>,"failedAttempts":15,"remainAttempts":0},"error_code":-2101}` | See [Lockout](#lockout). |
 
 A camera of the older secure login counts `discover` like any login
 request: a C460 on firmware 1.2.2 lowers its counter of 10 attempts with it,
-and suspends its logins for 1800 s at zero. A SMART device whose logins are
-suspended answers `discover` with the lockout too. Unconfirmed: whether
-`discover` counts on SMART devices and on cameras that offer TPAP.
+and suspends its logins for 1800 s at zero. `discover` does not count on an
+L530 and on an L920 (firmware 1.4.4). A SMART device whose logins are
+suspended answers it with the lockout all the same (an L920 on 1.4.4, a KH100
+on 1.8.0). Unconfirmed: whether `discover` counts on other SMART devices and on
+cameras that offer TPAP; the counters of a refused login sent before and after
+a few `discover` requests would tell.
 
 Integration (`_async_login` in `client/tpap.py`): the transport sends
 `discover` once, before its first login (`_username` still `None`), through
@@ -271,6 +274,12 @@ read.
 | `cipher_suites` | array of integers | `[1]`: SPAKE2+ on P-256 with SHA-256, HKDF-SHA-256 and HMAC-SHA-256. |
 | `encryption` | array of strings | Channel ciphers the client accepts: `aes_128_ccm`; devices also know `aes_256_ccm` and `chacha20_poly1305`. |
 | `passcode_type` | string | `userpw`: the account password is the secret. |
+
+A device without the SPAKE2+ login answers this request like an unknown login
+request of the older secure login: an H200 on firmware 1.7.5 with `-40401`,
+whether *Third-Party Compatibility* is on or off, and two C210 cameras whose
+firmware is not known with `-40413`. The H200 takes the older login in both
+cases, and the two C210 only with *Third-Party Compatibility* on.
 
 Integration: `_async_handshake` (`_CIPHER_SUITES`, `_CHANNEL_CIPHERS`,
 `_PASSCODE_TYPE`, `_RANDOM_BYTES`); the members are written in the order
@@ -341,7 +350,7 @@ on the first login of a transport, then only the form that worked
 |---|---|---|---|
 | absent, `null` or empty | — | The passcode unchanged (cameras). SMART devices: the text `<username>/<password>`, the e-mail address of the account as typed, a slash, and the password. Unconfirmed: that SMART devices without `extra_crypt` use that text. | Implemented. |
 | `password_shadow` | `passwd_id` 1 | MD5-crypt (`$1$`) text of the passcode | Not implemented: `TapoKasaUnsupportedError`. |
-| `password_shadow` | `passwd_id` 2 | `hex(SHA1(passcode))`, 40 characters | Implemented. Seen on P100 1.4.0. An H110 on firmware 1.5.4 asks for `passwd_id` 4; plugs, switches and bulbs on 1.4.x firmware ask for `passwd_id` 2. Unconfirmed: what the H100 and the KH100 ask for. |
+| `password_shadow` | `passwd_id` 2 | `hex(SHA1(passcode))`, 40 characters | Implemented. Seen on P100 1.4.0. An H110 on firmware 1.5.4 asks for `passwd_id` 4; plugs, switches and bulbs on 1.4.x firmware, a KH100 on 1.8.0 and a D100C whose firmware is not known ask for `passwd_id` 2. Unconfirmed: what an H100 on 1.7.10 asks for (2 expected). |
 | `password_shadow` | `passwd_id` 3 | `hex(SHA1(hex(MD5(username)) ‖ "_" ‖ MAC))`, MAC in upper case with colons. Unconfirmed: whether the password really takes no part in this form. | Not implemented. |
 | `password_shadow` | `passwd_id` 4 | The passcode unchanged. An H110 on firmware 1.5.4 asks for it. | Implemented for SMART devices (`_PLAIN_SHADOW`). |
 | `password_shadow` | `passwd_id` 5 | SHA-256-crypt (`$5$`) text of the passcode under `passwd_prefix` (and `passwd_rounds`) | Implemented, see below. |
@@ -658,9 +667,9 @@ says nothing about the passcode form. An empty password is refused with
 | `-40421` | Frame | TPAP session token invalid. | `TapoKasaSessionLostError`, new login; the request is sent again once, a write included. |
 | `-40210` | Login request | Protocol format error (request the device cannot use). | `TapoKasaDeviceError` during a login; `TapoKasaSessionLostError` on a frame. |
 | `-40404` with `sec_left` | Any login request, or a frame refused in clear text | Logins suspended (cameras). | `TapoKasaLockoutError`, always; see [Lockout](#lockout). |
-| `-2101` | Any login request, `discover` included (SMART devices) | Attempt limit reached: logins suspended. `lockedMinute` (minutes) and `remainAttempts` under `error_info`. | `TapoKasaLockoutError`; see [Lockout](#lockout). |
+| `-2101` | Any login request, `discover` included (SMART devices) | Attempt limit reached: logins suspended. `lockedMinute` (minutes), `failedAttempts` and `remainAttempts` under `error_info`. | `TapoKasaLockoutError`; see [Lockout](#lockout). |
 | `-2101` | Frame refused in clear text | With `error_info.lockedMinute` above 0 or `error_info.remainAttempts` 0, logins suspended; without them, a session the device dropped, which the vendor applications answer by logging in again. Unconfirmed: that a device answers a frame with `-2101`. | With those details, `TapoKasaLockoutError`; otherwise `TapoKasaSessionLostError`, new login, the request sent again once, a write included. A device that suspended its logins refuses the next login with `-2101` and `lockedMinute`, which then raises the lockout. |
-| `-1501`, `1111`, `1100`, `1003`, `-1005`, `-40412`, `-2203`, `-40411`, `-60502` | Login request | Credentials or account refused (`-2203`: wrong credentials on SMART devices). | `TapoKasaAuthError` (`_CREDENTIAL_CODES`), raised at once; no other passcode form is tried. |
+| `-1501`, `1111`, `1100`, `1003`, `-1005`, `-40412`, `-2203`, `-40411`, `-60502` | Login request | Credentials or account refused. `-2203` is the refusal of SMART devices: of a wrong password at `pake_share` (KH100 1.8.0), of an account name other than `admin` at `pake_register` (L920 1.4.4), with the counters of the [lockout](#lockout) under `error_info`. | `TapoKasaAuthError` (`_CREDENTIAL_CODES`), raised at once; no other passcode form is tried. |
 | `1003` | `discover` on SMART devices | TPAP not available on this firmware. | No offer: the transport raises `TapoKasaUnsupportedError(scheme="tpap")` (`_check_offer`), the identification passes to the next request. |
 | `-2201` | `pake_register` | Cipher suites not supported. | `TapoKasaUnsupportedError(scheme="tpap")`. |
 | `-2202` | `pake_register` | Passcode type not supported. | `TapoKasaUnsupportedError(scheme="tpap")`. |
@@ -686,10 +695,19 @@ code, else the last detail code, makes a `TapoKasaDeviceError`.
   C120 or a C121 on firmware 1.9.4 answers `pake_register` with
   `{"error_code":-40404,"result":{"sec_left":166}}` while it is locked.
   Unconfirmed: whether any camera uses `-2101`.
-- SMART devices: `-2101` with `error_info.lockedMinute` and
-  `error_info.remainAttempts`, also in answer to `discover`. A KH100 locks
-  after 15 wrong passwords. Unconfirmed: lock duration when `lockedMinute`
-  is absent.
+- SMART devices: 15 refused logins suspend the logins of a KH100 (firmware
+  1.8.0), an L530 and an L920 (1.4.4). On the L920, each refusal (`-2203`)
+  already carries the counters,
+  `{"lockedMinute":0,"failedAttempts":1,"remainAttempts":14}` under
+  `error_info`: both attempt counters make 15 together, and `lockedMinute` 0
+  tells that nothing is suspended yet. Once suspended, the device answers
+  every login request, `discover` included, with `-2101`, `remainAttempts` 0
+  and the minutes left in `lockedMinute`; an L530 announces 5 minutes.
+  Unconfirmed: the duration on other models and when `lockedMinute` is
+  absent, whether an accepted login puts the count back to 0, whether
+  requests sent during the suspension prolong it, and whether logins in
+  quick succession count as refused ones (42 logins within a minute
+  suspended an L920).
 
 Integration: every TPAP login request, `discover` included, goes through
 `_async_login_step` and `async_login_request` of `client/transport.py`, and
@@ -1052,8 +1070,9 @@ second frame):
   certificate, of which a client may ask a proof in `pake_share`, which no
   device requires and the integration never asks for) and `noc` (a login
   with an operational certificate, which falls back to SPAKE2+).
-- Whether cameras that offer TPAP count `discover` towards their lockout;
-  cameras of the older secure login do (C460 1.2.2).
+- Whether cameras that offer TPAP, and SMART devices other than the L530 and
+  the L920, count `discover` towards their lockout; cameras of the older
+  secure login do (C460 1.2.2).
 - Which camera firmware other than the C200 hardware 5.0 on 1.4.6 (the
   upper-case SHA-256 form of the password itself) and the C510W on 1.3.4
   (the MD5 form) holds each passcode form.
@@ -1070,8 +1089,11 @@ second frame):
 - Whether activity extends a session beyond `expired`.
 - Whether any camera uses `-2101` and its `lockedMinute` (TPAP cameras
   announce a lockout with `-40404` and `result.sec_left`, as the C120 and the
-  C121 on 1.9.4 do), and the lock duration of SMART devices when
-  `lockedMinute` is absent.
+  C121 on 1.9.4 do), and the lock duration of SMART devices other than the
+  L530, or when `lockedMinute` is absent.
+- Whether an accepted login puts the count of refused logins of a SMART device
+  back to 0, whether requests sent during its suspension prolong it, and
+  whether logins in quick succession count as refused ones.
 - Whether a device answers a frame with `-2101`: the integration takes it
   as a lost session unless its `error_info` tells minutes left or no
   attempt left.
@@ -1083,9 +1105,10 @@ second frame):
   C510W on 1.3.4 does.
 - The default passcode formula has not been checked against a device in
   setup mode.
-- Which password form (`passwd_id`) and which channel cipher an H100 on
-  firmware 1.7.10 and a KH100 on 1.8.0 ask for; both take the SPAKE2+ login
-  with the account password.
+- Which password form (`passwd_id`) an H100 on firmware 1.7.10 asks for (2
+  expected, as on the KH100).
+- Whether a D100C on firmware 1.3.1 and an H110C on 1.4.4, which announce
+  TPAP on port 80, take the SPAKE2+ login.
 - The port the offers of an H100 on firmware 1.7.10 and of an H110 on 1.5.4
   name (80 expected, as on the KH100).
 - The PBKDF2 iteration count of the smart hubs.

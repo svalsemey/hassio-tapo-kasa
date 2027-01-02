@@ -142,7 +142,7 @@ adding the device here: a device accepts only a few sessions at a time.
 Another program that listens for the doorbell rings on UDP port 20005 and
 shares the port, as Home Assistant does, receives every ring too; one that
 holds the port alone keeps the rings from Home Assistant, which then only
-looks for them when the doorbells are read, and can miss some (see
+looks for them when the doorbells are read, and misses most of them (see
 [Doorbell rings](troubleshooting.md#doorbell-rings)).
 
 The same holds for a hub already set up in another integration: remove it

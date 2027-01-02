@@ -1095,7 +1095,7 @@
           "time_sync": "Saati eşitle"
         },
         "data_description": {
-          "time_sync": "Cihazın saatini saatte bir ayarlar. İnternetten uzak tutulan bir cihaz için kullanışlıdır."
+          "time_sync": "Cihazın saatini saatte bir denetler ve yanlışsa ayarlar. İnternetten uzak tutulan bir cihaz için kullanışlıdır."
         }
       }
     },

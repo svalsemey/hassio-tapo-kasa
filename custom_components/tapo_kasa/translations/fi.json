@@ -1095,7 +1095,7 @@
           "time_sync": "Synkronoi kello"
         },
         "data_description": {
-          "time_sync": "Asettaa laitteen kellon tunnin välein. Hyödyllinen laitteelle, joka on eristetty internetistä."
+          "time_sync": "Tarkistaa laitteen kellon tunnin välein ja asettaa sen, jos se on väärässä. Hyödyllinen laitteelle, joka on eristetty internetistä."
         }
       }
     },

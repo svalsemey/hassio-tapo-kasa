@@ -106,8 +106,8 @@ delayed it, while a detection that starts during the pull is dated later.
 
 import asyncio
 from collections import Counter, deque
-from collections.abc import AsyncIterator, Callable, Mapping
-from contextlib import asynccontextmanager, suppress
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -543,17 +543,19 @@ class TapoKasaEventManager:
 
         return async_remove
 
-    @asynccontextmanager
-    async def async_setting_clock(self) -> AsyncIterator[None]:
-        """Expect the device, whose clock is set meanwhile, to refuse the subscription.
+    async def async_set_clock(self, set_clock: Callable[[], Awaitable[bool]]) -> bool:
+        """Set the clock of the device, expecting it to refuse the subscription then.
 
         The tokens of the client are dated by the former clock, which the device may
         leave before it answers the setting. The refusal is then followed by a new
-        subscription as soon as the clock is set, without being reported.
+        subscription as soon as the clock is set, without being reported. A clock
+        left alone explains no refusal. Both set_clock and this tell whether the
+        clock was set.
         """
         async with self._clock:
-            yield
-            self._retried = False
+            if was_set := await set_clock():
+                self._retried = False
+        return was_set
 
     @callback
     def async_listen_availability(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:

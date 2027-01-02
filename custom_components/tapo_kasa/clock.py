@@ -1,30 +1,16 @@
 """Clock synchronisation of a Tapo / Kasa config entry.
 
-A device kept off the internet cannot reach a time server, and its clock
-drifts away from the real time, which dates its recordings, its events and the
-schedules it runs wrongly. With the time_sync option, the clock of the device
-is set from the one of Home Assistant when the entry is set up, then every
-hour and each time the device answers again after an outage: a device that
-lost its power may restart with a wrong clock. A failed setting is tried again
-after a minute, then less and less often, up to every hour.
+A device kept off the internet drifts away from the real time, which dates
+its recordings, its events and its schedules wrongly. With the time_sync
+option, a background task of the entry reads the clock of the device at
+setup, every hour and after each outage, and sets it when it is off. A right
+clock is left alone: some cameras stop applying daylight saving time once
+their clock is set, until they restart. The clock buttons always set it.
 
-A camera takes the time through ONVIF only, under the camera account: the
-control channel of the camera vocabulary only sets the time zone. An entry
-of a camera without the camera account therefore cannot have its clock set,
-which is logged once. The time is sent in UTC and the time zone and daylight
-saving flag of the device are left as they are.
-
-A SMART hub takes the time through its own control channel, as Unix seconds
-along with its offset from UTC and its time zone, which are read again just
-before and sent back as the hub answers them: no other account is needed. A
-chime only reads the time, so its clock is left alone.
-
-The synchronisation runs as a background task of the config entry, started
-by the entry setup, so that it ends when the entry is unloaded. A failure is
-logged as a warning when the previous attempt succeeded, then at debug level
-while it lasts, and so is a turn skipped because another device answers at the
-address of the entry, whose clock is left alone. The clock button of the
-device sets the clock once, through the same helpers, whatever the option says.
+A camera takes the time in UTC through ONVIF, under the camera account, and
+keeps its time zone and its daylight saving flag. A SMART hub takes it
+through its control channel, with the offset from UTC and the time zone it
+has. A chime only tells its time.
 """
 
 from collections.abc import Awaitable, Callable
@@ -49,13 +35,21 @@ from .client import (
 )
 from .const import CONF_TIME_SYNC, DEFAULT_TIME_SYNC, DOMAIN
 from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
+from .hub_events import hub_time
 from .retry import TapoKasaRetry
 
 _LOGGER = logging.getLogger(__name__)
 
-# Seconds between two settings of the clock, short enough for the drift of a
-# device clock to stay below a second or two.
+# Seconds between two readings of the clock, short enough for the drift of a
+# device clock meanwhile to stay below a second or two.
 _SYNC_INTERVAL: Final = 3600
+
+# Seconds a device clock may be off before the option sets it. A right clock
+# reads up to two seconds late, since it is told and set in whole seconds and
+# the time takes a moment to reach the device: a tolerance close to that would
+# set it at every turn. The events and the recordings are dated by that clock,
+# so a wide one would show in their dates.
+_TOLERANCE: Final = 5
 
 # Seconds to wait before a failed setting is tried again, by number of failures
 # in a row since the device last came back; the last delay repeats while the
@@ -64,15 +58,23 @@ _RETRY_DELAYS: Final = (60, 120, 240, 480, 960, 1920, _SYNC_INTERVAL)
 
 
 async def async_set_clock(
-    entry: TapoKasaConfigEntry, client: TapoKasaOnvifClient
-) -> None:
-    """Set the clock of the device of an entry to the time of Home Assistant."""
+    entry: TapoKasaConfigEntry,
+    client: TapoKasaOnvifClient,
+    *,
+    tolerance: float | None = None,
+) -> bool:
+    """Set the clock of the device of an entry to the time of Home Assistant.
+
+    With a tolerance in seconds, a clock no further off is left alone. Tell
+    whether the clock was set.
+    """
     events = entry.runtime_data.events
     if TYPE_CHECKING:
         # An entry that reaches its device through ONVIF has both.
         assert events is not None
-    async with events.async_setting_clock():
-        await client.async_set_time(dt_util.utcnow())
+    return await events.async_set_clock(
+        lambda: client.async_set_time(dt_util.utcnow(), tolerance=tolerance)
+    )
 
 
 def sets_own_clock(info: TapoKasaDeviceInfo) -> bool:
@@ -98,34 +100,44 @@ def _clock_request(snapshot: TapoKasaSnapshot) -> TapoKasaRequest:
     )
 
 
-async def async_set_hub_clock(coordinator: TapoKasaCoordinator) -> None:
+async def async_set_hub_clock(
+    coordinator: TapoKasaCoordinator, *, tolerance: float | None = None
+) -> bool:
     """Set the clock of the SMART hub of a coordinator to the time of Home Assistant.
 
     The clock is only read at long intervals, and the offset from UTC and the
     time zone may have changed since: they are read again first. A hub whose
     snapshot holds no clock, because it never answered that read or refused it
-    until it was given up, is sent the time alone.
+    until it was given up, is sent the time alone. With a tolerance in seconds,
+    a clock no further off is left alone. Tell whether the clock was set.
     """
     device = coordinator.device
     if device.snapshot.get(catalog.SMART_TIME) is not None:
         await device.async_read_now(catalog.SMART_TIME)
+    if (
+        tolerance is not None
+        and (reported := hub_time(device.snapshot)) is not None
+        and abs(reported - dt_util.utcnow().timestamp()) <= tolerance
+    ):
+        return False
     request = _clock_request(device.snapshot)
     await device.async_call(request.method, request.params)
+    return True
 
 
 async def _async_keep_clock(
     entry: TapoKasaConfigEntry,
     root: TapoKasaCoordinator,
-    set_clock: Callable[[], Awaitable[None]],
+    set_clock: Callable[[], Awaitable[bool]],
 ) -> None:
-    """Set the clock of the device now, every hour and after each outage."""
+    """Keep the clock of the device in step now, every hour and after each outage."""
     failing = False
     with TapoKasaRetry(root.async_listen_recovery, _RETRY_DELAYS) as retry:
         while True:
             try:
                 if root.displaced:
                     raise TapoKasaOtherDeviceError
-                await set_clock()
+                was_set = await set_clock()
             except TapoKasaError as err:
                 _LOGGER.log(
                     logging.DEBUG if failing else logging.WARNING,
@@ -136,8 +148,12 @@ async def _async_keep_clock(
                 failing = True
                 delay = retry.async_failed()
             else:
+                if not was_set:
+                    _LOGGER.debug(
+                        "Clock of %s left alone: it is right already", entry.title
+                    )
                 if failing:
-                    _LOGGER.info("Clock of %s is set again", entry.title)
+                    _LOGGER.info("Clock of %s is in step again", entry.title)
                 failing = False
                 retry.async_succeeded()
                 delay = _SYNC_INTERVAL
@@ -152,9 +168,9 @@ def async_start_clock(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> None:
     runtime = entry.runtime_data
     root = runtime.coordinators[(info := runtime.device.info).device_id]
     if sets_own_clock(info):
-        set_clock = partial(async_set_hub_clock, root)
+        set_clock = partial(async_set_hub_clock, root, tolerance=_TOLERANCE)
     elif (factory := runtime.onvif) is not None:
-        set_clock = partial(async_set_clock, entry, factory())
+        set_clock = partial(async_set_clock, entry, factory(), tolerance=_TOLERANCE)
     else:
         _LOGGER.warning(
             "Clock of %s cannot be set: it needs the camera account of a mains"

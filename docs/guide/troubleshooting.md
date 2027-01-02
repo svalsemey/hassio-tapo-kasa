@@ -621,11 +621,17 @@ Details: [one device per product](../devices/camera-hubs.md#one-device-per-produ
   camera account, the device serves no ONVIF, or the smart hub does not
   announce a clock that can be set; a warning *Clock of … not set* gives the
   reason the device returned.
-- Clock one hour off after a synchronisation: check the time zone of the
-  device in the Tapo app (or with the *Time zone* select), then press
-  *Synchronize clock*. If the clock is still one hour off during daylight
-  saving time, turn the *Synchronize the clock* option off and report the
-  problem with the diagnostics attached (see
+- Clock one hour late in summer after a synchronisation: restart the camera
+  (the *Restart* button, or the Tapo app), which brings its summer time back.
+  Some cameras stop applying it each time their clock is set; only the time
+  they show is wrong, not their events nor their recordings. When the camera
+  reaches the internet, turn the *Synchronize the clock* option off: it takes
+  the time by itself.
+- Clock still one hour off after a restart: check the time zone of the device
+  in the Tapo app (or with the *Time zone* select). A camera kept off the
+  internet may also lose its clock when it restarts: it is then set again at
+  once, and stays one hour late until winter time. In any other case, report
+  the problem with the diagnostics attached (see
   [Reporting a problem](#reporting-a-problem)).
 - Speaker: *The speaker only plays media served by a host over HTTP or
   HTTPS*, or an error about FFmpeg, means the media could not be read or

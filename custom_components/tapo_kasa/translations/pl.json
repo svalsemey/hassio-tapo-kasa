@@ -1095,7 +1095,7 @@
           "time_sync": "Synchronizuj zegar"
         },
         "data_description": {
-          "time_sync": "Co godzinę ustawia zegar urządzenia. Przydatne w przypadku urządzenia odciętego od internetu."
+          "time_sync": "Co godzinę sprawdza zegar urządzenia i ustawia go, jeśli wskazuje zły czas. Przydatne w przypadku urządzenia odciętego od internetu."
         }
       }
     },

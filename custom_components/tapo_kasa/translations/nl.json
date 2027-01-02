@@ -1095,7 +1095,7 @@
           "time_sync": "Klok synchroniseren"
         },
         "data_description": {
-          "time_sync": "Zet de klok van het apparaat elk uur gelijk. Handig voor een apparaat dat van internet is afgeschermd."
+          "time_sync": "Controleert de klok van het apparaat elk uur en zet hem gelijk als hij afwijkt. Handig voor een apparaat dat van internet is afgeschermd."
         }
       }
     },

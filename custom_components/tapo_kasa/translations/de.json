@@ -1095,7 +1095,7 @@
           "time_sync": "Uhr synchronisieren"
         },
         "data_description": {
-          "time_sync": "Stellt die Uhr des Geräts jede Stunde. Nützlich für ein Gerät, das vom Internet getrennt ist."
+          "time_sync": "Prüft die Uhr des Geräts jede Stunde und stellt sie, wenn sie falsch geht. Nützlich für ein Gerät, das vom Internet getrennt ist."
         }
       }
     },

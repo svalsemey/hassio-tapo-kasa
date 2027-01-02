@@ -1095,7 +1095,7 @@
           "time_sync": "Synchronizovat hodiny"
         },
         "data_description": {
-          "time_sync": "Každou hodinu nastaví hodiny zařízení. Užitečné pro zařízení odpojené od internetu."
+          "time_sync": "Každou hodinu zkontroluje hodiny zařízení a seřídí je, pokud nejdou přesně. Užitečné pro zařízení odpojené od internetu."
         }
       }
     },

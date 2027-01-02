@@ -383,10 +383,13 @@ class _Endpoint:
 
 
 class _DeviceClock(NamedTuple):
-    """Daylight saving flag of the device, with its offset to the local clock."""
+    """Daylight saving flag of the device, with its offset to the local clock.
+
+    The offset is None when the device does not tell its UTC clock.
+    """
 
     daylight_savings: bool
-    offset: timedelta
+    offset: timedelta | None
 
 
 def _local(tag: str) -> str:
@@ -909,22 +912,36 @@ class TapoKasaOnvifClient:
         """Return the local time at which the subscription ends, None without one."""
         return self._expires
 
-    async def async_set_time(self, now: datetime) -> None:
-        """Set the device clock manually to a UTC time.
+    async def async_set_time(
+        self, now: datetime, *, tolerance: float | None = None
+    ) -> bool:
+        """Set the device clock manually to a UTC time; tell whether it was set.
 
         The time zone of the device is left as it is, and so is its daylight
-        saving flag, read just before. A naive time is read as UTC. The
-        recorded offset then follows the new device clock.
+        saving flag, read just before. A naive time is read as UTC. With a
+        tolerance in seconds, a clock read no further than that from the time
+        is left alone; one the device does not tell is set. The recorded
+        offset then follows the clock the device has.
         """
-        utc = _as_utc(now)
+        # A busy device may take seconds to tell its clock: they belong neither
+        # to the error of that clock nor to the time it is then given.
+        offset = _as_utc(now) - self._clock()
         clock = await self._async_read_clock()
-        offset = utc - self._clock()
+        if (
+            tolerance is not None
+            and clock.offset is not None
+            and abs(clock.offset - offset) <= timedelta(seconds=tolerance)
+        ):
+            return False
         await self._async_call(
             f"{self._origin}{_DEVICE_PATH}",
             _SET_TIME,
-            time_request(utc, daylight_savings=clock.daylight_savings),
+            time_request(
+                self._clock() + offset, daylight_savings=clock.daylight_savings
+            ),
         )
         self._offset = offset
+        return True
 
     async def async_subscribe(self, *, lifetime: float = SUBSCRIPTION_LIFETIME) -> None:
         """Create a pull-point subscription for a lifetime in seconds.
@@ -1088,9 +1105,9 @@ class TapoKasaOnvifClient:
         """Read the device clock and record its offset to the local clock.
 
         The reading is sent without a token. A device that refuses it is
-        asked once more with a token dated by the local clock, when the
-        client has credentials. A device that does not tell a usable UTC
-        clock is given a zero offset.
+        asked once more with a token, when the client has credentials, dated
+        by the clock it last told, or by the local clock before that. A device
+        that does not tell a usable UTC clock is given a zero offset.
         """
         read = partial(
             self._async_call,
@@ -1104,10 +1121,11 @@ class TapoKasaOnvifClient:
             if not self._has_credentials:
                 raise
             _LOGGER.debug("ONVIF clock reading refused, asking again with a token")
-            element = await read(offset=timedelta())
+            element = await read(offset=self._offset or timedelta())
         device, daylight_savings = parse_system_time(element)
-        self._offset = timedelta() if device is None else device - self._clock()
-        return _DeviceClock(daylight_savings, self._offset)
+        offset = None if device is None else device - self._clock()
+        self._offset = offset or timedelta()
+        return _DeviceClock(daylight_savings, offset)
 
     async def _async_offset(self) -> timedelta:
         """Return the offset of the device clock, read first when unknown.
@@ -1117,7 +1135,7 @@ class TapoKasaOnvifClient:
         """
         if self._offset is None:
             try:
-                return (await self._async_read_clock()).offset
+                return (await self._async_read_clock()).offset or timedelta()
             except TapoKasaResponseError:
                 _LOGGER.debug("ONVIF device clock unreadable, using the local clock")
                 self._offset = timedelta()

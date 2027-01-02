@@ -1512,7 +1512,7 @@ line below was checked in the code.
 | Availability of children | Implemented | `custom_components/tapo_kasa/client/device.py`, `_reachable` | A boolean `online` member wins; otherwise a child is out of reach when its `status` is `offline`, and an unknown `status` counts as within reach (logged once). Each change is logged at info level. The entities of a child out of reach are unavailable; a child whose hub fails is unavailable too. |
 | Siren | Implemented | `custom_components/tapo_kasa/siren.py`, `SMART_SIRENS` | See [Siren](#siren). |
 | Status LED | Implemented | `custom_components/tapo_kasa/select.py` | Select `led_mode` (`always`, `never`, `night_mode`); the whole object is read again right before `set_led_info`. |
-| Clock | Implemented | `custom_components/tapo_kasa/clock.py`; `custom_components/tapo_kasa/sensor.py`, `CLOCK_OFFSETS` | See [Hub entities](#hub-entities). With the option `time_sync` (off by default), the hub clock is set at setup, every hour and as soon as the hub answers again after an outage with `set_device_time`, sending back `time_diff` and `region` as read again right before (the time alone to a hub that never answered `get_device_time`, or refused it until the read was given up); a failed setting is tried again after 60 s, doubling up to the hour, and is logged as a warning, then at debug level while it lasts. Unconfirmed: that a hub applies `set_device_time`. |
+| Clock | Implemented | `custom_components/tapo_kasa/clock.py`; `custom_components/tapo_kasa/sensor.py`, `CLOCK_OFFSETS` | See [Hub entities](#hub-entities). With the option `time_sync` (off by default), the hub clock is read at setup, every hour and as soon as the hub answers again after an outage, and set with `set_device_time` when it is more than 5 s off or not told, sending back `time_diff` and `region` as read again right before (the time alone to a hub that never answered `get_device_time`, or refused it until the read was given up); a failed setting is tried again after 60 s, doubling up to the hour, and is logged as a warning, then at debug level while it lasts. Unconfirmed: that a hub applies `set_device_time`. |
 | Pairing and unpairing | Implemented | `custom_components/tapo_kasa/button.py`; `custom_components/tapo_kasa/client/device.py` | See [Pairing and unpairing](#pairing-and-unpairing). |
 | Events of the children | Implemented | `custom_components/tapo_kasa/hub_events.py`; `custom_components/tapo_kasa/client/triggers.py`; `custom_components/tapo_kasa/event.py` | See [Reading the log](#reading-the-log-without-losing-or-repeating-events). |
 | Firmware | Implemented | `custom_components/tapo_kasa/update.py` | See [Firmware](#firmware-of-the-hub-and-of-its-children). |
@@ -1602,8 +1602,8 @@ nothing.
 
 ### Options
 
-The option `time_sync` (off by default) sets the hub clock at setup, every
-hour and after each outage of the hub (see
+The option `time_sync` (off by default) checks the hub clock at setup, every
+hour and after each outage of the hub, and sets it when it is off (see
 [What the integration does today](#what-the-integration-does-today)); the
 `sync_clock` button sets it once, whatever the option says.
 

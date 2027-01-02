@@ -1095,7 +1095,7 @@
           "time_sync": "Sincronizza l'orologio"
         },
         "data_description": {
-          "time_sync": "Imposta l'orologio del dispositivo ogni ora. Utile per un dispositivo tenuto senza accesso a internet."
+          "time_sync": "Controlla l'orologio del dispositivo ogni ora e lo regola se non è esatto. Utile per un dispositivo tenuto senza accesso a internet."
         }
       }
     },

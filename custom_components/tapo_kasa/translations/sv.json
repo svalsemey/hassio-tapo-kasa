@@ -1095,7 +1095,7 @@
           "time_sync": "Synkronisera klockan"
         },
         "data_description": {
-          "time_sync": "Ställer enhetens klocka varje timme. Användbart för en enhet som hålls borta från internet."
+          "time_sync": "Kontrollerar enhetens klocka varje timme och ställer den om den går fel. Användbart för en enhet som hålls borta från internet."
         }
       }
     },

@@ -1095,7 +1095,7 @@
           "time_sync": "Sinhroniziraj uro"
         },
         "data_description": {
-          "time_sync": "Uro naprave nastavi enkrat na uro. Uporabno za napravo brez dostopa do interneta."
+          "time_sync": "Uro naprave preveri enkrat na uro in jo nastavi, če ni točna. Uporabno za napravo brez dostopa do interneta."
         }
       }
     },

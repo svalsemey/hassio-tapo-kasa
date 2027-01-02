@@ -236,7 +236,8 @@ SUB_GHZ_KINDS: Final = (
 )
 
 # Categories under which a hub lists, or searches for, cameras and doorbells.
-# Their kind comes from their family, as for a device reached directly.
+# Their kind comes from their family and their model, as for a device reached
+# directly.
 CAMERA_CATEGORIES: Final = frozenset({"camera", "ipcamera"})
 
 # Start of the category of every device a hub pairs over its sub-GHz radio.
@@ -261,8 +262,9 @@ def category_kind(category: str) -> TapoKasaDeviceKind | None:
 
     A sub-GHz category missing from the table, such as one of a model
     released later, gives ACCESSORY. Anything else gives None: a camera,
-    whose kind comes from its family, and the devices the client does not
-    drive, such as the infrared remotes of a hub, which are skipped.
+    whose kind comes from its family and its model, and the devices the
+    client does not drive, such as the infrared remotes of a hub, which are
+    skipped.
     """
     return _CATEGORY_KINDS.get(category) or (
         TapoKasaDeviceKind.ACCESSORY if category.startswith(_SUB_GHZ_PREFIX) else None

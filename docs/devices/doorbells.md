@@ -1,14 +1,17 @@
 # Doorbells
 
 This document covers the Tapo video doorbells: every device that announces
-the family `SMART.TAPODOORBELL`. These include the mains powered models
-(D130, and the D225 as the test data of this repository describes it), the
-battery models (TD20, TD21, D205, D210, D230) and the hybrid models that run either on
-their battery or on the doorbell wiring (D235, D260). A doorbell is a camera
-first: everything [cameras/README.md](cameras/README.md) and the documents
-next to it say about video, detections, alarm, image, storage and system
-settings applies to a doorbell too. This document only describes what a
-doorbell adds to a camera:
+the family `SMART.TAPODOORBELL`, or the model of a doorbell with the family
+of the cameras (see
+[Telling a doorbell from a camera](#telling-a-doorbell-from-a-camera)).
+These include the mains powered models (D130, and the D225 as the test data
+of this repository describes it), the battery models (TD20, TD21, D205,
+D210, D230) and the hybrid models that run either on their battery or on the
+doorbell wiring (D235, D260). A doorbell is a camera first: everything
+[cameras/README.md](cameras/README.md) and the documents next to it say
+about video, detections, alarm, image, storage and system settings applies
+to a doorbell too. This document only describes what a doorbell adds to a
+camera:
 
 - the press of the button and how it reaches Home Assistant;
 - the quick responses (pre-recorded messages);
@@ -43,9 +46,9 @@ with its status in the integration.
 "Supported" means that the integration identifies the device as a doorbell
 and creates its entities from what the device answers: a model the table
 does not name is handled the same way when it announces the
-`SMART.TAPODOORBELL` family. No family, dialect or control channel is known
-for the KD110, and the integration does not drive it: its identification
-ends as described for the
+`SMART.TAPODOORBELL` family or has the model of a doorbell. No family,
+dialect or control channel is known for the KD110, and the integration does
+not drive it: its identification ends as described for the
 [Kasa cameras of the first generation](cameras/README.md#status-of-the-first-generation).
 
 The D205 and the TD20 are battery doorbells (the TD20 reports `power`
@@ -69,18 +72,59 @@ A doorbell is identified like a camera (see
   `SMART.TAPODOORBELL`, `device_model` (for example `D225`),
   `hw_version` and `sw_version`.
 
+A doorbell paired with a hub is identified by its entry in the list of the
+hub, which can give it the family of the cameras.
+
+### Telling a doorbell from a camera
+
+The family is not enough: an H200 lists a D230 of hardware 1.0 as
+`SMART.IPCAMERA`, like a camera, and a D230 of hardware 1.20 as
+`SMART.TAPODOORBELL`.
+
+| Device | Hardware | Firmware | Hub firmware | `device_type` | `device_model` | `dev_name` |
+|---|---|---|---|---|---|---|
+| D230 | 1.0 | 1.1.16 | H200 on 1.3.3 | `SMART.IPCAMERA` | `D230` | `Tapo Smart Doorbell` |
+| D230 | 1.0 | 1.1.17 | H200 on 1.3.6 | `SMART.IPCAMERA` | `D230` | `Tapo Smart Doorbell` |
+| D230 | 1.20 | 1.1.19 | H200 on 1.3.6 | `SMART.TAPODOORBELL` | `D230` | `Tapo Smart Doorbell` |
+| C420 | 1.0 | 1.2.14 | H200 on 1.2.23 | `SMART.IPCAMERA` | `C420` | `Tapo Smart Camera` |
+| C420 | 1.0 | 1.2.17 | H200 on 1.3.0 and 1.3.6 | `SMART.IPCAMERA` | `C420` | `Tapo Smart Camera` |
+
+What the device and the lists of its hub give, and what it is worth to tell
+a doorbell:
+
+| Source | Where | Worth |
+|---|---|---|
+| `device_type` | Identity of the device, both lists of a hub | `SMART.TAPODOORBELL` is always a doorbell; `SMART.IPCAMERA` can be one. |
+| `device_model` | Identity of the device, both lists of a hub | Always tells. The doorbells are D, TD or TDB and a number (`D130`, `D230`, `D235`, `TD20`, `TD21`, `TDB21`); every series of cameras has a C before the number (`C420`, `C246D`, `TC70`, `TCB82`). |
+| `dev_name` | Child list of a hub only | Tells for a D230, but neither the identity nor the list of cameras apart (`getGeneralDeviceList`) has it. |
+| `category` | Both lists of a hub | `camera` or `ipcamera`, for a doorbell and a camera alike. |
+| `avatar`, `alias` | Lists of a hub | Chosen in the app by the user. |
+| Component `ring` | `getAppComponentList` of the device | Listed by the D130, D230 and TD21 and by no camera seen, but it is another request to the device, which a battery doorbell may not answer. |
+
+The integration takes for a doorbell a device of the camera dialect whose
+family contains `DOORBELL` or whose model is D, TD or TDB and a number. The
+rule is the same for a device reached directly, for an entry of the child
+list of a hub and for an entry of its list of cameras apart.
+
+Unconfirmed: whether the hardware or the firmware decides the family of a
+D230, which the entry of one of hardware 1.0 on firmware 1.1.19 or later
+would tell; the family a D230 of hardware 1.0 gives in its own
+`getDeviceInfo`; and that an H500, or a list of cameras apart, ever lists a
+doorbell with the family of the cameras.
+
 In the integration, `custom_components/tapo_kasa/client/probe.py` lists
-`SMART.TAPODOORBELL` in `CAMERA_FAMILIES`, so a doorbell is always driven
-in the camera dialect. `device_kind()` in
+`SMART.IPCAMERA` and `SMART.TAPODOORBELL` in `CAMERA_FAMILIES`, so a
+doorbell is always driven in the camera dialect, whichever of them it
+announces. `device_kind()` in
 `custom_components/tapo_kasa/client/device.py` returns
-`TapoKasaDeviceKind.DOORBELL` for any camera dialect family that contains
-`DOORBELL`, and `LENSED_KINDS` in the same package groups doorbells with
+`TapoKasaDeviceKind.DOORBELL` with the rule above (`_DOORBELL_MODEL` for the
+model), and `LENSED_KINDS` in the same package groups doorbells with
 cameras: every read and entity that a camera gets is also offered to a
 doorbell, and kept only when the doorbell answers it (see
-[../integration/architecture.md](../integration/architecture.md)). The kind
-comes from the family string alone: the `ring` component, which every
-known doorbell lists, is not consulted, so a doorbell that reported another
-family would be handled as a camera and get no press event.
+[../integration/architecture.md](../integration/architecture.md)). Only the
+press of the button depends on the kind: a doorbell taken for a camera gets
+no press event, and its presses can be given to another doorbell of the same
+hub.
 
 The integration finds new devices through DHCP only, by host name
 (`dhcp` in `custom_components/tapo_kasa/manifest.json`: `c###…_…`,
@@ -653,7 +697,9 @@ binary sensors either: they need ONVIF, which battery devices do not serve
 The D230 is sold with an H200 camera hub and is reached through it (see
 [camera-hubs.md](camera-hubs.md) and [hub-children.md](hub-children.md)):
 
-- the hub lists it in its child list with `category` `camera`, its
+- the hub lists it in its child list with `category` `camera`, a
+  `device_type` that depends on the D230 (see
+  [Telling a doorbell from a camera](#telling-a-doorbell-from-a-camera)), its
   `online` state, its MAC address (with colons) and its battery members
   (`battery_percent`, `battery_charging`, `low_battery`,
   `battery_temperature`, `battery_voltage`, see
@@ -793,12 +839,14 @@ update the firmware" (`update_low_battery`, `_CODE_LOW_ENERGY` in
 - A hybrid doorbell kept "always on" on the wiring streams like a mains
   powered doorbell, but still reports its battery members and component (a
   D235 on firmware 1.2.2): only `power_mode` `W-ALWAYS-ON` tells the mode.
-- The kind of a doorbell comes from its family string; the integration
-  does not use the `ring` component to recognise it.
+- An H200 lists a D230 of hardware 1.0 with the family of the cameras: only
+  its model and its commercial name tell that it is a doorbell.
 
 ## Unconfirmed points
 
 - Whether the D225 exists in a battery version.
+- Whether the hardware or the firmware of a D230 decides the family its hub
+  gives it, and the family a D230 of hardware 1.0 gives itself.
 - The `last_alarm_type` value of a press (`ring` and `doorbell` are the
   values the integration accepts).
 - Whether a wired mechanical or digital chime makes the doorbell send the

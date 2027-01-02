@@ -330,6 +330,13 @@ _STATUSES: Final = ("online", _OFFLINE, "configured")
 # unique identifiers built from it.
 _CHILD_ID: Final = re.compile(r"[0-9A-Fa-f]{1,64}")
 
+# Start of the model of a doorbell: D, TD or TDB, then a number, such as D230
+# or TD21. The series of the cameras all have a C before the number, such as
+# C420, TC70 or TCB82, and the D that ends the model of a dual-lens camera
+# comes after it. The model tells a doorbell given the family of the cameras,
+# as a D230 of hardware 1.0 is in the child list of its hub.
+_DOORBELL_MODEL: Final = re.compile(r"(?:D|TDB?)\d")
+
 # Members of the entry a hub lists a device with that tell what the device is
 # and whether it is within reach, in either dialect, with the type of their
 # value. Every hub known sends them as texts, but for the boolean reach of a
@@ -702,14 +709,17 @@ def _lenses(result: JsonObject) -> tuple[int, ...]:
     )
 
 
-def device_kind(device_type: str, dialect: TapoKasaDialect) -> TapoKasaDeviceKind:
-    """Return the kind of device a family name stands for in a dialect.
+def device_kind(
+    device_type: str, dialect: TapoKasaDialect, model: str = ""
+) -> TapoKasaDeviceKind:
+    """Return the kind of device a family name and a model stand for in a dialect.
 
     In the camera dialect anything that is neither a hub nor a doorbell is a
-    camera. In the SMART vocabulary only hubs and chimes are reached
-    directly: any other family raises TapoKasaUnsupportedError, so that a
-    device the client does not drive can be turned down from its
-    identification alone.
+    camera. A doorbell is known by its family or by its model, since some
+    announce the family of the cameras. In the SMART vocabulary only hubs and
+    chimes are reached directly: any other family raises
+    TapoKasaUnsupportedError, so that a device the client does not drive can
+    be turned down from its identification alone.
     """
     family = device_type.upper()
     if family.endswith("HUB"):
@@ -720,8 +730,17 @@ def device_kind(device_type: str, dialect: TapoKasaDialect) -> TapoKasaDeviceKin
         return TapoKasaDeviceKind.CHIME
     return (
         TapoKasaDeviceKind.DOORBELL
-        if "DOORBELL" in family
+        if "DOORBELL" in family or _DOORBELL_MODEL.match(model)
         else TapoKasaDeviceKind.CAMERA
+    )
+
+
+def _told_kind(data: JsonObject, dialect: TapoKasaDialect) -> TapoKasaDeviceKind:
+    """Return the kind of a device from what it, or its hub, says about it."""
+    return device_kind(
+        _text(data, "device_type", "type") or "",
+        dialect,
+        _text(data, "device_model", "model") or "",
     )
 
 
@@ -759,15 +778,14 @@ def _info(
 
     The same facts come under different member names from a camera, from the
     list of a hub and from a device of the SMART vocabulary, whose name is
-    encoded. The kind follows from the family when it is not given, and the
-    identifier from the data when it is not known yet. Every text but the
-    identifier is cut to a bounded length, since it ends up in the device
-    registry.
+    encoded. The kind follows from the family and the model when it is not
+    given, and the identifier from the data when it is not known yet. Every
+    text but the identifier is cut to a bounded length, since it ends up in
+    the device registry.
     """
     if (device_id := device_id or _text(data, "dev_id", "device_id")) is None:
         raise TapoKasaResponseError
     model = _label(data, "device_model", "model") or ""
-    device_type = _label(data, "device_type", "type") or ""
     return TapoKasaDeviceInfo(
         device_id=device_id,
         mac=_mac(data.get(MAC_ADDRESS)),
@@ -777,8 +795,8 @@ def _info(
             or _decode_name(_text(data, "nickname") or "")
             or model
         )[:LABEL_LENGTH],
-        device_type=device_type,
-        kind=kind or device_kind(device_type, dialect),
+        device_type=_label(data, "device_type", "type") or "",
+        kind=kind or _told_kind(data, dialect),
         dialect=dialect,
         hw_version=_label(data, "hw_version", "hw_ver"),
         sw_version=_firmware(data),
@@ -864,20 +882,16 @@ def _child_kind(
 ) -> TapoKasaDeviceKind | None:
     """Return the kind of a device a hub lists, None for one the client does not drive.
 
-    A camera, which only a hub of the camera dialect pairs, has the kind its
-    family tells. A sub-GHz device has the kind of its category. Any other
-    device, such as an infrared remote, and an entry without a category have
-    none.
+    A camera or a doorbell, which only a hub of the camera dialect pairs, has
+    the kind its family and its model tell. A sub-GHz device has the kind of
+    its category. Any other device, such as an infrared remote, and an entry
+    without a category have none.
     """
     if not isinstance(category := entry.get("category"), str):
         return None
     if category not in CAMERA_CATEGORIES:
         return category_kind(category)
-    return (
-        device_kind(_text(entry, "device_type", "type") or "", dialect)
-        if dialect is TapoKasaDialect.CAMERA
-        else None
-    )
+    return _told_kind(entry, dialect) if dialect is TapoKasaDialect.CAMERA else None
 
 
 class TapoKasaDevice:
@@ -2118,15 +2132,11 @@ class TapoKasaDevice:
     def _camera_kind(self, entry: JsonObject) -> TapoKasaDeviceKind | None:
         """Return the kind of a camera the hub lists apart.
 
-        The kind follows the family of the entry, as for a camera reached
-        directly, and only a camera or a doorbell is driven; any other
-        family gives None and is logged once.
+        The kind follows the family and the model of the entry, as for a
+        camera reached directly, and only a camera or a doorbell is driven;
+        any other family gives None and is logged once.
         """
-        if (
-            kind := device_kind(
-                _text(entry, "device_type") or "", TapoKasaDialect.CAMERA
-            )
-        ) in LENSED_KINDS:
+        if (kind := _told_kind(entry, TapoKasaDialect.CAMERA)) in LENSED_KINDS:
             return kind
         log_unknown(
             _LOGGER,

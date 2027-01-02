@@ -34,7 +34,7 @@ module and a section of the device configuration (`{"lens_mask":
 | Family (`device_type`) | Devices | Dialect | Control channel |
 |---|---|---|---|
 | `SMART.IPCAMERA` | Every Tapo camera, mains, battery or solar, reached directly or paired with a camera hub | camera | HTTPS, TCP 443 |
-| `SMART.TAPODOORBELL` | Every Tapo doorbell, reached directly or paired with a camera hub | camera | HTTPS, TCP 443 |
+| `SMART.TAPODOORBELL` | Every Tapo doorbell, reached directly or paired with a camera hub, except a D230 of hardware 1.0, which its hub lists as `SMART.IPCAMERA` | camera | HTTPS, TCP 443 |
 | `SMART.TAPOHUB` reached over HTTPS | Camera hubs H200 and H500 | camera | HTTPS, TCP 443 |
 | `SMART.TAPOCHIME` | D100C chime | smart (snake_case methods such as `get_device_info`) | KLAP over HTTP, TCP 80 |
 | `IOT.IPCAMERA` | Kasa EC60; Unconfirmed, expected for the KC100, KC110, KC200, EC70 and EC71: the [Kasa cameras of the first generation](#kasa-cameras-of-the-first-generation) | IOT camera dialect | LINKIE over HTTPS, TCP 10443 (EC70: legacy XOR on TCP 9999, read only); video over HTTPS, TCP 19443 |
@@ -211,7 +211,7 @@ their own documents.
 | D205 | `SMART.TAPODOORBELL` | not recorded | Unconfirmed: firmware 1.2.8 can encrypt its memory card (see [system.md](system.md#media-encryption)) | [doorbells.md](../doorbells.md) | Supported |
 | D210 | `SMART.TAPODOORBELL` | Battery | Unconfirmed: never updates its last alarm, neither in `getLastAlarmInfo` nor in its discovery answer (see [detection.md](detection.md#last-alert)); not tested with the integration | [doorbells.md](../doorbells.md), [power.md](power.md) | Supported |
 | D225 | `SMART.TAPODOORBELL` | not recorded | | [doorbells.md](../doorbells.md) | Supported |
-| D230 | `SMART.TAPODOORBELL` | Battery, paired with an H200 | hw 1.20, firmware 1.1.19 | [doorbells.md](../doorbells.md), [camera-hubs.md](../camera-hubs.md) | Supported |
+| D230 | `SMART.IPCAMERA` or `SMART.TAPODOORBELL` in the list of its hub | Battery, paired with an H200 | `SMART.IPCAMERA` on hw 1.0, firmware 1.1.16 and 1.1.17; `SMART.TAPODOORBELL` on hw 1.20, firmware 1.1.19; told by its model (see [doorbells.md](../doorbells.md#telling-a-doorbell-from-a-camera)) | [doorbells.md](../doorbells.md), [camera-hubs.md](../camera-hubs.md) | Supported |
 | D235 | `SMART.TAPODOORBELL` | Hybrid: battery or doorbell wiring | `power` or `power_mode` `wired_always_on` when wired and kept awake, and then taken as a mains powered device by the integration, whatever battery it reports; taken as a battery device otherwise (see [power.md](power.md#hybrid-devices)) | [doorbells.md](../doorbells.md), [power.md](power.md) | Supported |
 | D260 | `SMART.TAPODOORBELL` | Hybrid: battery or doorbell wiring | same as D235; not tested with the integration | [doorbells.md](../doorbells.md), [power.md](power.md) | Supported |
 | TD20 | `SMART.TAPODOORBELL` | not recorded | Unconfirmed: its host name starts with `td`; no pattern of `dhcp` in `custom_components/tapo_kasa/manifest.json` matches such a name, so it would not be discovered by DHCP; not tested with the integration | [doorbells.md](../doorbells.md) | Supported |
@@ -279,8 +279,8 @@ Members of `device_info.basic_info`:
 
 | Member | Type | Example | Meaning |
 |---|---|---|---|
-| `device_type` | string | `SMART.IPCAMERA` | Family: `SMART.IPCAMERA`, `SMART.TAPODOORBELL` or `SMART.TAPOHUB`. Decides the kind of device (camera, doorbell, hub). |
-| `device_model` | string | `C246D` | Model, without region or hardware version. |
+| `device_type` | string | `SMART.IPCAMERA` | Family: `SMART.IPCAMERA`, `SMART.TAPODOORBELL` or `SMART.TAPOHUB`. Decides the kind of device (camera, doorbell, hub), with the model. |
+| `device_model` | string | `C246D` | Model, without region or hardware version. Tells a doorbell whose family is the one of the cameras. |
 | `device_info` | string | `C246D 1.0 IPC` | Model, hardware version and product class in one text. |
 | `device_name` | string | `C420 1.0` | Name of the device as stored on it, often the model and hardware version. Unconfirmed: whether it follows the alias after a rename in the Tapo app; reading both after a rename would confirm it. |
 | `device_alias` | string | `Driveway camera` | Name the user gave in the Tapo app, in clear text (the smart dialect encodes names in Base64; the camera dialect does not). |
@@ -552,13 +552,15 @@ lens detects) is read with `getDualCamLinkage` and configured with
 
 What a camera can do is learned from the device itself, in this order:
 
-1. **Family and kind.** `device_type` from discovery or `getDeviceInfo`
-   gives the kind: in the camera dialect, a family whose upper-cased name
-   ends with `HUB` is a hub, one that contains `DOORBELL` is a doorbell, any
-   other is a camera. The kind decides which groups of reads apply: the
-   camera and doorbell reads (lenses, detections, image, alarm, audio, video,
-   motor) do not apply to a hub, and the hub reads (children, siren of the
-   hub) only apply to a hub.
+1. **Family and kind.** `device_type` and `device_model` from
+   `getDeviceInfo` give the kind: in the camera dialect, a family whose
+   upper-cased name ends with `HUB` is a hub; a family that contains
+   `DOORBELL`, or the model of a doorbell (see
+   [doorbells.md](../doorbells.md#telling-a-doorbell-from-a-camera)), is a
+   doorbell; anything else is a camera. The kind decides which groups of
+   reads apply: the camera and doorbell reads (lenses, detections, image,
+   alarm, audio, video, motor) do not apply to a hub, and the hub reads
+   (children, siren of the hub) only apply to a hub.
 2. **Components.** `getAppComponentList` gives the functions the firmware
    has. A component gates a read only where its presence predicts the answer
    exactly; its version tells which shape the answer takes (table above).
@@ -1373,7 +1375,7 @@ what the rest of the integration needs from the identity:
 | `model` | `device_model` |
 | `name` | `device_alias`, else the model |
 | `device_type` | `device_type` |
-| `kind` | `device_kind` |
+| `kind` | `device_kind`, from `device_type` and `device_model` |
 | `hw_version`, `sw_version` | `hw_version`, `sw_version` |
 | `parent_id` | Identifier of the hub, for a camera paired with a hub |
 | `battery_powered` | `battery` component, or a `battery_percent` member, or `power` equal to `BATTERY` |

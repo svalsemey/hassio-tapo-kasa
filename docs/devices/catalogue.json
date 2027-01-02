@@ -9252,10 +9252,12 @@
         "EU"
       ],
       "hardware_versions": [
+        "1.0",
         "1.20"
       ],
       "family": "doorbell",
       "device_types": [
+        "SMART.IPCAMERA",
         "SMART.TAPODOORBELL"
       ],
       "dialects": [
@@ -9265,6 +9267,8 @@
         {
           "scheme": "via_parent",
           "firmware": [
+            "1.1.16",
+            "1.1.17",
             "1.1.19"
           ]
         }
@@ -9277,8 +9281,10 @@
       "children": [],
       "battery": true,
       "matter": null,
-      "notes": "Battery doorbell seen paired with an H200 (category camera, type SMART.TAPODOORBELL).",
-      "unconfirmed": [],
+      "notes": "Battery doorbell seen paired with an H200 (category camera, type SMART.IPCAMERA on hardware 1.0 and SMART.TAPODOORBELL on hardware 1.20).",
+      "unconfirmed": [
+        "Whether the hardware or the firmware decides the type: the entry of a unit of hardware 1.0 on firmware 1.1.19 or later would confirm it."
+      ],
       "documents": [
         "devices/doorbells.md",
         "devices/camera-hubs.md",

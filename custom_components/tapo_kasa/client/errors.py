@@ -207,17 +207,24 @@ class TapoKasaLockoutError(TapoKasaAuthError):
     The seconds left before the device accepts a login again are 0 when its
     answer does not tell them. The transport never lets such a lockout
     leave the client: it raises one with the seconds left of the suspension
-    it remembers instead.
+    it remembers instead. Such a lockout says so, since it tells nothing new
+    about the device.
     """
 
     _text = "Logins temporarily suspended by the device"
 
     def __init__(
-        self, *, seconds: int = 0, code: int = 0, method: str | None = None
+        self,
+        *,
+        seconds: int = 0,
+        code: int = 0,
+        method: str | None = None,
+        remembered: bool = False,
     ) -> None:
-        """Store the seconds left of the suspension next to the code and method."""
+        """Store the seconds left of the suspension, and whether they are remembered."""
         super().__init__(code=code, method=method)
         self.seconds = seconds
+        self.remembered = remembered
 
 
 class TapoKasaChildOfflineError(TapoKasaDeviceError):

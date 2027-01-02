@@ -607,6 +607,52 @@ def test_suspend_again(
     )
 
 
+@pytest.mark.parametrize("seconds", [0, 60], ids=["unknown", "told"])
+def test_remembered_lockout_leaves_the_suspension(
+    session: ClientSession, seconds: int
+) -> None:
+    """Test that a lockout made from the memory does not put the end off.
+
+    The seconds left it carries are rounded up. It is handed back as it is
+    when the request layer notes it, and the suspension ends when the device
+    said, or after the delay the client assumes.
+    """
+    transport = EchoTransport(session, CONNECTION, CREDENTIALS)
+    with patch.object(transport_module, "monotonic", return_value=500.0) as clock:
+        transport.note_refusal(TapoKasaLockoutError(seconds=seconds, code=-40404))
+        clock.return_value += (seconds or LOCKOUT_DELAY) - 0.3
+        assert (remembered := suspension(session, transport._origin)) is not None
+        assert remembered.seconds == 1
+        assert transport.note_refusal(remembered) is remembered
+        clock.return_value += 0.3
+        assert suspension(session, transport._origin) is None
+
+
+@pytest.mark.parametrize(
+    ("met", "left"),
+    [((0,), LOCKOUT_DELAY - 10), ((300, 0), 290)],
+    ids=["alone", "during_a_suspension"],
+)
+def test_lockout_of_unknown_length_noted_twice(
+    session: ClientSession, met: tuple[int, ...], left: int
+) -> None:
+    """Test that the lockout raised for one of unknown length is not noted again.
+
+    It tells the suspension remembered, whether it started it or met it
+    running: noting it later leaves the end where it is.
+    """
+    transport = EchoTransport(session, CONNECTION, CREDENTIALS)
+    with patch.object(transport_module, "monotonic", return_value=500.0) as clock:
+        *_, noted = [
+            transport.note_refusal(TapoKasaLockoutError(seconds=seconds, code=-40404))
+            for seconds in met
+        ]
+        clock.return_value += 10
+        assert transport.note_refusal(noted) is noted
+        assert (lockout := suspension(session, transport._origin)) is not None
+        assert lockout.seconds == left
+
+
 def test_suspension_forgotten_once_over(session: ClientSession) -> None:
     """Test that a suspension ends at the second announced and is then forgotten."""
     origin = "https://192.0.2.10:443"
@@ -638,7 +684,8 @@ def test_suspension_memory(steps: list[tuple[float, int | None]]) -> None:
     for an unknown one, or a look at the memory. A told length always counts
     from its lockout; an unknown one starts the assumed delay unless a
     suspension is running. Every lockout is returned with the seconds left
-    of the suspension remembered once it is met.
+    of the suspension remembered once it is met, and one made from the
+    memory changes nothing when it is noted in turn.
     """
     session = cast(ClientSession, object())
     origin = "http://192.0.2.10:80"
@@ -667,6 +714,7 @@ def test_suspension_memory(steps: list[tuple[float, int | None]]) -> None:
                 assert lockout is not None
                 assert lockout.seconds == ceil(until - now)
                 assert 0 < lockout.seconds <= max(LOCKOUT_DELAY, 86400)
+                assert suspend(session, origin, lockout) is lockout
             else:
                 assert lockout is None
 

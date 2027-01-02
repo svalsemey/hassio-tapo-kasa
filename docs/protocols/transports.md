@@ -1183,9 +1183,15 @@ family. A device that refuses its stored scheme is identified again (see
 
 ### Login guard and suspended logins
 
-Every refused login counts towards a lockout of the device, and a device
-that suspends its logins may prolong the suspension at each new login
-request. `TapoKasaTransport` (`custom_components/tapo_kasa/client/transport.py`)
+Every refused login counts towards a lockout of the device. While the
+device suspends its logins it refuses them all, whatever the credentials,
+and a client that still tries when the suspension ends can start another
+one. A login sent meanwhile does not prolong the suspension of a camera
+(seen on a C225, a C520WS, a C530WS and a C720). Unconfirmed: whether it
+prolongs the one of a smart hub or a chime; two logins sent during it, with
+the minutes left told by each answer, would tell.
+
+`TapoKasaTransport` (`custom_components/tapo_kasa/client/transport.py`)
 therefore keeps two memories that every scheme shares: KLAP `handshake1`
 and `handshake2`, the AES key exchange and login (and the key exchange the
 probe sends), the camera login and the TPAP login all run through
@@ -1216,6 +1222,13 @@ probe sends), the camera login and the TPAP login all run through
   `custom_components/tapo_kasa/failures.py`): it retries the setup and
   the refresh after the seconds of the lockout, and its repair issue tells
   the same minutes.
+- A lockout made from the memory says so (`remembered` in
+  `TapoKasaLockoutError`), and noting it changes nothing. It is raised
+  without any traffic, and the request layer hands it over like any other
+  refusal. Its seconds are rounded up, so that noting it would put the end
+  off by up to one second at every attempt: a hub and a camera it relays,
+  which wake at different moments of the same second, would then put it off
+  in turn, and no login would ever be sent again.
 - A lockout code at the top of a relay, or of a batch of relays, is the
   verdict of the parent on the relays: it stays the refusal of the relayed
   methods and suspends nothing.

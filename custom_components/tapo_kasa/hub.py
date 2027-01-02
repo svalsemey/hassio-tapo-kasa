@@ -549,6 +549,7 @@ class TapoKasaHubCoordinator(TapoKasaCoordinator):
         for coordinator in gone:
             self._async_let_go_gone(coordinator, clients, elsewhere, entries)
         self._async_let_go_dropped(sorted(self._known - clients.keys() - before))
+        changed = self._known != clients.keys()
         self._known = frozenset(clients)
         for device_id, coordinator in coordinators.items():
             if coordinator.hub is self:
@@ -603,7 +604,9 @@ class TapoKasaHubCoordinator(TapoKasaCoordinator):
                     coordinator.async_refresh(),
                     f"{DOMAIN} first refresh of {coordinator.name}",
                 )
-        if added or gone:
+        # A device deleted in Home Assistant loses its coordinator before the
+        # client drops it, which changes how many doorbells the hub pairs.
+        if added or gone or changed:
             async_dispatcher_send(hass, SIGNAL_NEW_DEVICE.format(entry.entry_id))
         self._async_plan_sweep()
         self._record_products(

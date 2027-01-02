@@ -10,16 +10,16 @@ login requests, the password forms (`extra_crypt`), the key schedule, the
 session cipher, sequence numbers, session lifetime, failure codes and
 lockout, and gives known-answer vectors.
 
-Devices concerned: cameras, doorbells and camera hubs whose firmware
-announces login generation 4 or a `tpap` offer on port 443 (for example a
-C101 hardware 5.0 on firmware 1.4.3, a C510W on firmware 1.3.4), and plugs,
-switches, hubs and robot vacuums of the SMART family on recent firmware (for
-example P110 EU 1.4.0, P100 UK 1.4.0, EP25 1.4.1, KP125M 1.4.1, HS200 1.4.0,
-S505D 1.4.0, RV20 1.3.0, H110 1.5.4, KH100 1.8.0). The integration
-(`custom_components/tapo_kasa`, version 0.1.2) implements TPAP for the camera
-dialect and for the devices of the SMART dialect it drives (smart hubs and
-chimes), with the password forms and the channel cipher listed below; the
-other forms and ciphers are refused as unsupported.
+Devices concerned: cameras, doorbells and camera hubs whose firmware announces
+login generation 4 or a `tpap` offer on port 443 (for example a C101 hardware
+5.0 on firmware 1.4.3, a C510W on firmware 1.3.4), and plugs, switches, hubs
+and robot vacuums of the SMART family on recent firmware (for example P110 EU
+1.4.0, P100 UK 1.4.0, EP25 1.4.1, KP125M 1.4.1, HS200 1.4.0, S505D 1.4.0, RV20
+1.3.0, H110 1.5.4, KH100 1.8.0). The integration
+(`custom_components/tapo_kasa`) implements TPAP for the camera dialect and for
+the devices of the SMART dialect it drives (smart hubs and chimes), with the
+password forms and the channel cipher listed below; the other forms and
+ciphers are refused as unsupported.
 
 The older camera logins on the same port are described in
 [Camera HTTPS control channel](camera-channel.md); the JSON requests carried

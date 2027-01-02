@@ -24,6 +24,14 @@ A ring learned from the last alarm may be minutes old, from a doorbell read
 only every few minutes or read late after failed reads, and its time tells
 so.
 
+An automation ignores what an unavailable entity becomes. The announcements
+do not depend on the readings of the doorbell, so the entity stays available
+while they fail, as long as an announcement rings it at once. One that comes
+while the hub lists the doorbell out of reach, or from an address another
+device took, is fired all the same and starts no automation. A ring of the
+last alarm waits for the entity to be available again, which is shown before
+the ring.
+
 The announcement of a hub tells that one of its doorbells rang, not which
 one. When the hub has a single doorbell, the ring is fired on it at once.
 With several, each of them is read at once, and the ring is fired on the one
@@ -93,7 +101,7 @@ from .entity import (
     integer,
     unix_seconds,
 )
-from .rings import async_receive_rings, ring_fired_signal
+from .rings import async_receive_rings, ring_fired_signal, rings_announced
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -192,10 +200,33 @@ class TapoKasaRingEvent(TapoKasaEntity, EventEntity):
 
     @override
     async def async_added_to_hass(self) -> None:
-        """Receive the rings announced for the device of the entity."""
+        """Receive the rings announced for the device of the entity.
+
+        A change of the registration can end the wait of a ring of the last
+        alarm, so the snapshot is applied again.
+        """
         await super().async_added_to_hass()
         self.async_on_remove(
-            async_receive_rings(self.hass, self.coordinator, self._async_announced)
+            async_receive_rings(
+                self.hass,
+                self.coordinator,
+                self._async_announced,
+                self._handle_coordinator_update,
+            )
+        )
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Return True while the doorbell is read, or its rings announced.
+
+        The announcements tell nothing of a doorbell its hub lists out of
+        reach, nor of one whose address another device took.
+        """
+        return super().available or (
+            self.coordinator.device.online
+            and not self.coordinator.displaced
+            and rings_announced(self.hass, self.coordinator)
         )
 
     @override
@@ -212,10 +243,18 @@ class TapoKasaRingEvent(TapoKasaEntity, EventEntity):
         either way the announcement is settled. The ring carries the time of
         the alarm, however old, and is told to the ring announcements, which
         learn from it which doorbell of a hub rang.
+
+        After an outage, a new alarm waits until the entity is available,
+        which a paired doorbell only is once its hub is read as well.
         """
-        if (alarm := _last_alarm(snapshot)) is None or alarm.time == self._alarm_time:
+        known = self._alarm_time
+        if (
+            (alarm := _last_alarm(snapshot)) is None
+            or alarm.time == known
+            or (known is not None and not self.available)
+        ):
             return
-        known, self._alarm_time = self._alarm_time, alarm.time
+        self._alarm_time = alarm.time
         announced, self._announced = self._announced, False
         if known is not None and alarm.ring and not announced:
             self._polled = dt_util.utcnow()
@@ -236,7 +275,12 @@ class TapoKasaRingEvent(TapoKasaEntity, EventEntity):
         self.async_write_ha_state()
 
     def _fire(self, pressed: datetime) -> None:
-        """Fire a ring pressed at a time."""
+        """Fire a ring pressed at a time.
+
+        The state is written first: an automation would take the ring for
+        the end of an outage if the entity were still shown as unavailable.
+        """
+        self.async_write_ha_state()
         self._trigger_event(
             DoorbellEventType.RING,
             {ATTR_ALARM_TIME: pressed.isoformat(timespec="seconds")},

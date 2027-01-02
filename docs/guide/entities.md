@@ -207,7 +207,7 @@ Details: [KE100 radiator valve](../devices/hub-children.md#ke100-thermostatic-ra
 
 | Entity | Devices | Enabled | Event types |
 |---|---|---|---|
-| Doorbell | Doorbells reached directly, and those an H200 relays by radio | Yes | `ring`, with the time of the press in the `alarm_time` attribute: the time of the last alarm of the doorbell, or the time the announcement arrived for a ring announced on the network |
+| Doorbell | Doorbells reached directly, and those an H200 relays by radio | Yes | `ring`, with the time of the press in the `alarm_time` attribute: the time of the last alarm of the doorbell, or the time the announcement arrived for a ring announced on the network. Can stay available while the doorbell does not answer, unless its hub has several doorbells (see [Doorbell rings](limitations.md#doorbell-rings)) |
 | *(device name)* | Buttons (S200B) and remote dimmers (S200D) | Yes | `single_press`, `double_press`, `rotate_clockwise` and `rotate_counterclockwise`, with the angle of the turn in degrees in the `degrees` attribute. A turn logged without an angle fires nothing |
 | Motion | Motion sensors (T100) | No | `motion` |
 | Contact | Contact sensors (T110) | No | `opened`, `closed`, `left_open` |

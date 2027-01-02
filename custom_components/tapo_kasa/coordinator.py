@@ -566,8 +566,7 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         # removal may still hold it.
         self.forgotten: set[str] = set() if hub is None else hub.forgotten
         # Whether the hub listed the device within reach at its latest
-        # refresh, and whether the listeners last saw the device and its hub
-        # reachable.
+        # refresh, and the reach of the device the listeners last saw.
         self._listed = device.online
         self._published = self._reach
         # When the latest refresh succeeded.
@@ -730,13 +729,18 @@ class TapoKasaCoordinator(DataUpdateCoordinator[TapoKasaSnapshot]):
         )
 
     @property
-    def _reach(self) -> tuple[bool, bool]:
-        """Return whether the device can be reached, and whether its hub answers.
+    def _reach(self) -> tuple[bool, bool, bool]:
+        """Return whether the device is reached, its hub answers and it is displaced.
 
         The hub counts on its own for the entities that act through it, such
-        as the button that unpairs a device the hub lists out of reach.
+        as the button that unpairs a device the hub lists out of reach, and
+        so does another device at the address for the ring of a doorbell.
         """
-        return self.online, self.hub is None or self.hub.last_update_success
+        return (
+            self.online,
+            self.hub is None or self.hub.last_update_success,
+            self.displaced,
+        )
 
     @override
     async def async_refresh(self) -> None:

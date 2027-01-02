@@ -21,8 +21,10 @@ from another address is dropped without a look.
 
 The socket is opened by the first registration and closed when the last one
 is withdrawn or when the listener is stopped, so a process without any
-doorbell keeps the port free. Several datagrams that make up one press are
-merged into a single ring by a short debounce per source address.
+doorbell keeps the port free. A socket lost meanwhile withdraws every
+registration, and tells each of them so that it can be made again. Several
+datagrams that make up one press are merged into a single ring by a short
+debounce per source address.
 
 A datagram can be forged by any host of the local network, as can anything
 on UDP: a ring is a hint for automations, never a proof that someone is at
@@ -57,7 +59,8 @@ RING_DEBOUNCE: Final = 2.0
 # hubs only speak IPv4. Bandit reports any address that covers every interface.
 _BIND_ADDRESS: Final = "0.0.0.0"  # nosec B104
 
-# Function a device registers, called without argument for each ring.
+# Function a device registers, called without argument for each ring, or once
+# its registration is lost.
 type TapoKasaRingCallback = Callable[[], None]
 
 
@@ -110,6 +113,8 @@ class TapoKasaRingListener:
         self._protocol: _TapoKasaRingProtocol | None = None
         # Callbacks per source address, each under the token of its registration.
         self._callbacks: dict[str, dict[object, TapoKasaRingCallback]] = {}
+        # What to call if the socket is lost, under the same tokens.
+        self._losses: dict[object, TapoKasaRingCallback] = {}
         # Time of the last datagram received from each registered address.
         self._heard: dict[str, float] = {}
 
@@ -119,14 +124,18 @@ class TapoKasaRingListener:
         return self._transport is not None
 
     async def async_register(
-        self, host: str, callback: TapoKasaRingCallback
+        self,
+        host: str,
+        callback: TapoKasaRingCallback,
+        lost: TapoKasaRingCallback | None = None,
     ) -> Callable[[], None]:
         """Call a function for each ring announced by a host until unregistered.
 
         A host given by name is resolved once, here, to its IPv4 addresses.
         The socket is opened if it is not yet. The function returned withdraws
         the registration and can be called any number of times; the socket
-        is closed when no registration is left.
+        is closed when no registration is left. A socket lost before that
+        withdraws the registration too, and calls lost.
 
         Raises TapoKasaConnectionError when the name cannot be resolved or the
         port cannot be bound, in which case nothing is registered.
@@ -138,13 +147,14 @@ class TapoKasaRingListener:
             token = object()
             for address in addresses:
                 self._callbacks.setdefault(address, {})[token] = callback
+            if lost is not None:
+                self._losses[token] = lost
         return partial(self._unregister, token, addresses)
 
     async def async_stop(self) -> None:
         """Withdraw every registration and close the socket."""
         async with self._lock:
-            self._callbacks.clear()
-            self._heard.clear()
+            self._forget()
             self._close()
 
     def received(self, source: str) -> None:
@@ -165,17 +175,21 @@ class TapoKasaRingListener:
             loop.call_soon(callback)
 
     def lost(self, protocol: _TapoKasaRingProtocol, exc: Exception | None) -> None:
-        """Forget a socket closed by an error.
+        """Forget a socket the listener did not close, and every registration.
 
-        The registrations stay in place and the next one opens a new socket.
-        A socket the listener closed itself is already forgotten, and may
-        have been replaced since.
+        Each registration is told so, and the next one made opens a new
+        socket. A socket the listener closed itself is already forgotten, and
+        may have been replaced since.
         """
         if protocol is not self._protocol:
             return
         self._transport = self._protocol = None
         if exc is not None:
             _LOGGER.warning("Doorbell ring listener lost its socket")
+        losses = [*self._losses.values()]
+        self._forget()
+        for callback in losses:
+            callback()
 
     async def _async_open(self) -> None:
         """Open the socket on the ring port, which other listeners of the host share.
@@ -201,6 +215,7 @@ class TapoKasaRingListener:
 
     def _unregister(self, token: object, addresses: frozenset[str]) -> None:
         """Withdraw one registration, and close the socket if it was the last."""
+        self._losses.pop(token, None)
         for address in addresses:
             if (callbacks := self._callbacks.get(address)) is None:
                 continue
@@ -210,6 +225,12 @@ class TapoKasaRingListener:
                 self._heard.pop(address, None)
         if not self._callbacks:
             self._close()
+
+    def _forget(self) -> None:
+        """Withdraw every registration."""
+        self._callbacks.clear()
+        self._losses.clear()
+        self._heard.clear()
 
     def _close(self) -> None:
         """Close the socket if it is open."""

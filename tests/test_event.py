@@ -2,7 +2,6 @@
 
 import asyncio
 from collections.abc import Iterator
-from copy import deepcopy
 from datetime import timedelta
 import logging
 from typing import Any, Final
@@ -14,6 +13,7 @@ from custom_components.tapo_kasa import (
 )
 from custom_components.tapo_kasa.client import (
     JsonObject,
+    TapoKasaConnectionError,
     TapoKasaDeviceKind,
     TapoKasaDialect,
     TapoKasaEncryption,
@@ -82,6 +82,28 @@ from .conftest import (
     identity,
     setup_integration,
 )
+from .doorbells import (
+    BACK_DOOR,
+    BACK_DOOR_EVENT,
+    BACK_DOOR_ID,
+    BACK_DOOR_MAC,
+    DOORBELL_EVENT,
+    DOORBELL_FIXTURE,
+    DOORBELL_MODEL,
+    LATER,
+    LATEST,
+    PORCH_EVENT,
+    PORT_BACK,
+    PORT_WARNING,
+    RETRY,
+    deliver_ring,
+    event_state,
+    pair_back_door,
+    pair_doorbells,
+    rang_now,
+    report_alarm,
+    unpair_porch,
+)
 from .fake_device import (
     COMPONENT_LIST,
     COMPONENT_LIST_KEY,
@@ -126,36 +148,11 @@ WITHOUT_ENTITIES: Final = frozenset(
     name for name in fixtures_to_set_up() if not _fires_events(name)
 )
 
-# Rings of the doorbell reached directly and of the doorbells paired with
-# the hub.
-DOORBELL_EVENT: Final = "event.front_door_doorbell"
-PORCH_EVENT: Final = "event.porch_doorbell"
-BACK_DOOR_EVENT: Final = "event.back_door_doorbell"
-
-# Fixture of the doorbell reached directly.
-DOORBELL_FIXTURE: Final = "doorbell_d225"
-
-# Identifier, MAC address and name of the second doorbell paired with the
-# hub, all made up.
-BACK_DOOR_ID: Final = "802D2F3325F8A1F69C83DD4972D9FF8BCE07D231"
-BACK_DOOR_MAC: Final = "02:00:00:00:D2:31"
-BACK_DOOR: Final = "Back door"
-
 # Identifier, MAC address and name of a doorbell the hub lists apart from its
 # child list, all made up.
 GATE_ID: Final = "6B" * 20
 GATE_MAC: Final = "02-00-00-00-D2-41"
 GATE: Final = "Gate"
-
-# Family and model a doorbell paired with a camera hub reports.
-DOORBELL_MODEL: Final = {"device_type": "SMART.TAPODOORBELL", "device_model": "D230"}
-
-# Child list and component list of a camera hub, each with the member that
-# holds its entries.
-HUB_LISTS: Final = (
-    ("getChildDeviceList", "child_device_list"),
-    ("getChildDeviceComponentList", "child_component_list"),
-)
 
 # Address of a second doorbell reached directly, and of a host that is not a
 # device of the integration.
@@ -165,17 +162,8 @@ STRANGER: Final = "192.0.2.99"
 # Identifier of the config entry of the second doorbell.
 OTHER_ENTRY_ID: Final = "01KTAPOKASATESTENTRY000002"
 
-# Unix seconds of the last alarm the doorbell fixture reports, and of alarms
-# later than any the fixtures report.
+# Unix seconds of the last alarm the doorbell fixture reports.
 FIXTURE_ALARM: Final = 1766150000
-LATER: Final = 1766300000
-LATEST: Final = LATER + 100
-
-# Warning logged when the ring port cannot be opened.
-PORT_WARNING: Final = (
-    "Doorbell rings cannot be received on UDP port 20005, they may come late or"
-    " be missed"
-)
 
 # Warning logged when an announcement of the hub fires none of its doorbells,
 # which it names with their models.
@@ -264,51 +252,6 @@ def paired_doorbells_fixture() -> int:
     return 1
 
 
-def _pair_doorbells(hub: FakeDevice, count: int) -> None:
-    """Pair a number of doorbells, at most two, with a hub.
-
-    The camera paired with the hub becomes the porch doorbell, and the back
-    door doorbell is the second one. Without any doorbell, the hub keeps its
-    camera.
-    """
-    if count < 1:
-        return
-    listed = hub.responses["getChildDeviceList"]["child_device_list"]
-    identity = hub.children[HUB_CAMERA_ID].responses["getDeviceInfo"]["device_info"][
-        "basic_info"
-    ]
-    for item in (listed[0], identity):
-        item.update(DOORBELL_MODEL)
-    listed[0]["alias"] = identity["device_alias"] = "Porch"
-    if count > 1:
-        _pair_back_door(hub)
-
-
-def _pair_back_door(hub: FakeDevice) -> None:
-    """Pair the back door doorbell with a hub, before its setup or while it runs.
-
-    It is a doorbell copy of the device first paired with the hub, with its
-    own identifier, address and name.
-    """
-    back_door = deepcopy(hub.children[HUB_CAMERA_ID])
-    back_door.responses["getDeviceInfo"]["device_info"]["basic_info"].update(
-        DOORBELL_MODEL, dev_id=BACK_DOOR_ID, mac=BACK_DOOR_MAC, device_alias=BACK_DOOR
-    )
-    hub.children[BACK_DOOR_ID] = back_door
-    listed, components = (
-        hub.responses[response][member] for response, member in HUB_LISTS
-    )
-    for entries, changes in (
-        (listed, DOORBELL_MODEL | {"mac": BACK_DOOR_MAC, "alias": BACK_DOOR}),
-        (components, {}),
-    ):
-        entries.append(
-            next(item for item in entries if item["device_id"] == HUB_CAMERA_ID)
-            | changes
-            | {"device_id": BACK_DOOR_ID}
-        )
-
-
 def _list_gate_apart(hub: FakeDevice) -> None:
     """Make a hub list the gate doorbell apart from its child list.
 
@@ -329,64 +272,18 @@ def _list_gate_apart(hub: FakeDevice) -> None:
     )
 
 
-def _unpair_porch(hub: FakeDevice) -> None:
-    """Make a hub stop listing the device first paired with it, the porch doorbell."""
-    for response, member in HUB_LISTS:
-        hub.responses[response][member] = [
-            item
-            for item in hub.responses[response][member]
-            if item["device_id"] != HUB_CAMERA_ID
-        ]
-
-
 @pytest.fixture(name="fake_device")
 def fake_device_fixture(fixture_name: str, paired_doorbells: int) -> FakeDevice:
     """Return the simulated device, a hub with the doorbells a test asks for."""
     device = FakeDevice.load(fixture_name)
     if fixture_name == HUB_FIXTURE:
-        _pair_doorbells(device, paired_doorbells)
+        pair_doorbells(device, paired_doorbells)
     return device
-
-
-def _report_alarm(device: FakeDevice, time: Any, kind: Any = "ring") -> None:
-    """Make a device report a last alarm, its other answers to the read unchanged."""
-    device.set(
-        "getLastAlarmInfo",
-        FakeSelection(
-            (
-                {"system": {}},
-                {
-                    "system": {
-                        "last_alarm_info": {
-                            "last_alarm_type": kind,
-                            "last_alarm_time": time,
-                        }
-                    }
-                },
-            ),
-            ({}, device.responses["getLastAlarmInfo"]),
-        ),
-    )
-
-
-def _state(hass: HomeAssistant, entity_id: str) -> State:
-    """Return the state of an entity, which must exist."""
-    assert (state := hass.states.get(entity_id)) is not None
-    return state
-
-
-def _rang_now(hass: HomeAssistant, entity_id: str) -> bool:
-    """Tell whether an entity fired a ring at the current time."""
-    state = _state(hass, entity_id)
-    return (
-        state.state == dt_util.utcnow().isoformat(timespec="milliseconds")
-        and state.attributes[ATTR_EVENT_TYPE] == DoorbellEventType.RING
-    )
 
 
 def _pressed(hass: HomeAssistant, entity_id: str) -> Any:
     """Return the time of the press the last ring of an entity carries."""
-    return _state(hass, entity_id).attributes.get(ATTR_ALARM_TIME)
+    return event_state(hass, entity_id).attributes.get(ATTR_ALARM_TIME)
 
 
 def _now() -> str:
@@ -402,12 +299,6 @@ def _lost_rings(caplog: pytest.LogCaptureFixture) -> list[str]:
         if record.levelno == logging.WARNING
         and record.getMessage().startswith("Ring announced by")
     ]
-
-
-async def _ring(hass: HomeAssistant, ring_port: RingWire, source: str) -> None:
-    """Deliver a ring datagram and let what it starts run."""
-    ring_port.ring(source)
-    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 @pytest.mark.parametrize(
@@ -463,19 +354,19 @@ async def test_announced_ring(
     ring_port: RingWire,
 ) -> None:
     """Test that a doorbell rings on each of its announcements, and on its own."""
-    assert _state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
+    assert event_state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
     assert ring_port.listening
 
-    await _ring(hass, ring_port, STRANGER)
-    assert _state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
+    await deliver_ring(hass, ring_port, STRANGER)
+    assert event_state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
 
-    await _ring(hass, ring_port, HOST)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, DOORBELL_EVENT)
     assert _pressed(hass, DOORBELL_EVENT) == _now()
 
     freezer.tick(5)
-    await _ring(hass, ring_port, HOST)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, DOORBELL_EVENT)
     assert _pressed(hass, DOORBELL_EVENT) == _now()
 
 
@@ -490,16 +381,16 @@ async def test_announced_ring_fired_once(
 
     A ring the doorbell reports later without any announcement fires.
     """
-    await _ring(hass, ring_port, HOST)
-    announced = _state(hass, DOORBELL_EVENT).state
+    await deliver_ring(hass, ring_port, HOST)
+    announced = event_state(hass, DOORBELL_EVENT).state
 
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
-    assert _state(hass, DOORBELL_EVENT).state == announced
+    assert event_state(hass, DOORBELL_EVENT).state == announced
 
-    _report_alarm(fake_device, str(LATEST))
+    report_alarm(fake_device, str(LATEST))
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
     assert _pressed(hass, DOORBELL_EVENT) == LATEST_PRESS
 
 
@@ -515,16 +406,16 @@ async def test_announcement_settled_by_another_alarm(
     The doorbell reports a detection rather than the ring it announced, and
     the next ring it reports without an announcement fires.
     """
-    await _ring(hass, ring_port, HOST)
-    announced = _state(hass, DOORBELL_EVENT).state
+    await deliver_ring(hass, ring_port, HOST)
+    announced = event_state(hass, DOORBELL_EVENT).state
 
-    _report_alarm(fake_device, str(LATER), "motion")
+    report_alarm(fake_device, str(LATER), "motion")
     await advance(hass, freezer)
-    assert _state(hass, DOORBELL_EVENT).state == announced
+    assert event_state(hass, DOORBELL_EVENT).state == announced
 
-    _report_alarm(fake_device, str(LATEST), "Ring")
+    report_alarm(fake_device, str(LATEST), "Ring")
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
 
 
 async def test_announcement_of_a_polled_ring(
@@ -539,22 +430,22 @@ async def test_announcement_of_a_polled_ring(
     It settles nothing either: the next ring the last alarm reports fires,
     and so does an announcement that comes later.
     """
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
-    polled = _state(hass, DOORBELL_EVENT).state
+    assert rang_now(hass, DOORBELL_EVENT)
+    polled = event_state(hass, DOORBELL_EVENT).state
 
     freezer.tick(1)
-    await _ring(hass, ring_port, HOST)
-    assert _state(hass, DOORBELL_EVENT).state == polled
+    await deliver_ring(hass, ring_port, HOST)
+    assert event_state(hass, DOORBELL_EVENT).state == polled
 
-    _report_alarm(fake_device, str(LATEST))
+    report_alarm(fake_device, str(LATEST))
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
 
     freezer.tick(5)
-    await _ring(hass, ring_port, HOST)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, DOORBELL_EVENT)
 
 
 @pytest.mark.parametrize(
@@ -591,10 +482,10 @@ async def test_polled_ring(
     back. The ring carries the time of the alarm; an alarm without a time,
     or with one past any date, is no ring.
     """
-    _report_alarm(fake_device, time, kind)
+    report_alarm(fake_device, time, kind)
     await advance(hass, freezer)
 
-    assert _rang_now(hass, DOORBELL_EVENT) is rings
+    assert rang_now(hass, DOORBELL_EVENT) is rings
     assert _pressed(hass, DOORBELL_EVENT) == (
         dt_util.utc_from_timestamp(int(time)).isoformat() if rings else None
     )
@@ -612,10 +503,10 @@ async def test_polled_ring_read_late(
     not the time it was read.
     """
     assert dt_util.utcnow() - dt_util.utc_from_timestamp(LATER) > timedelta(days=1)
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
 
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
     assert _pressed(hass, DOORBELL_EVENT) == LATER_PRESS
     assert _pressed(hass, DOORBELL_EVENT) != _now()
 
@@ -629,7 +520,7 @@ async def test_no_ring_at_setup(
 
     The last ring fired before the restart is shown again.
     """
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     mock_restore_cache_with_extra_data(
         hass,
         (
@@ -641,7 +532,7 @@ async def test_no_ring_at_setup(
     )
     await setup_integration(hass, mock_config_entry)
 
-    state = _state(hass, DOORBELL_EVENT)
+    state = event_state(hass, DOORBELL_EVENT)
     assert state.state == "2025-12-19T13:00:00.000+00:00"
     assert state.attributes[ATTR_EVENT_TYPE] == DoorbellEventType.RING
 
@@ -694,13 +585,13 @@ async def test_first_alarm_is_history(
     )
     await setup_integration(hass, mock_config_entry)
 
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
-    assert _state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
+    assert event_state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
 
-    _report_alarm(fake_device, str(LATEST))
+    report_alarm(fake_device, str(LATEST))
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
 
 
 async def test_first_ring_of_a_new_doorbell(
@@ -710,12 +601,12 @@ async def test_first_ring_of_a_new_doorbell(
     mock_config_entry: MockConfigEntry,
 ) -> None:
     """Test that the first ring of a doorbell that never alarmed fires."""
-    _report_alarm(fake_device, "", "")
+    report_alarm(fake_device, "", "")
     await setup_integration(hass, mock_config_entry)
 
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
 
 
 async def test_alarm_read_failing_for_a_while(
@@ -725,20 +616,20 @@ async def test_alarm_read_failing_for_a_while(
     init_integration: MockConfigEntry,
 ) -> None:
     """Test that a ring reported again after the read failed is not fired again."""
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
-    polled = _state(hass, DOORBELL_EVENT).state
+    polled = event_state(hass, DOORBELL_EVENT).state
 
-    _report_alarm(fake_device, str(LATER), "motion")
+    report_alarm(fake_device, str(LATER), "motion")
     fake_device.set(
         "getLastAlarmInfo",
         FakeSelection(({"system": {}}, {"system": {}}), ({}, {"msg_alarm": {}})),
     )
     await advance(hass, freezer)
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
 
-    assert _state(hass, DOORBELL_EVENT).state == polled
+    assert event_state(hass, DOORBELL_EVENT).state == polled
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -746,9 +637,9 @@ async def test_hub_with_one_doorbell(
     hass: HomeAssistant, init_integration: MockConfigEntry, ring_port: RingWire
 ) -> None:
     """Test that the announcement of a hub rings its only doorbell."""
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, PORCH_EVENT)
+    assert rang_now(hass, PORCH_EVENT)
     assert _pressed(hass, PORCH_EVENT) == _now()
 
 
@@ -772,9 +663,9 @@ async def test_hub_with_one_doorbell_and_one_listed_apart(
     porch = fake_device.children[HUB_CAMERA_ID]
     reads = len(porch.requests("getLastAlarmInfo"))
 
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, PORCH_EVENT)
+    assert rang_now(hass, PORCH_EVENT)
     assert len(porch.requests("getLastAlarmInfo")) == reads
 
 
@@ -843,18 +734,18 @@ async def test_hub_doorbells_held_by_their_own_entries(
         len(doorbell.requests("getLastAlarmInfo")) for doorbell in doorbells
     )
 
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _state(hass, BACK_DOOR_EVENT).state == STATE_UNKNOWN
-    assert _state(hass, PORCH_EVENT).state == STATE_UNAVAILABLE
+    assert event_state(hass, BACK_DOOR_EVENT).state == STATE_UNKNOWN
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNAVAILABLE
     assert len(back_door.requests("getLastAlarmInfo")) == back_door_reads + 1
     assert _lost_rings(caplog) == []
 
     freezer.tick(1)
-    _report_alarm(back_door, str(LATEST))
-    await _ring(hass, ring_port, HOST)
+    report_alarm(back_door, str(LATEST))
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     assert len(back_door.requests("getLastAlarmInfo")) == back_door_reads + 2
     assert len(porch.requests("getLastAlarmInfo")) == porch_reads
     assert ring_port.listening
@@ -904,14 +795,14 @@ async def test_doorbell_listed_apart_with_its_own_entry(
 
     async_dispatcher_send(hass, ring_signal(held))
     await hass.async_block_till_done()
-    assert _state(hass, gate).state == STATE_UNKNOWN
+    assert event_state(hass, gate).state == STATE_UNKNOWN
 
-    await _ring(hass, ring_port, str(OWN_HOST))
-    assert _rang_now(hass, gate)
-    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+    await deliver_ring(hass, ring_port, str(OWN_HOST))
+    assert rang_now(hass, gate)
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNKNOWN
 
-    await _ring(hass, ring_port, HOST)
-    assert _rang_now(hass, PORCH_EVENT)
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, PORCH_EVENT)
     assert [
         event.data["entity_id"]
         for event in events
@@ -948,9 +839,9 @@ async def test_hub_rings_a_doorbell_its_own_entry_cannot_reach(
     assert registered is not None
     assert registered.config_entry_id == mock_config_entry.entry_id
 
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, PORCH_EVENT)
+    assert rang_now(hass, PORCH_EVENT)
     assert _pressed(hass, PORCH_EVENT) == _now()
 
 
@@ -972,15 +863,15 @@ async def test_hub_with_several_doorbells(
         fake_device.children[BACK_DOOR_ID],
     )
     reads = len(porch.requests("getLastAlarmInfo"))
-    _report_alarm(back_door, str(LATEST))
+    report_alarm(back_door, str(LATEST))
 
     with caplog.at_level(logging.WARNING):
-        await _ring(hass, ring_port, HOST)
+        await deliver_ring(hass, ring_port, HOST)
 
     assert len(porch.requests("getLastAlarmInfo")) == reads + 1
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     assert _pressed(hass, BACK_DOOR_EVENT) == LATEST_PRESS
-    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNKNOWN
     assert _lost_rings(caplog) == []
 
 
@@ -1009,7 +900,7 @@ async def test_hub_ring_fired_by_no_doorbell(
     ]
 
     with caplog.at_level(logging.DEBUG):
-        await _ring(hass, ring_port, HOST)
+        await deliver_ring(hass, ring_port, HOST)
         assert [
             len(doorbell.requests("getLastAlarmInfo"))
             for doorbell in (porch, back_door)
@@ -1018,7 +909,7 @@ async def test_hub_ring_fired_by_no_doorbell(
 
         caplog.clear()
         freezer.tick(5)
-        await _ring(hass, ring_port, HOST)
+        await deliver_ring(hass, ring_port, HOST)
         assert [
             len(doorbell.requests("getLastAlarmInfo"))
             for doorbell in (porch, back_door)
@@ -1026,11 +917,11 @@ async def test_hub_ring_fired_by_no_doorbell(
         assert "Ring announced by" not in caplog.text
 
         freezer.tick(5)
-        _report_alarm(porch, str(LATEST))
-        await _ring(hass, ring_port, HOST)
+        report_alarm(porch, str(LATEST))
+        await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, PORCH_EVENT)
-    assert _state(hass, BACK_DOOR_EVENT).state == STATE_UNKNOWN
+    assert rang_now(hass, PORCH_EVENT)
+    assert event_state(hass, BACK_DOOR_EVENT).state == STATE_UNKNOWN
     assert "Ring announced by" not in caplog.text
 
 
@@ -1042,10 +933,10 @@ async def test_hub_ring_warned_again_after_reload(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test that a ring no doorbell fired is warned about once per run of the entry."""
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
     assert await hass.config_entries.async_reload(init_integration.entry_id)
     await hass.async_block_till_done()
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
     assert _lost_rings(caplog) == [LOST_RING, LOST_RING]
 
@@ -1071,7 +962,7 @@ async def test_hub_ring_not_warned_while_a_doorbell_fails_its_read(
     fake_device.refusals[BACK_DOOR_ID] = CODE_DEVICE_TIMEOUT
 
     with caplog.at_level(logging.DEBUG):
-        await _ring(hass, ring_port, HOST)
+        await deliver_ring(hass, ring_port, HOST)
 
     assert coordinator.failures == 1
     assert coordinator.last_update_success
@@ -1080,7 +971,7 @@ async def test_hub_ring_not_warned_while_a_doorbell_fails_its_read(
 
     del fake_device.refusals[BACK_DOOR_ID]
     freezer.tick(5)
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
     assert not coordinator.failures
     assert _lost_rings(caplog) == [LOST_RING]
@@ -1109,7 +1000,7 @@ async def test_hub_ring_not_warned_while_a_ring_entity_is_disabled(
     assert hass.states.get(BACK_DOOR_EVENT) is None
 
     with caplog.at_level(logging.DEBUG):
-        await _ring(hass, ring_port, HOST)
+        await deliver_ring(hass, ring_port, HOST)
 
     assert _lost_rings(caplog) == []
     assert RING_NOT_FOUND in caplog.text
@@ -1117,7 +1008,7 @@ async def test_hub_ring_not_warned_while_a_ring_entity_is_disabled(
     entity_registry.async_update_entity(BACK_DOOR_EVENT, disabled_by=None)
     await advance(hass, freezer, ENABLE_DELAY)
     assert hass.states.get(BACK_DOOR_EVENT) is not None
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
     assert _lost_rings(caplog) == [LOST_RING]
 
@@ -1138,17 +1029,17 @@ async def test_hub_announcement_within_the_refresh_cooldown(
     once, without any warning.
     """
     back_door = fake_device.children[BACK_DOOR_ID]
-    _report_alarm(back_door, str(LATER))
-    await _ring(hass, ring_port, HOST)
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    report_alarm(back_door, str(LATER))
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     reads = len(back_door.requests("getLastAlarmInfo"))
 
     freezer.tick(REQUEST_REFRESH_DEFAULT_COOLDOWN / 5)
-    _report_alarm(back_door, str(LATEST))
-    await _ring(hass, ring_port, HOST)
+    report_alarm(back_door, str(LATEST))
+    await deliver_ring(hass, ring_port, HOST)
 
     assert len(back_door.requests("getLastAlarmInfo")) == reads + 1
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     assert _pressed(hass, BACK_DOOR_EVENT) == LATEST_PRESS
     assert _lost_rings(caplog) == []
 
@@ -1186,14 +1077,14 @@ async def test_hub_announcements_during_a_read(
         ring_port.ring(HOST)
         for _ in range(5):
             await asyncio.sleep(0)
-    _report_alarm(back_door, str(LATEST))
+    report_alarm(back_door, str(LATEST))
     release.set()
     await holder
     await hass.async_block_till_done(wait_background_tasks=True)
 
     assert len(porch.requests("getLastAlarmInfo")) == reads + 2
-    assert _rang_now(hass, BACK_DOOR_EVENT)
-    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+    assert rang_now(hass, BACK_DOOR_EVENT)
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNKNOWN
 
 
 @pytest.mark.parametrize(("fixture_name", "paired_doorbells"), [(HUB_FIXTURE, 2)])
@@ -1222,7 +1113,7 @@ async def test_hub_ring_behind_another_slow_read(
     holder = asyncio.create_task(hold())
     await asyncio.sleep(0)
     assert gate.locked
-    _report_alarm(back_door, str(LATEST))
+    report_alarm(back_door, str(LATEST))
 
     ring_port.ring(HOST)
     for _ in range(10):
@@ -1233,17 +1124,27 @@ async def test_hub_ring_behind_another_slow_read(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     assert len(back_door.requests("getLastAlarmInfo")) == reads + 1
-    assert _rang_now(hass, BACK_DOOR_EVENT)
-    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+    assert rang_now(hass, BACK_DOOR_EVENT)
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNKNOWN
 
 
 @pytest.mark.parametrize(("fixture_name", "paired_doorbells"), [(HUB_FIXTURE, 2)])
+@pytest.mark.parametrize(
+    "kept",
+    [
+        pytest.param(
+            frozenset({HUB_CAMERA_ID, BACK_DOOR_ID}), id="still_paired_with_the_hub"
+        ),
+        pytest.param(frozenset(), id="gone_from_the_hub"),
+    ],
+)
 async def test_hub_doorbells_gone_before_the_read(
     hass: HomeAssistant,
     fake_device: FakeDevice,
     init_integration: MockConfigEntry,
     ring_port: RingWire,
     caplog: pytest.LogCaptureFixture,
+    kept: frozenset[str],
 ) -> None:
     """Test that an announcement whose doorbells left before their read reads nothing.
 
@@ -1258,8 +1159,8 @@ async def test_hub_doorbells_gone_before_the_read(
     )
     reads = len(porch.requests("getLastAlarmInfo"))
     coordinators = init_integration.runtime_data.coordinators
-    root = init_integration.runtime_data.device.info.device_id
-    gate = init_integration.runtime_data.device.protocol.gate
+    hub = init_integration.runtime_data.device
+    root, gate = hub.info.device_id, hub.protocol.gate
     release = asyncio.Event()
 
     async def hold() -> None:
@@ -1269,18 +1170,22 @@ async def test_hub_doorbells_gone_before_the_read(
 
     holder = asyncio.create_task(hold())
     await asyncio.sleep(0)
-    _report_alarm(back_door, str(LATEST))
+    report_alarm(back_door, str(LATEST))
     for _ in range(2):
         ring_port.ring(HOST)
         for _ in range(5):
             await asyncio.sleep(0)
-    with patch.dict(coordinators, {root: coordinators[root]}, clear=True):
+    left = tuple(child for child in hub.children if child.info.device_id in kept)
+    with (
+        patch.dict(coordinators, {root: coordinators[root]}, clear=True),
+        patch.object(hub, "children", left),
+    ):
         release.set()
         await holder
         await hass.async_block_till_done(wait_background_tasks=True)
 
     assert len(porch.requests("getLastAlarmInfo")) == reads + 1
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     assert _lost_rings(caplog) == []
 
 
@@ -1363,15 +1268,15 @@ async def test_doorbell_paired_while_running(
     the announcement goes to that doorbell at once.
     """
     assert ring_port.transports == []
-    _pair_back_door(fake_device)
+    pair_back_door(fake_device)
     await advance(hass, freezer, HUB_UPDATE_INTERVAL)
 
     assert ring_port.listening
     back_door = fake_device.children[BACK_DOOR_ID]
     reads = len(back_door.requests("getLastAlarmInfo"))
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     assert len(back_door.requests("getLastAlarmInfo")) == reads
     assert init_integration.state is ConfigEntryState.LOADED
 
@@ -1389,17 +1294,17 @@ async def test_second_doorbell_paired_while_running(
     Only the doorbell whose last alarm is a new ring fires, the one paired
     while the entry runs, and the socket stays the one opened at the setup.
     """
-    _pair_back_door(fake_device)
+    pair_back_door(fake_device)
     await advance(hass, freezer, HUB_UPDATE_INTERVAL)
     porch = fake_device.children[HUB_CAMERA_ID]
     reads = len(porch.requests("getLastAlarmInfo"))
-    _report_alarm(fake_device.children[BACK_DOOR_ID], str(LATEST))
+    report_alarm(fake_device.children[BACK_DOOR_ID], str(LATEST))
 
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
     assert len(porch.requests("getLastAlarmInfo")) == reads + 1
-    assert _rang_now(hass, BACK_DOOR_EVENT)
-    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+    assert rang_now(hass, BACK_DOOR_EVENT)
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNKNOWN
     assert len(ring_port.transports) == 1
 
 
@@ -1416,14 +1321,14 @@ async def test_doorbell_replaced_while_running(
     The hub lists the back door doorbell in place of the porch one; once the
     porch one is gone, an announcement goes to the back door one at once.
     """
-    _pair_back_door(fake_device)
-    _unpair_porch(fake_device)
+    pair_back_door(fake_device)
+    unpair_porch(fake_device)
     await _list_without_porch(hass, freezer, CHILD_REMOVAL_LISTS)
     assert HUB_CAMERA_ID not in init_integration.runtime_data.coordinators
 
-    await _ring(hass, ring_port, HOST)
+    await deliver_ring(hass, ring_port, HOST)
 
-    assert _rang_now(hass, BACK_DOOR_EVENT)
+    assert rang_now(hass, BACK_DOOR_EVENT)
     assert hass.states.get(PORCH_EVENT) is None
     assert ring_port.listening
 
@@ -1440,7 +1345,7 @@ async def test_socket_closed_with_the_last_doorbell(
 
     It stays open while the hub may still list the doorbell again.
     """
-    _unpair_porch(fake_device)
+    unpair_porch(fake_device)
     await _list_without_porch(hass, freezer, CHILD_REMOVAL_LISTS - 1)
     assert ring_port.listening
 
@@ -1466,7 +1371,7 @@ async def test_ring_handled_once_the_last_doorbell_left(
     porch = init_integration.runtime_data.coordinators[HUB_CAMERA_ID]
     doorbell = fake_device.children[HUB_CAMERA_ID]
     reads = len(doorbell.requests("getLastAlarmInfo"))
-    _unpair_porch(fake_device)
+    unpair_porch(fake_device)
     await _list_without_porch(hass, freezer, 1)
     assert (device_entry := porch.async_device_entry()) is not None
 
@@ -1485,7 +1390,7 @@ async def test_ring_handled_once_the_last_doorbell_left(
         call.args[2] for call in create_task.call_args_list
     ]
     assert len(doorbell.requests("getLastAlarmInfo")) == reads
-    assert not _rang_now(hass, PORCH_EVENT)
+    assert not rang_now(hass, PORCH_EVENT)
     assert not ring_port.listening
 
 
@@ -1522,8 +1427,8 @@ async def test_overlapping_changes_register_once(
         await hass.async_block_till_done(wait_background_tasks=True)
 
     assert len(ring_port.transports) == 1
-    await _ring(hass, ring_port, HOST)
-    assert _rang_now(hass, PORCH_EVENT)
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, PORCH_EVENT)
     await hass.config_entries.async_unload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     assert not ring_port.listening
@@ -1548,17 +1453,17 @@ async def test_rings_learned_by_polling_without_socket(
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert caplog.text.count(PORT_WARNING) == 1
-    assert _state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
+    assert event_state(hass, DOORBELL_EVENT).state == STATE_UNKNOWN
 
-    _report_alarm(fake_device, str(LATER))
+    report_alarm(fake_device, str(LATER))
     await advance(hass, freezer)
-    assert _rang_now(hass, DOORBELL_EVENT)
+    assert rang_now(hass, DOORBELL_EVENT)
 
-    rang = _state(hass, DOORBELL_EVENT).state
-    _report_alarm(fake_device, str(LATEST))
-    _report_alarm(fake_device, str(LATEST + 1), "motion")
+    rang = event_state(hass, DOORBELL_EVENT).state
+    report_alarm(fake_device, str(LATEST))
+    report_alarm(fake_device, str(LATEST + 1), "motion")
     await advance(hass, freezer)
-    assert _state(hass, DOORBELL_EVENT).state == rang
+    assert event_state(hass, DOORBELL_EVENT).state == rang
 
 
 async def _add_second_doorbell(
@@ -1596,9 +1501,9 @@ async def test_one_socket_for_every_entry(
     other = await _add_second_doorbell(hass, aioclient_mock, wires)
 
     assert len(ring_port.transports) == 1
-    await _ring(hass, ring_port, OTHER_HOST)
-    assert _rang_now(hass, BACK_DOOR_EVENT)
-    assert _state(hass, PORCH_EVENT).state == STATE_UNKNOWN
+    await deliver_ring(hass, ring_port, OTHER_HOST)
+    assert rang_now(hass, BACK_DOOR_EVENT)
+    assert event_state(hass, PORCH_EVENT).state == STATE_UNKNOWN
 
     await hass.config_entries.async_unload(init_integration.entry_id)
     assert ring_port.listening
@@ -1625,6 +1530,51 @@ async def test_port_warning_logged_once(
     assert other.state is ConfigEntryState.LOADED
     assert caplog.text.count(PORT_WARNING) == 1
     assert ring_port.transports == []
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+async def test_address_warning_logged_once(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    ring_port: RingWire,
+    wires: list[object],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test an entry whose host name does not resolve while another one registers.
+
+    Both fail at first. The rings are told received again only once no entry
+    fails any more, and the one that still does is not warned about again.
+    """
+    caplog.set_level(logging.INFO)
+    with patch(
+        "custom_components.tapo_kasa.client.ring._async_addresses",
+        side_effect=[
+            TapoKasaConnectionError,
+            TapoKasaConnectionError,
+            TapoKasaConnectionError,
+            frozenset({OTHER_HOST}),
+            frozenset({OTHER_HOST}),
+            frozenset({HOST}),
+        ],
+    ) as addresses:
+        await setup_integration(hass, mock_config_entry)
+        other = await _add_second_doorbell(hass, aioclient_mock, wires)
+        await advance(hass, freezer, RETRY)
+        await hass.config_entries.async_reload(other.entry_id)
+        await hass.async_block_till_done()
+        assert addresses.call_count == 5
+        assert caplog.text.count(PORT_WARNING) == 1
+        assert PORT_BACK not in caplog.text
+
+        await advance(hass, freezer, RETRY)
+        assert addresses.call_count == 6
+
+    assert caplog.text.count(PORT_WARNING) == 1
+    assert caplog.text.count(PORT_BACK) == 1
+    await deliver_ring(hass, ring_port, HOST)
+    assert rang_now(hass, PORCH_EVENT)
 
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
@@ -1899,7 +1849,7 @@ async def test_s200b_button_dial(
     """
     caplog.set_level(logging.DEBUG, logger="custom_components.tapo_kasa.event")
     events = async_capture_events(hass, EVENT_STATE_CHANGED)
-    assert _state(hass, BUTTON_EVENT).attributes["event_types"] == [
+    assert event_state(hass, BUTTON_EVENT).attributes["event_types"] == [
         TapoKasaTriggerEventType.SINGLE_PRESS,
         TapoKasaTriggerEventType.DOUBLE_PRESS,
         TapoKasaTriggerEventType.ROTATE_CLOCKWISE,
@@ -2078,14 +2028,18 @@ def test_event_attribute_names() -> None:
 async def test_state_follows_device(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    init_integration: MockConfigEntry,
+    mock_config_entry: MockConfigEntry,
     fake_device: FakeDevice,
+    ring_port: RingWire,
 ) -> None:
     """Test that every event goes unavailable with its device, and comes back.
 
     An event shows when it last fired, which only a new ring or a new
-    entry of a trigger log changes.
+    entry of a trigger log changes. The ring port is taken: a doorbell whose
+    announcements are received stays available through the outage.
     """
+    ring_port.error = OSError("Address already in use")
+    await setup_integration(hass, mock_config_entry)
     await assert_state_follows_device(
-        hass, freezer, init_integration, fake_device, Platform.EVENT
+        hass, freezer, mock_config_entry, fake_device, Platform.EVENT
     )

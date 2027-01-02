@@ -74,11 +74,11 @@ with a trial version of the relay:
 | High definition over WebRTC, with a test client that does not play H.265 | The sound comes; the pictures were not looked at |
 | Times of the pictures, both cameras and both streams | Regular, none repeated nor going back |
 
-With the relay as version 0.0.3 of the integration contains it, a C260 was
-then watched in Safari, in the page of Home Assistant: the video starts within
-three seconds and stays less than three seconds behind the camera. *Privacy
-mode* switched on during the live video turns the picture black without stopping
-it, and the view comes back once it is off: both streams of the camera do so.
+With the relay the integration contains, a C260 was then watched in Safari, in
+the page of Home Assistant: the video starts within three seconds and stays
+less than three seconds behind the camera. *Privacy mode* switched on during
+the live video turns the picture black without stopping it, and the view comes
+back once it is off: both streams of the camera do so.
 
 What was not tried is among the items below.
 
@@ -224,9 +224,13 @@ details.
   Details: [package detection](../devices/cameras/detection.md#package-detection)
   and [area intrusion detection](../devices/cameras/detection.md#area-intrusion-detection).
 - Unconfirmed: how often the socket that receives the rings is lost in
-  practice; it is only opened again when an entry registers a doorbell
-  anew, as when an entry is reloaded. A warning *Doorbell ring listener lost
-  its socket* in the log of a running installation would show it.
+  practice; it is opened again 30 seconds later. A warning *Doorbell ring
+  listener lost its socket* in the log of a running installation would show
+  it.
+  Details: [how the integration receives rings](../protocols/events.md#how-the-integration-receives-rings).
+- Unconfirmed: that a doorbell, or its hub, still announces a ring while it
+  does not answer Home Assistant. The simulated devices do. A press while the
+  other entities of the doorbell are unavailable would confirm it.
   Details: [how the integration receives rings](../protocols/events.md#how-the-integration-receives-rings).
 - Unconfirmed: that a clock set in UTC shows the right local time during
   daylight saving time on every model and firmware. A C225 on firmware

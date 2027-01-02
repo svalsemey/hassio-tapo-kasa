@@ -301,7 +301,7 @@ Base64, `type` `SMART.TAPOSENSOR`, `status` `online`), while its
 `child_num` was 3 with three cameras recording on it. Unconfirmed: whether
 an H500 can hold cameras in its child list at all.
 
-Integration (version 0.1.2): an H500 is identified and driven like an H200.
+Integration: an H500 is identified and driven like an H200.
 Its child reads answered without their list member give no list read in
 full (see [Answers without a list](#answers-without-a-list)): its first
 connection succeeds with no child, the children already known are kept as
@@ -530,7 +530,7 @@ therefore holds to these rules:
 - A missing member is read as no entries wherever the list or the
   components are walked; it never fails a read.
 
-Integration (version 0.1.2): a page without its list member ends the list
+Integration: a page without its list member ends the list
 as incomplete, after one request (`TapoKasaProtocol._async_pages` in
 `custom_components/tapo_kasa/client/protocol.py`), and
 `TapoKasaDevice.async_read_children` in
@@ -577,7 +577,7 @@ of children: a list holding fewer entries than `child_num` is not
 incomplete for that, and an empty list is neither believed nor doubted
 because of it.
 
-Integration (version 0.1.2): `child_num` is read nowhere; no rule compares
+Integration: `child_num` is read nowhere; no rule compares
 it with the lists and no mismatch is reported.
 
 ### Malformed entries
@@ -597,7 +597,7 @@ reads each entry on its own, so that one entry it cannot read costs that
 device for that list, never the list or the hub, and never shows a value of
 the wrong type as the state of the device.
 
-Integration (version 0.1.2), in
+Integration, in
 `custom_components/tapo_kasa/client/device.py`, for the child list and the
 list of cameras listed apart alike:
 
@@ -762,7 +762,7 @@ for other cameras or on other firmware.
   below 1.6, and whether an H500 keeps the counters; the answer of a hub
   with cameras bound, on each of those firmware, would confirm them.
 
-Integration (version 0.1.2), **Partially implemented**: the cameras and
+Integration, **Partially implemented**: the cameras and
 doorbells of the list are devices of Home Assistant with three settings
 each, owned by the entry of the hub or by the own entry of the camera (see
 [One device per product](#one-device-per-product)), and the recordings the
@@ -1268,8 +1268,6 @@ confirm both.
 
 ## How the integration models a camera hub
 
-This section describes version 0.1.2 of the integration.
-
 ### One entry for the hub and its children
 
 A config entry stands for the hub, reached directly, together with every
@@ -1771,7 +1769,7 @@ camera attached to the hub would confirm it.
 | Paired camera or doorbell | Its last refresh succeeded, the hub's last refresh succeeded, and the hub lists it `online`. After a new connection to a hub whose child list has not been read in full since, a camera registered before has no coordinator and its entities are unavailable until a list read in full holds it. Once its own entry owns its device, the state of that entry decides instead (see [One device per product](#one-device-per-product)). |
 | Paired sub-GHz device | The hub's last refresh succeeded and its entry is not `offline` (see [hub-children.md](hub-children.md#availability)); it goes out of reach too once the hub listed it with a malformed entry 3 times in a row (see [Malformed entries](#malformed-entries)). |
 | Camera or doorbell listed apart | The hub's last refresh succeeded and the hub lists it: it goes out of reach once a complete list of these cameras misses it, once the hub listed it with a malformed entry 3 times in a row (see [Malformed entries](#malformed-entries)), or once the hub refused the list for good; a list not read in full, and a read of the list that fails and is held back, leave it as it was. After a new connection to a hub that has not answered the list in full so far, having refused it for good, failed every read of it or answered it short of a list read in full, it has no coordinator and its entities are unavailable until the hub answers a list read in full that holds it. The entities its own entry provides, if any, do not depend on the hub (see [One device per product](#one-device-per-product)). |
-| An entity of any | The above, and its value is present in the latest snapshot. |
+| An entity of any | The above, and its value is present in the latest snapshot. The ring event of a doorbell alone on its hub also stays available while the refreshes fail, as long as the announcements of the hub are received and the hub does not list the doorbell out of reach (see [doorbells.md](doorbells.md#event-entity)). |
 
 A write to a child the hub reports out of reach is refused without any
 traffic (`TapoKasaChildOfflineError`, translated `child_offline`).
@@ -1824,22 +1822,22 @@ of the hub with the child's `device_id` (`TapoKasaMediaSession` in
 
 ### Rings
 
-The entry registers the hub with the ring listener while it holds a
-doorbell paired with it (`custom_components/tapo_kasa/rings.py`): the
-registration is made when the first such doorbell comes, and withdrawn when
-the last one leaves or the entry unloads. A doorbell listed apart does not
-count, since the hub relays nothing to it, and neither does a doorbell
-whose own entry owns its device: that entry fires its rings, once, and the
-hub fires them while it owns the device (see
-[Relayed takeover](#relayed-takeover)). A ring announcement from the hub
-goes at once to the doorbell the hub owns only when the hub pairs no other
-doorbell, not even one another entry owns; otherwise the doorbells the hub
-owns are read at once, and the ring is fired on the one whose last alarm
-reports it, so the ring of a doorbell another entry owns fires none of
-them, and that entry learns it from the last alarm of its doorbell at its
-next refresh. A doorbell that does not record its rings
-in its last alarm loses the rings it announces through a hub it shares with
-another doorbell (`custom_components/tapo_kasa/event.py`).
+The entry registers the hub with the ring listener while it holds a doorbell
+paired with it (`custom_components/tapo_kasa/rings.py`): the registration is
+made when the first such doorbell comes, and withdrawn when the last one
+leaves or the entry unloads. A doorbell listed apart does not count, since the
+hub relays nothing to it, and neither does a doorbell whose own entry owns its
+device: that entry fires its rings, once, and the hub fires them while it owns
+the device (see [Relayed takeover](#relayed-takeover)). A ring announcement
+from the hub goes at once to the doorbell the hub owns only when the hub pairs
+no other doorbell, not even one another entry owns; otherwise the doorbells
+the hub owns are read at once, after the hub itself when its failed refreshes
+left them unavailable, and the ring is fired on the one whose last alarm
+reports it, so the ring of a doorbell another entry owns fires none of them,
+and that entry learns it from the last alarm of its doorbell at its next
+refresh. A doorbell that does not record its rings in its last alarm loses the
+rings it announces through a hub it shares with another doorbell
+(`custom_components/tapo_kasa/event.py`).
 
 ### Status
 

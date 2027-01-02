@@ -19,8 +19,8 @@ assumes it. The IR remotes learnt by the H110 are described in
 or H500 in [camera-hubs.md](camera-hubs.md).
 
 **Status: Supported**, for every child type below, whether it is paired with
-an H100, a KH100, the sub-GHz side of an H110, an H200 or an H500. Version
-0.0.6 of the integration makes each child a device of its own, linked to its
+an H100, a KH100, the sub-GHz side of an H110, an H200 or an H500. The
+integration makes each child a device of its own, linked to its
 hub, with the entities listed per type; a few settings are Not implemented
 (see [What the integration does today](#what-the-integration-does-today)).
 
@@ -974,8 +974,8 @@ listed 10 children. Its firmware 1.7.5 lists the component
 
 ## What the integration does today
 
-**Status of every child type of this document: Supported.** Checked in the
-code of version 0.1.2:
+**Status of every child type of this document: Supported.** Each line below was
+checked in the code.
 
 | Point | Status | Where | Behaviour |
 |---|---|---|---|

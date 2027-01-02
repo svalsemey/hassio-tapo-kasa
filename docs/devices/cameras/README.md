@@ -128,7 +128,7 @@ its capabilities are only known at run time, from the components it lists
 (see [capability detection](#capability-detection)). The integration never
 relies on the model name: two models with the same name but different
 hardware or firmware can differ, and the same feature is detected the same
-way on every model. The status is the one of the integration, version 0.1.2.
+way on every model. The status is the one of the integration.
 
 ### Cameras
 
@@ -1317,8 +1317,7 @@ them:
 
 ## How the integration models a camera
 
-This section describes version 0.1.2 of the integration. The code organisation
-and the map of every entity to its read and write are in
+The code organisation and the map of every entity to its read and write are in
 [architecture.md](../../integration/architecture.md).
 
 ### Identification and connection
@@ -1513,7 +1512,12 @@ every entity:
 - An entity is available while the last refresh succeeded, the device is
   reachable (for a paired camera: its hub answers and lists it online), its
   value is present in the latest snapshot, and its own condition holds (for
-  example the motor buttons are unavailable while privacy mode is on).
+  example the motor buttons are unavailable while privacy mode is on). Some
+  entities do not depend on the refreshes alone: a detection sensor follows
+  the subscription to the events (see
+  [detection.md](detection.md#onvif-events)), and the ring event of a doorbell
+  stays available while an announcement rings it at once (see
+  [doorbells.md](../doorbells.md#event-entity)).
 - Writes go through `TapoKasaWriteEntityDescription` (method, path, value
   encoding, native verb, per-lens form); the device is read again after every
   write, and no state is assumed before it answers.

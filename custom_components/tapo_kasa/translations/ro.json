@@ -1095,7 +1095,7 @@
           "time_sync": "Sincronizează ceasul"
         },
         "data_description": {
-          "time_sync": "Potrivește ceasul dispozitivului în fiecare oră. Util pentru un dispozitiv ținut fără acces la internet."
+          "time_sync": "Verifică ceasul dispozitivului în fiecare oră și îl potrivește dacă nu este exact. Util pentru un dispozitiv ținut fără acces la internet."
         }
       }
     },

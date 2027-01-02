@@ -42,6 +42,9 @@ from .test_events import (
 from .wire_onvif import DEVICE_TIME, INVALID, OnvifWire
 from .wire_rtsp import async_settle
 
+# Parent of the loggers of the clock synchronisation and of the events.
+INTEGRATION_LOGGER: Final = "custom_components.tapo_kasa"
+
 # Logger of the clock synchronisation.
 CLOCK_LOGGER: Final = "custom_components.tapo_kasa.clock"
 
@@ -50,7 +53,10 @@ FAILURE: Final = (
     "Clock of Living room camera not set: Unexpected answer from the device"
 )
 
-# Seconds between two settings of the clock, and delays in seconds before the
+# Message of a turn that leaves the clock of the simulated camera alone.
+LEFT_ALONE: Final = "Clock of Living room camera left alone: it is right already"
+
+# Seconds between two readings of the clock, and delays in seconds before the
 # attempts that follow a failure, in order.
 INTERVAL: Final = 3600
 RETRY_DELAYS: Final = (60, 120, 240, 480, 960, 1920, INTERVAL)
@@ -90,6 +96,20 @@ def set_times(wire: OnvifWire, count: int) -> bool:
     return settings(wire) == count
 
 
+def logged(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
+    """Return the level and the message of each record of the synchronisation."""
+    return [
+        (record.levelno, record.message)
+        for record in caplog.records
+        if record.name == CLOCK_LOGGER
+    ]
+
+
+def left_alone(caplog: pytest.LogCaptureFixture, count: int) -> bool:
+    """Tell whether a right clock was left alone a number of times."""
+    return caplog.messages.count(LEFT_ALONE) == count
+
+
 def hub_settings(device: FakeDevice) -> int:
     """Return how many times the clock of a SMART hub was set."""
     return len(device.requests("set_device_time"))
@@ -127,6 +147,61 @@ async def test_clock_set_hourly(
     assert onvif.now == dt_util.utcnow().replace(microsecond=0)
 
 
+async def test_right_clock_left_alone(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the clock of the camera is only set once it is off.
+
+    It loses two seconds an hour, and is more than five seconds late at the
+    fourth turn.
+    """
+    caplog.set_level(logging.DEBUG, logger=CLOCK_LOGGER)
+    onvif.now = dt_util.utcnow().replace(microsecond=0)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(left_alone, caplog, 1))
+    for turn in (2, 3):
+        onvif.now += timedelta(seconds=INTERVAL - 2)
+        await _advance(hass, freezer)
+        await until(partial(left_alone, caplog, turn))
+    assert settings(onvif) == 0
+
+    onvif.now += timedelta(seconds=INTERVAL - 2)
+    await _advance(hass, freezer)
+    await until(partial(set_times, onvif, 1))
+
+    assert onvif.now == dt_util.utcnow().replace(microsecond=0)
+    assert left_alone(caplog, 3)
+
+
+async def test_right_clock_ends_the_failures(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test a clock that became right by itself after a setting that failed."""
+    caplog.set_level(logging.DEBUG, logger=CLOCK_LOGGER)
+    onvif.fail("SetSystemDateAndTime", INVALID)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(set_times, onvif, 1))
+
+    onvif.now = dt_util.utcnow() + timedelta(seconds=RETRY_DELAYS[0])
+    await _advance(hass, freezer, RETRY_DELAYS[0])
+    await until(partial(left_alone, caplog, 1))
+
+    assert settings(onvif) == 1
+    assert logged(caplog) == [
+        (logging.WARNING, FAILURE),
+        (logging.DEBUG, LEFT_ALONE),
+        (logging.INFO, "Clock of Living room camera is in step again"),
+    ]
+
+
 async def test_failures_logged_once(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -144,14 +219,10 @@ async def test_failures_logged_once(
         await _advance(hass, freezer, delay)
         await until(partial(set_times, onvif, count))
 
-    assert [
-        (record.levelno, record.message)
-        for record in caplog.records
-        if record.name == CLOCK_LOGGER
-    ] == [
+    assert logged(caplog) == [
         (logging.WARNING, FAILURE),
         (logging.DEBUG, FAILURE),
-        (logging.INFO, "Clock of Living room camera is set again"),
+        (logging.INFO, "Clock of Living room camera is in step again"),
     ]
 
 
@@ -372,10 +443,10 @@ async def test_restart_with_a_wrong_clock_under_events(
     row, and it is replaced at once as well.
     """
     freezer.move_to(DEVICE_TIME)
-    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    caplog.set_level(logging.DEBUG, logger=INTEGRATION_LOGGER)
     pulls = Pulls(onvif)
     await setup_integration(hass, mock_config_entry)
-    await until(partial(set_times, onvif, 1))
+    await until(partial(left_alone, caplog, 1))
     await pulls.wait()
     await pulls.release()
     (root,) = mock_config_entry.runtime_data.coordinators.values()
@@ -387,13 +458,51 @@ async def test_restart_with_a_wrong_clock_under_events(
     onvif.expire()
     await pulls.release()
     await root.async_refresh()
-    await until(partial(set_times, onvif, 2))
+    await until(partial(set_times, onvif, 1))
     await pulls.release()
     await pulls.release()
     await pulls.release(motion("true"))
 
     assert states == [STATE_ON]
     assert not failures(caplog)
+
+
+@pytest.mark.usefixtures("no_idle_pause")
+@pytest.mark.parametrize("platforms", [[Platform.BINARY_SENSOR]])
+async def test_right_clock_under_events(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    onvif: OnvifWire,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a clock left alone changes nothing for the events.
+
+    The subscription goes on. A young one lost for the second time in a row is
+    a failure, which only a clock set meanwhile would explain.
+    """
+    freezer.move_to(DEVICE_TIME)
+    caplog.set_level(logging.DEBUG, logger=INTEGRATION_LOGGER)
+    pulls = Pulls(onvif)
+    await setup_integration(hass, mock_config_entry)
+    await until(partial(left_alone, caplog, 1))
+    await pulls.wait()
+    await pulls.release()
+    assert onvif.operations().count("CreatePullPointSubscription") == 1
+    (root,) = mock_config_entry.runtime_data.coordinators.values()
+
+    onvif.expire()
+    await pulls.release()
+    with missed_refresh(root):
+        await root.async_refresh()
+    await root.async_refresh()
+    await until(partial(left_alone, caplog, 2))
+    onvif.expire()
+    await pulls.release(wait=False)
+    await until(lambda: failures(caplog) == [logging.WARNING])
+
+    assert onvif.operations().count("CreatePullPointSubscription") == 2
+    assert settings(onvif) == 0
 
 
 @pytest.mark.usefixtures("no_idle_pause")
@@ -411,10 +520,10 @@ async def test_outage_with_a_wrong_clock_under_events(
     under way is created, whose refusal is the second in a row.
     """
     freezer.move_to(DEVICE_TIME)
-    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    caplog.set_level(logging.DEBUG, logger=INTEGRATION_LOGGER)
     pulls = Pulls(onvif)
     await setup_integration(hass, mock_config_entry)
-    await until(partial(set_times, onvif, 1))
+    await until(partial(left_alone, caplog, 1))
     await pulls.wait()
     await pulls.release()
     (root,) = mock_config_entry.runtime_data.coordinators.values()
@@ -431,9 +540,9 @@ async def test_outage_with_a_wrong_clock_under_events(
     await until(lambda: "GetCapabilities" in onvif.waiting)
     await root.async_refresh()
     await async_settle()
-    assert set_times(onvif, 1)
+    assert set_times(onvif, 0)
     subscribing.set()
-    await until(partial(set_times, onvif, 2))
+    await until(partial(set_times, onvif, 1))
     await pulls.wait()
     await pulls.release()
     await pulls.release()
@@ -458,10 +567,10 @@ async def test_refusal_while_the_clock_is_set(
     waits for the end of the setting, and nothing is reported.
     """
     freezer.move_to(DEVICE_TIME)
-    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    caplog.set_level(logging.DEBUG, logger=INTEGRATION_LOGGER)
     pulls = Pulls(onvif)
     await setup_integration(hass, mock_config_entry)
-    await until(partial(set_times, onvif, 1))
+    await until(partial(left_alone, caplog, 1))
     await pulls.wait()
     await pulls.release()
     (root,) = mock_config_entry.runtime_data.coordinators.values()
@@ -515,6 +624,40 @@ async def test_hub_clock_set_hourly(
 
 @pytest.mark.parametrize("fixture_name", ["hub_h100"])
 @pytest.mark.parametrize("stream_account", [False])
+@pytest.mark.parametrize(
+    ("gap", "times"),
+    [
+        pytest.param(-5, 0, id="late_within"),
+        pytest.param(5, 0, id="ahead_within"),
+        pytest.param(-6, 1, id="late"),
+        pytest.param(6, 1, id="ahead"),
+    ],
+)
+async def test_right_hub_clock_left_alone(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    fake_device: FakeDevice,
+    mock_config_entry: MockConfigEntry,
+    gap: int,
+    times: int,
+) -> None:
+    """Test that the clock of a SMART hub is only set once it is off."""
+    freezer.move_to(DEVICE_TIME)
+    caplog.set_level(logging.DEBUG, logger=CLOCK_LOGGER)
+    fake_device.set(
+        "get_device_time", {"timestamp": int(DEVICE_TIME.timestamp()) + gap} | HUB_ZONE
+    )
+    await setup_integration(hass, mock_config_entry)
+    await until(
+        lambda: hub_settings(fake_device) + caplog.text.count("left alone") == 1
+    )
+
+    assert hub_settings(fake_device) == times
+
+
+@pytest.mark.parametrize("fixture_name", ["hub_h100"])
+@pytest.mark.parametrize("stream_account", [False])
 async def test_hub_clock_without_zone(
     hass: HomeAssistant, fake_device: FakeDevice, mock_config_entry: MockConfigEntry
 ) -> None:
@@ -548,14 +691,10 @@ async def test_hub_clock_failures_logged_once(
         await _advance(hass, freezer)
         await until(lambda count=count: hub_settings(fake_device) == count)
 
-    assert [
-        (record.levelno, record.message.split(":")[0])
-        for record in caplog.records
-        if record.name == CLOCK_LOGGER
-    ] == [
+    assert [(level, message.split(":")[0]) for level, message in logged(caplog)] == [
         (logging.WARNING, "Clock of Hallway hub not set"),
         (logging.DEBUG, "Clock of Hallway hub not set"),
-        (logging.INFO, "Clock of Hallway hub is set again"),
+        (logging.INFO, "Clock of Hallway hub is in step again"),
     ]
 
 
@@ -615,12 +754,6 @@ async def test_clock_of_another_device_left_alone(
         """Return how many times the clock at the address was set."""
         return settings(onvif) + hub_settings(fake_device)
 
-    def told() -> list[int]:
-        """Return the level of each record of the synchronisation."""
-        return [
-            record.levelno for record in caplog.records if record.name == CLOCK_LOGGER
-        ]
-
     await setup_integration(hass, mock_config_entry)
     await until(lambda: set_count() == 1)
     root = mock_config_entry.runtime_data.coordinators[fake_device.device_id]
@@ -629,9 +762,9 @@ async def test_clock_of_another_device_left_alone(
         await root.async_refresh()
         for turn in (1, 2):
             await _advance(hass, freezer)
-            await until(lambda turn=turn: len(told()) == turn)
+            await until(lambda turn=turn: len(logged(caplog)) == turn)
     assert set_count() == 1
-    assert told() == [logging.WARNING, logging.DEBUG]
+    assert [level for level, _ in logged(caplog)] == [logging.WARNING, logging.DEBUG]
 
     await root.async_refresh()
     await until(lambda: set_count() == 2)

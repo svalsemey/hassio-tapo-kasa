@@ -1095,7 +1095,7 @@
           "time_sync": "Synkronisér uret"
         },
         "data_description": {
-          "time_sync": "Stiller enhedens ur hver time. Nyttigt for en enhed, der holdes væk fra internettet."
+          "time_sync": "Kontrollerer enhedens ur hver time og stiller det, hvis det går forkert. Nyttigt for en enhed, der holdes væk fra internettet."
         }
       }
     },

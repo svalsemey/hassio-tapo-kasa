@@ -1126,6 +1126,13 @@ async def test_play_chime_parameters_disabled(
 
 
 @pytest.mark.parametrize("stream_account", [True])
+@pytest.mark.parametrize(
+    "late",
+    [
+        pytest.param(timedelta(minutes=7), id="off"),
+        pytest.param(timedelta(seconds=1), id="right"),
+    ],
+)
 async def test_sync_clock(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -1133,17 +1140,18 @@ async def test_sync_clock(
     onvif: OnvifWire,
     fake_device: FakeDevice,
     init_integration: MockConfigEntry,
+    late: timedelta,
 ) -> None:
     """Test that the clock button sets the clock through ONVIF, then reads the device.
 
-    The clock is frozen, so that the time written and the time compared fall
-    within the same second.
+    A clock that is right already is set as well. The clock is frozen, so that
+    the time written and the time compared fall within the same second.
     """
     entry = entity_registry.async_get(SYNC_CLOCK)
     assert entry is not None
     assert entry.entity_category is EntityCategory.CONFIG
     assert entry.disabled_by is None
-    onvif.now -= timedelta(minutes=7)
+    onvif.now = dt_util.utcnow().replace(microsecond=0) - late
     reads = _reads(fake_device)
 
     await _press(hass, SYNC_CLOCK)
@@ -1285,6 +1293,7 @@ async def test_hub_clock(
 ) -> None:
     """Test that the clock button sets the time of a SMART hub, then reads it.
 
+    The clock of the hub is right already, and is set all the same.
     The offset from UTC and the time zone the hub answered go back as they
     are, and the button waits for the user to enable it. The time sent is
     the one of the press, which the running clock of the test bounds by the
@@ -1296,6 +1305,10 @@ async def test_hub_clock(
     reads = len(fake_device.requests("get_device_time"))
     before = len(fake_device.writes())
     start = int(dt_util.utcnow().timestamp())
+    fake_device.set(
+        "get_device_time",
+        {"timestamp": start, "time_diff": 60, "region": "Europe/Paris"},
+    )
 
     await _press(hass, HUB_CLOCK)
 

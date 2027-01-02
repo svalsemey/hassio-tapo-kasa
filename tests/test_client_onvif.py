@@ -945,6 +945,76 @@ async def test_set_time_naive(client: TapoKasaOnvifClient, wire: OnvifWire) -> N
 
 
 @pytest.mark.parametrize(
+    "gap",
+    [
+        pytest.param(timedelta(), id="right"),
+        pytest.param(timedelta(seconds=-5), id="late"),
+        pytest.param(timedelta(seconds=5), id="ahead"),
+    ],
+)
+async def test_set_time_leaves_a_right_clock(
+    client: TapoKasaOnvifClient, wire: OnvifWire, gap: timedelta
+) -> None:
+    """Test that a clock within the tolerance is read, then left alone."""
+    wire.now = CLIENT_TIME + gap
+    assert not await client.async_set_time(CLIENT_TIME, tolerance=5)
+    assert wire.operations() == ["GetSystemDateAndTime"]
+    assert client.offset == gap
+
+
+@pytest.mark.parametrize(
+    ("tolerance", "gap"),
+    [
+        pytest.param(5, timedelta(seconds=-6), id="late"),
+        pytest.param(5, timedelta(seconds=6), id="ahead"),
+        pytest.param(None, timedelta(), id="right_without_tolerance"),
+    ],
+)
+async def test_set_time_beyond_the_tolerance(
+    client: TapoKasaOnvifClient,
+    wire: OnvifWire,
+    tolerance: float | None,
+    gap: timedelta,
+) -> None:
+    """Test that a clock off by more than the tolerance is set, or any without one."""
+    wire.now = CLIENT_TIME + gap
+    assert await client.async_set_time(CLIENT_TIME, tolerance=tolerance)
+    assert wire.operations() == ["GetSystemDateAndTime", "SetSystemDateAndTime"]
+    assert wire.now == CLIENT_TIME
+    assert client.offset == timedelta()
+
+
+@pytest.mark.parametrize(
+    ("tolerance", "operations"),
+    [
+        pytest.param(5, ["GetSystemDateAndTime"], id="left_alone"),
+        pytest.param(None, ["GetSystemDateAndTime", "SetSystemDateAndTime"], id="set"),
+    ],
+)
+async def test_set_time_after_a_slow_reading(
+    session: ClientSession,
+    wire: OnvifWire,
+    tolerance: float | None,
+    operations: list[str],
+) -> None:
+    """Test that a right clock stays right when its reading takes a while."""
+    wire.now = CLIENT_TIME
+    client = TapoKasaOnvifClient(session, HOST, CREDENTIALS, clock=lambda: wire.now)
+    answered = wire.hold("GetSystemDateAndTime")
+    setting = asyncio.create_task(
+        client.async_set_time(CLIENT_TIME, tolerance=tolerance)
+    )
+    while "GetSystemDateAndTime" not in wire.waiting:
+        await asyncio.sleep(0)
+    wire.now += timedelta(seconds=8)
+    answered.set()
+    await setting
+    assert wire.operations() == operations
+    assert wire.now == CLIENT_TIME + timedelta(seconds=8)
+    assert client.offset == timedelta()
+
+
+@pytest.mark.parametrize(
     "answer",
     [
         (500, NOT_SUPPORTED),
@@ -1740,6 +1810,16 @@ async def test_clock_without_utc(session: ClientSession, wire: OnvifWire) -> Non
     assert {call.status for call in wire.calls} == {200}
 
 
+async def test_clock_without_utc_is_set(
+    client: TapoKasaOnvifClient, wire: OnvifWire
+) -> None:
+    """Test that a clock the device does not tell is not taken for a right one."""
+    wire.now = CLIENT_TIME
+    wire.fail("GetSystemDateAndTime", LOCAL_CLOCK)
+    assert await client.async_set_time(CLIENT_TIME, tolerance=5)
+    assert wire.operations() == ["GetSystemDateAndTime", "SetSystemDateAndTime"]
+
+
 async def test_clock_unreadable(session: ClientSession, wire: OnvifWire) -> None:
     """Test that requests go on, dated locally, when the clock cannot be read."""
     client = TapoKasaOnvifClient(session, HOST, CREDENTIALS, clock=lambda: DEVICE_TIME)
@@ -1776,6 +1856,23 @@ async def test_clock_needs_a_token(
     assert [call.status for call in wire.calls[:2]] == statuses
     assert wire.calls[0].token == {}
     assert wire.calls[1].token["Created"] == zulu(local)
+
+
+async def test_drifting_clock_needs_a_token(
+    session: ClientSession, wire: OnvifWire
+) -> None:
+    """Test that the token of a reading is dated by the clock the device last told.
+
+    Dated by the local clock, it would be refused once the device is further off
+    than the token allows, and the clock would never be set.
+    """
+    wire.secure_clock = True
+    wire.now = CLIENT_TIME - timedelta(seconds=4)
+    client = TapoKasaOnvifClient(session, HOST, CREDENTIALS, clock=lambda: CLIENT_TIME)
+    assert not await client.async_set_time(CLIENT_TIME, tolerance=5)
+    wire.now -= timedelta(seconds=4)
+    assert await client.async_set_time(CLIENT_TIME, tolerance=5)
+    assert wire.now == CLIENT_TIME
 
 
 async def test_clock_needs_a_token_without_credentials(

@@ -120,8 +120,8 @@ The integration therefore reads the device clock first and dates every token
 by it (`_async_read_clock`, `_async_offset`):
 
 1. `GetSystemDateAndTime` without a token. Most devices answer it.
-2. A device that refuses it is asked again with a token dated by the local
-   clock.
+2. A device that refuses it is asked again with a token dated by the clock it
+   last told, or by the local clock before that.
 3. The answer's `SystemDateAndTime/UTCDateTime` gives the device clock; the
    offset device minus local is kept and added to the local clock for each
    token. A clock outside 1900–3000 or absent counts as an offset of zero.
@@ -132,19 +132,24 @@ by it (`_async_read_clock`, `_async_offset`):
 
 The same service sets the clock (`SetSystemDateAndTime`, `DateTimeType`
 `Manual`, the UTC date and time, the device's own daylight saving flag sent
-back unchanged); this is the time synchronisation option, described in
-[system.md](../devices/cameras/system.md). Some firmware (C200 hardware 3
-on 1.4.5, C120 on 1.4.3 and 1.9.1) refuses every `SetSystemDateAndTime` from
-1 February 00:00 UTC, whatever the daylight saving flag and the hour sent,
-and did so two years in a row; the Tapo app does not set the clock this
-way. Unconfirmed: that the refusal ends on 1 March; a setting tried on both
-sides of that date would confirm it.
+back unchanged), for the clock button and the time synchronisation option,
+described in [system.md](../devices/cameras/system.md#setting-the-clock). The
+option leaves a clock that reads right to within 5 s alone: the reading is
+then the only request sent, and the subscription goes on.
 
-Unconfirmed: whether every model reports `UTCDateTime` in UTC while
-daylight saving time is in force, rather than shifted by the hour of
-daylight saving time; the offset kept dates the tokens by the clock the
-device checks them against either way. A reading of the clock of a few
-models on both sides of a change of time would confirm it.
+Some firmware (C200 hardware 3 on 1.4.5, C120 on 1.4.3 and 1.9.1) refuses
+every `SetSystemDateAndTime` from 1 February 00:00 UTC, whatever the daylight
+saving flag and the hour sent, and did so two years in a row; the Tapo app
+does not set the clock this way. Unconfirmed: that the refusal ends on
+1 March; a setting tried on both sides of that date would confirm it.
+
+`UTCDateTime` stays in UTC while daylight saving time is in force: a C210 read
+in June was right, 1.3 s late, and so were several cameras read in May, whether
+their `LocalDateTime` followed daylight saving time or not. Unconfirmed: that
+every model does so. The offset kept would still date the tokens by the clock
+the device checks them against, but the time synchronisation option would set
+the clock of a model that shifts it at every turn, during daylight saving time.
+A reading of the clock of other models in summer would confirm it.
 
 ### Locating the event service
 
@@ -715,9 +720,10 @@ and a new one is created once the device itself answers.
   (`TapoKasaOnvifSubscriptionError`: a fault or an error status, a spent
   lifetime, or the ten failures of step 6), since a pull was last answered on
   a subscription that was 30 s old at least (`_SETTLED`), or since the
-  integration set the clock of the device (`async_setting_clock`), is followed
+  integration set the clock of the device (`async_set_clock`), is followed
   at once by a new subscription, with a new client that reads the device clock
-  again. No subscription is created while the clock is set: one refused
+  again. A clock only read and left alone does not count as set. No
+  subscription is created while the clock is read and set: one refused
   meanwhile, since the device may move its clock before it answers, is
   replaced as soon as the setting ends. Such a refusal or loss is logged at
   debug level only ("Subscribing to the events of %s again at once: %s"): it

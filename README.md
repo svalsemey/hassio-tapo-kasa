@@ -208,7 +208,7 @@ A battery camera can take half an hour to be offered. If a camera is still missi
 
 In **Settings → Devices & services → Tapo / Kasa**, select **⚙ Configure** next to a smart hub, or next to a camera or doorbell that has its [camera account](#camera-account):
 
-- **Synchronize the clock**: Home Assistant sets the clock of the device every hour. This is for a device kept off the internet.
+- **Synchronize the clock**: Home Assistant checks the clock of the device every hour and sets it when it is off. This is for a device kept off the internet.
 
 More in the [options of the user guide](docs/guide/configuration.md#options).
 

@@ -1095,7 +1095,7 @@
           "time_sync": "Synchroniser l'horloge"
         },
         "data_description": {
-          "time_sync": "Règle l'horloge de l'appareil toutes les heures. Utile pour un appareil tenu à l'écart d'Internet."
+          "time_sync": "Vérifie l'horloge de l'appareil toutes les heures et la règle si elle n'est plus à l'heure. Utile pour un appareil tenu à l'écart d'Internet."
         }
       }
     },

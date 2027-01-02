@@ -1095,7 +1095,7 @@
           "time_sync": "Sincronizar o relógio"
         },
         "data_description": {
-          "time_sync": "Acerta o relógio do dispositivo de hora a hora. Útil para um dispositivo mantido sem acesso à internet."
+          "time_sync": "Verifica o relógio do dispositivo de hora a hora e acerta-o se não estiver certo. Útil para um dispositivo mantido sem acesso à internet."
         }
       }
     },

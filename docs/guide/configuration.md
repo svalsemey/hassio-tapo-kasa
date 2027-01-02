@@ -325,17 +325,22 @@ One option (**Settings → Devices & services → Tapo / Kasa → ⚙ Configure*
 offered to the entries of cameras and doorbells and to the entries of smart
 hubs (H100, H110, KH100):
 
-- **Synchronize the clock** (off by default): sets the clock of the device
-  to the time of Home Assistant when the entry is set up, then every hour,
-  for a device that is kept off the internet and cannot reach a time server.
-  The clock is also set as soon as the device answers again after it was out
-  of reach, since it may have lost its clock with its power. After a cut of a few
-  seconds, which Home Assistant may not notice, it is set within the hour. When
-  the device does not take the time, Home Assistant tries again after 1 minute,
-  then less and less often, up to every hour.
+- **Synchronize the clock** (off by default): keeps the clock of the device
+  on the time of Home Assistant, for a device that is kept off the internet
+  and cannot reach a time server. Leave it off for a device that reaches the
+  internet, which takes the time by itself.
+  The clock is checked when the entry is set up, then every hour, and set when
+  it is more than 5 seconds off. It is also checked as soon as the device
+  answers again after it was out of reach, since it may have lost its clock
+  with its power. After a cut of a few seconds, which Home Assistant may not
+  notice, it is checked within the hour. When the device does not take the
+  time, Home Assistant tries again after 1 minute, then less and less often,
+  up to every hour.
   A camera or doorbell takes the time through ONVIF, which is why it needs
-  the camera account, and keeps its time zone and daylight saving setting. A
-  smart hub takes the time directly, with the offset from UTC and the time
+  the camera account, and keeps its time zone. Some cameras stop applying
+  summer time once their clock is set, until they restart (see
+  [Sirens, clock and speaker](troubleshooting.md#sirens-clock-and-speaker)).
+  A smart hub takes the time directly, with the offset from UTC and the time
   zone it last reported.
 
 The entry is reloaded when the option changes. A camera or doorbell needs its
@@ -343,8 +348,8 @@ camera account for it: without it, **Configure** only tells so.
 The account is added with **Reconfigure**, except on a battery powered
 camera or doorbell, which takes none. An entry whose camera account is
 removed loses its option. The entries of chimes and camera hubs have no
-options. A *Synchronize clock* button sets the clock once, whatever the
-option says (see [Buttons](entities.md#buttons)).
+options. A *Synchronize clock* button sets the clock once, even when it is
+right, whatever the option says (see [Buttons](entities.md#buttons)).
 
 Details: [setting the clock of a camera](../devices/cameras/system.md#setting-the-clock),
 [the clock of a smart hub](../devices/cameras/system.md#chime-and-hubs),

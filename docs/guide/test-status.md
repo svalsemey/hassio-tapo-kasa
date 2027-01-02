@@ -244,11 +244,12 @@ details.
   does not answer Home Assistant. The simulated devices do. A press while the
   other entities of the doorbell are unavailable would confirm it.
   Details: [how the integration receives rings](../protocols/events.md#how-the-integration-receives-rings).
-- Unconfirmed: that a clock set in UTC shows the right local time during
-  daylight saving time on every model and firmware. A C225 on firmware
-  1.0.17 shows the right time that way, while a C200 on firmware 1.4.2 was
-  seen right only with one hour more. A clock set in summer and read back
-  with the *Device time* sensor would confirm it.
+- Unconfirmed: which cameras stop applying daylight saving time once their
+  clock is set, until they restart. A C200 (hardware 3.0) does on firmware
+  1.3.15 and 1.4.2, and a C200 (hardware 5.0) on 1.2.3 probably does; a C225
+  on 1.0.17 and a C320WS show the right time, but another C320WS may not. The
+  time written on the picture before and after a press of *Synchronize clock*
+  in summer, and the diagnostics downloaded after it, would tell.
   Details: [setting the clock](../devices/cameras/system.md#setting-the-clock).
 - Unconfirmed: whether a smart hub answers the reads of several paired
   devices in one request: the integration tries, and asks for each device
@@ -380,5 +381,5 @@ log, and attach both to your report (see
 - press a doorbell, then download the diagnostics of its entry at once, so
   that its last alarm shows how it reports a press;
 - press *Synchronize clock* on a camera or doorbell during daylight saving
-  time, and compare its *Device time* sensor with the time of Home
-  Assistant.
+  time, and compare the time written on its picture with the time of Home
+  Assistant before and after.

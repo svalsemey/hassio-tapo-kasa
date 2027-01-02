@@ -205,8 +205,8 @@ and [reactions of the device layer](../protocols/requests.md#device-layer-reacti
   time.
 - The firmware entity asks the device to check for new firmware once a day,
   and on demand. With the *Synchronize the clock* option, the clock of the
-  device is set every hour, and as soon as the device answers again after it
-  was out of reach.
+  device is checked every hour, and as soon as the device answers again after
+  it was out of reach, and set when it is off.
 
 Details: [firmware of a camera](../devices/cameras/system.md#firmware),
 [firmware of a hub and of its devices](../devices/hubs.md#firmware-of-the-hub-and-of-its-children)

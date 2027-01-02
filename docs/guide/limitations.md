@@ -353,8 +353,13 @@ The integration does not offer the following features and options:
   learned when the device is identified, and learned again after a firmware
   update changes it.
 - Hour offsets for the clock synchronisation: the clock is set in UTC and
-  the device applies its own time zone and daylight saving setting, which
-  the *Time zone* entity sets.
+  the device applies its own time zone, which the *Time zone* entity sets,
+  and its own daylight saving rule. A C200 was seen to stop applying that
+  rule once its clock is set, until it restarts: the time it shows is then
+  one hour late in summer, while its events and recordings stay right. A
+  camera kept off the internet that loses its clock when it restarts is set
+  again at once, and stays one hour late. An offset would show the right time
+  but date the events and recordings wrongly.
 - A polling interval option (see
   [Refresh on your own schedule](data-updates.md#refresh-on-your-own-schedule)).
 

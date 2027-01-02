@@ -1095,7 +1095,7 @@
           "time_sync": "Óra szinkronizálása"
         },
         "data_description": {
-          "time_sync": "Óránként beállítja az eszköz óráját. Hasznos az internettől elzárt eszközökhöz."
+          "time_sync": "Óránként ellenőrzi az eszköz óráját, és beállítja, ha nem pontos. Hasznos az internettől elzárt eszközökhöz."
         }
       }
     },

@@ -246,7 +246,9 @@ exchange the pull timeout plus its own 10 s. A pull the device closes without
 answering (the server disconnects before any response) is returned as no answer
 at all, which leaves the subscription as it was (`async_pull` returns `None`).
 The time it lasted tells the two cases apart: closed in less than 2 s
-(`_HELD`), the pull was refused; later, it was held and brought nothing.
+(`_HELD`), the pull was refused; later, it was held and brought nothing. A
+device that serves no pull at all is told to the user after a while (see
+[How the integration subscribes](#how-the-integration-subscribes)).
 
 **Renew.**
 
@@ -318,13 +320,13 @@ states the device only sends again (see
 | Answer | Meaning | Integration (`parse_answer`) |
 |---|---|---|
 | HTTP 401 | Refused credentials | `TapoKasaAuthError` |
-| SOAP fault whose code, subcode or reason contains `auth`, `invalidsecurity` or `failedcheck` (`ter:NotAuthorized`, `wsse:FailedAuthentication`, `wsse:InvalidSecurity`, `wsse:FailedCheck`, "Sender not Authorized") | Refused token: wrong account, or a `Created` too far from the device clock | `TapoKasaAuthError` |
+| SOAP fault whose code, subcode or reason contains `auth`, `invalidsecurity` or `failedcheck` (`ter:NotAuthorized`, `wsse:FailedAuthentication`, `wsse:InvalidSecurity`, `wsse:FailedCheck`, "Sender not Authorized") | Refused token: wrong account, or a `Created` too far from the device clock. Two C216, on firmware 1.3.1 and 1.3.2, answer `ter:NotAuthorized` to the right account as well, whatever the form of the token and even after a restart, while their RTSP service accepts it | `TapoKasaAuthError` |
 | Fault or error status on a pull or a renewal (`wsrf-rw:ResourceUnknownFault` "Subscription not found"; an HTTP 400 with `ter:InvalidArgVal` from a TC55 asked to renew a subscription it lost at a restart) | The subscription expired, the device restarted, or the slot was reclaimed; on a C260, another client cancelled its own subscription just before | `TapoKasaOnvifSubscriptionError`; the subscription is forgotten |
 | Fault or error status on an unsubscription | Same causes | Logged at debug level, not sent again: the device drops the subscription when its lifetime is spent |
 | Fault or error status on a synchronization point | Refused request; the subscription still works | `TapoKasaResponseError`, logged at debug level; the subscription is kept |
-| No answer to a pull, the device closing the connection without a response in less than 2 s | Refused pull: another subscription is alive on a device that shares its messages out, or a connection the network cut | No error: the pull is sent again after 1 s. Runs of refusals that last are reported (see [Another client](#another-client)) |
+| No answer to a pull, the device closing the connection without a response in less than 2 s | Refused pull: another subscription is alive on a device that shares its messages out, a connection the network cut, or firmware that closes its pulls (see [Behaviour and quirks](#behaviour-and-quirks)) | No error: the pull is sent again after 1 s. Runs of refusals that last are reported (see [Another client](#another-client)), and so are 300 s without any pull answered |
 | No answer to a pull at all, 10 s after the end of its wait | Another subscription is alive on a device that shares its messages out, or an answer the network lost | `TapoKasaTimeoutError`: the subscription is renewed after 5 s, then pulled again. Those that keep coming are reported like the refusals |
-| No answer to a pull, the device closing the connection without a response after 2 s or more | A held pull that brought nothing, cut by the firmware | No error: the pull is sent again after 1 s |
+| No answer to a pull, the device closing the connection without a response after 2 s or more | A held pull that brought nothing, cut by the firmware | No error: the pull is sent again after 1 s. 300 s without any pull answered are reported |
 | Fault on another request (`ter:ActionNotSupported`, `ter:InvalidArgVal`) | Refused request | `TapoKasaResponseError` |
 | Body that is not a SOAP envelope, or not the expected response element | Unexpected | `TapoKasaResponseError` |
 
@@ -521,6 +523,18 @@ confirm them.
   pulls again (see
   [How the integration subscribes](#how-the-integration-subscribes)).
   Unconfirmed: the models other than the C210 and the C260 that do so.
+- **Every pull closed.** A C230 (hardware 1, firmware 1.9.1) serves the
+  creation, the renewals and the synchronization point, but closes every pull at
+  once without an answer, whether 1, 5, 10 or 30 s are asked. A restart changes
+  nothing. A C220 (hardware 1, firmware 1.4.4) closes the pulls the same way
+  while it has nothing to tell, and answers the one sent when a detection waits.
+  The wait asked may matter too: a C110 (firmware 1.5), beside another client,
+  closed the pulls that asked for 10 s and served those of 5 s. The integration
+  goes on pulling, and tells the user after 300 s (see
+  [How the integration subscribes](#how-the-integration-subscribes)).
+  Unconfirmed: whether that C230, and that C110 asked for 20 s, answer when a
+  detection waits; the `events` block of their diagnostics, downloaded after
+  somebody walked by, would tell (`answered`).
 - **One request per connection.** A C260 (firmware 1.4.3) answers every
   request with `Connection: keep-alive`, does not close the connection, then
   closes it without an answer, in 0.03 to 0.08 s, as soon as another request
@@ -690,7 +704,8 @@ and a new one is created once the device itself answers.
 
 4. Hand the events of an answer to the listeners, then mark the events as
    working. A pull the device closed without answering is no failure and
-   does not tell that the events work.
+   does not tell that the events work. It is reported, once per subscription,
+   when no pull was answered for long enough (see the failures below).
 5. Wait 1 s (`_IDLE_PAUSE`) before the next pull, unless this one started or
    ended a detection. A device that answers at once instead of holding the
    pull, that refuses it, or that repeats a detection for as long as it
@@ -748,6 +763,25 @@ and a new one is created once the device itself answers.
   counts. A device that refused every renewal would so get a new subscription
   about once a minute, its sensors staying available. Unconfirmed: whether any
   does.
+- A device that closes every pull raises no error, and renews its subscription
+  all along. It is reported (`_async_report_closed`) at the first pull closed
+  once the subscription is 300 s old (`_CLOSED_DELAY`), at once or after a wait,
+  when none was answered since the setup or since the events last failed: the
+  same warning as for a failure, "Events of %s are not received: the device
+  closes every request without an answer", and the repair issue below. The
+  subscription is kept, and the device is asked neither more nor less than
+  before: one that only answers when it detects something is so heard as soon as
+  it does. The delay leaves room for what has the pulls refused on a device that
+  works: a subscription the entry left behind, for up to 120 s, then the longest
+  run of refusals measured beside another client, 66 in a row, one to two
+  minutes long. Once the events work, closed pulls are never reported, whatever
+  their number, since some devices close every idle one. That holds on a
+  subscription replaced at once too (see the first item of this list): one of
+  those devices would otherwise be reported after each quick restart while
+  nothing moves. A device that stops serving the pulls for good once the events
+  work is therefore only told after a failure that is reported, or once its entry
+  is set up again, which a new firmware does by itself (see
+  [After a change or a new firmware](../guide/data-updates.md#after-a-change-or-a-new-firmware)).
 - The subscription given up is not cancelled: the device drops it once its
   lifetime is spent (see the `Unsubscribe` request in
   [Subscription lifecycle](#subscription-lifecycle)).
@@ -760,8 +794,14 @@ and a new one is created once the device itself answers.
   raised (warning, not fixable), with the translation key that explains the
   last failure: `onvif_auth` (refused camera account), `onvif_unsupported` (no
   event service), `onvif_unreachable` (connection failure), `onvif_failed`
-  (anything else, a device that renews the subscription and answers no pull
-  included). A connection failure met while the root coordinator does not
+  (anything else, a device that renews the subscription and leaves its pulls
+  without an answer included). A device that closes every pull raises the same
+  issue, with the key `onvif_closed`, as soon as it is reported; what the
+  subscription fails with afterwards has to last 120 s anew to replace that
+  key. The text of `onvif_auth` leads to the account first, then to the
+  firmware: the form that reconfigures the camera account opens the *SD stream*
+  with it over RTSP, so that an account it accepts is the right one. A
+  connection failure met while the root coordinator does not
   reach the device either neither raises it nor changes it, and starts the 120
   s again: the outage is that of the whole device, which `device_unreachable`
   reports once it lasts. The refreshes missed one at a time do not start them
@@ -803,9 +843,10 @@ device shared with another client stays available (see
 
 **State** (`state`, `TapoKasaEventState`). The diagnostics of the entry show it
 as their `events` block: whether the events work, the failures in a row, the
-messages received, the pulls refused and the pulls and renewals never answered
-since the setup of the entry, the signs of another client met within the last
-900 s, up to ten (forgotten when the events stop working), and whether that
+pulls answered, the messages received, the pulls refused and the pulls and
+renewals never answered since the setup of the entry, the signs of another
+client met within the last 900 s, up to ten (forgotten when the events stop
+working), and whether that
 client is reported, the detections the device is known to repeat and the number
 of ends by silence (see
 [diagnostics](../integration/architecture.md#diagnostics)).
@@ -874,7 +915,9 @@ signs (`_async_follow`, `_async_set_shared`, `_Contention`):
   independent of `onvif_unavailable_<entry_id>`: both may show together.
 - A camera that shows fewer than ten signs in a quarter of an hour is not
   reported, and nor is one that refuses every pull for as long as the other
-  client is there, since no pull waits then (the longest run measured is 66). One
+  client is there, since no pull waits then (the longest run measured is 66).
+  When none was answered since the events last failed, `onvif_closed` tells it
+  after 300 s instead, and its text leads to the other client as well. One
   that repeats a detection meanwhile is reported later, for the same reason: when
   somebody stays in view for an hour, the report only comes after that hour. A
   client that ends the subscription of the integration every three or four
@@ -1512,6 +1555,8 @@ Durations and times: `duration(120)` is `PT120S`; `zulu` writes
 - Which firmware other than that of the C325WB leaves a vehicle or pet
   detection without its end, and which models other than the C210 and the
   C260 close a held pull without answering.
+- Which models other than the C230 close every pull, and which ones other than
+  the C220 close the idle ones only.
 - Which models other than the C260 give each message to one subscription
   only, or repeat a detection while it lasts, and how a camera gives the
   turns to its subscriptions.

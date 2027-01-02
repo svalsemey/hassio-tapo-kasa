@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detecties van {name} worden niet ontvangen",
-      "description": "{name} weigert het camera-account, waardoor de detecties niet worden ontvangen. Controleer het camera-account in de Tapo-app en configureer de integratie daarna opnieuw met dezelfde gebruikersnaam en hetzelfde wachtwoord."
+      "description": "{name} weigert het camera-account, waardoor de detecties niet worden ontvangen.\n\n1. Open in de Tapo-app de instellingen van {name}, ga naar **Geavanceerde instellingen > Camera-account** en controleer de gebruikersnaam en het wachtwoord.\n2. Configureer {name} in Home Assistant opnieuw met dezelfde gebruikersnaam en hetzelfde wachtwoord.\n3. Worden ze geaccepteerd, maar is dit probleem er tien minuten later nog steeds, dan klopt het account. Werk de firmware van {name} bij in de Tapo-app: sommige versies weigeren het juiste account.\n\nWordt er geen nieuwere versie aangeboden, wacht dan op de volgende. Dit probleem verdwijnt zodra de detecties weer worden ontvangen."
     },
     "onvif_unsupported": {
       "title": "Detecties van {name} worden niet ontvangen",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detecties van {name} worden niet ontvangen",
       "description": "{name} blijft het abonnement op zijn detecties weigeren. Herstart het apparaat. Home Assistant blijft het proberen en dit probleem verdwijnt zodra de detecties weer worden ontvangen."
+    },
+    "onvif_closed": {
+      "title": "Detecties van {name} worden niet ontvangen",
+      "description": "{name} sluit elk verzoek om zijn detecties af zonder te antwoorden, waardoor de detectiesensoren niet beschikbaar blijven.\n\n1. Schakel **Privacymodus** uit, schakel **Bewegingsdetectie** in en loop daarna langs {name}. Sommige camera's antwoorden alleen als er iets beweegt.\n2. Zoek naar een andere Home Assistant, een andere integratie, een videorecorder of een bewakingsapp die met {name} is verbonden, en houd er maar één over.\n3. Herstart {name} en werk de firmware bij in de Tapo-app.\n\nVerandert er niets, dan is de firmware de waarschijnlijke oorzaak: wacht op de volgende versie of schakel hier de detectiesensoren van {name} uit.\n\nDit probleem verdwijnt zodra {name} weer antwoordt."
     },
     "onvif_shared": {
       "title": "Sommige detecties van {name} kunnen ontbreken",

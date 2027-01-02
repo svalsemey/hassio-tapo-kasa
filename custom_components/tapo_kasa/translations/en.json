@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detections of {name} are not received",
-      "description": "{name} refuses the camera account, so its detections are not received. Check the camera account in the Tapo app, then reconfigure the integration with the same user name and password."
+      "description": "{name} refuses the camera account, so its detections are not received.\n\n1. In the Tapo app, open the settings of {name}, then **Advanced settings > Camera account**, and check the username and the password.\n2. In Home Assistant, reconfigure {name} with the same username and password.\n3. If they are accepted but this issue is still there ten minutes later, the account is right. Update the firmware of {name} in the Tapo app: some versions refuse the right account.\n\nIf no newer version is offered, wait for the next one. This issue disappears once the detections are received again."
     },
     "onvif_unsupported": {
       "title": "Detections of {name} are not received",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detections of {name} are not received",
       "description": "{name} keeps refusing the subscription to its detections. Restart the device. Home Assistant keeps trying and this issue disappears once the detections are received again."
+    },
+    "onvif_closed": {
+      "title": "Detections of {name} are not received",
+      "description": "{name} closes every request for its detections without an answer, so its detection sensors stay unavailable.\n\n1. Turn off **Privacy mode**, turn on **Motion detection**, then walk in front of {name}. Some cameras only answer when something moves.\n2. Look for another Home Assistant, integration, video recorder or monitoring app connected to {name}, and keep only one of them.\n3. Restart {name} and update its firmware in the Tapo app.\n\nIf nothing changes, its firmware is the likely cause: wait for the next version, or disable the detection sensors of {name} here.\n\nThis issue disappears once {name} answers again."
     },
     "onvif_shared": {
       "title": "Some detections of {name} may be missed",

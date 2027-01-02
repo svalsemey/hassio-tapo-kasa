@@ -135,7 +135,8 @@ _PRODUCT_EXCEPTIONS: Final = {
 # camera account is the one of a camera or doorbell on mains power alone. The
 # form of the TP-Link password also tells why this account comes first and which
 # setting of the Tapo app lets Home Assistant in, the form of the camera account
-# where to create it, and the step before an older login what is at stake.
+# where to create it, the step before an older login what is at stake, and the
+# repair issue of a refused camera account what to do when it is the right one.
 _ACCOUNT_WORDS: Final = {
     ("config", "error", "invalid_auth"): ("TP-Link account", "camera account"),
     ("config", "error", "invalid_stream_auth"): (
@@ -191,6 +192,12 @@ _ACCOUNT_WORDS: Final = {
         "not the one of your TP-Link account",
     ),
     ("issues", "login_scheme", "description"): ("your TP-Link account",),
+    ("issues", "onvif_auth", "description"): (
+        "refuses the camera account",
+        "**Advanced settings > Camera account**",
+        "If they are accepted",
+        "the account is right. Update the firmware",
+    ),
 }
 
 # Names that every language writes as English does.
@@ -654,7 +661,8 @@ def _raised_issues() -> dict[str, set[frozenset[str]]]:
     The issues of a device are raised through async_raise_issue, which adds
     the name of the device to the placeholders of the call. The issues of
     the events of an entry are created with the key that explains the last
-    failure of the client, or with the one of another client of the device.
+    failure of the client, with the one of a device that closes every pull, or
+    with the one of another client of the device.
     """
     raised: dict[str, set[frozenset[str]]] = defaultdict(set)
     arguments = set(signature(async_raise_issue).parameters)
@@ -681,7 +689,11 @@ def _raised_issues() -> dict[str, set[frozenset[str]]]:
                     _keyword(call, "translation_placeholders")
                 )
                 assert placeholders_of_events is not None
-                for key in {*map(events._issue_key, _errors()), events._SHARED_ISSUE}:
+                for key in {
+                    *map(events._issue_key, _errors()),
+                    events._CLOSED_ISSUE,
+                    events._SHARED_ISSUE,
+                }:
                     raised[key].add(placeholders_of_events)
     return raised
 

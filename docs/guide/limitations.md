@@ -61,6 +61,16 @@ confirmed yet are listed in
   arrive late, are missed or end late, and a repair issue tells it (see
   [Detections](troubleshooting.md#detections)). After a power cut, Home
   Assistant itself can count as another receiver for up to 2 minutes.
+- The firmware of some cameras keeps their detections from Home Assistant: a
+  C230 (hardware 1) on 1.9.1 closes every request for them, and two C216 on
+  1.3.1 and 1.3.2 refuse the right camera account for them. Their detection
+  sensors stay unavailable, and a repair issue tells why.
+- A camera that answered the requests for its detections, then closes all of
+  them while it still accepts Home Assistant, is not told: its sensors stay
+  available without detecting anything, even after a quick restart of the camera.
+  Reload its entry (**⋮ → Reload**) when in doubt: the repair issue then shows
+  after five minutes. A new firmware needs no such step, since Home Assistant
+  then reloads the entry by itself.
 - A detection sensor follows at most 16 lenses and rules of its device
   detecting at once, far more than a camera has: beyond that, the one that
   reported a detection the longest ago is forgotten, and the sensor can turn
@@ -86,6 +96,7 @@ Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-tr
 [recording view](../protocols/media.md#recording-view),
 [detection events](../devices/cameras/detection.md#detection-events),
 [another client of the detections](../protocols/events.md#another-client),
+[detections never received](../protocols/events.md#behaviour-and-quirks),
 [presets](../devices/cameras/ptz.md#presets),
 [battery devices](../devices/cameras/power.md#integration-behaviour) and
 [downgrade protection](../protocols/camera-channel.md#downgrade-protection).

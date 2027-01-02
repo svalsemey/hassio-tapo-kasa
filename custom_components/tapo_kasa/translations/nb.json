@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Deteksjoner fra {name} mottas ikke",
-      "description": "{name} avviser kamerakontoen, så deteksjonene mottas ikke. Kontroller kamerakontoen i Tapo-appen, og konfigurer deretter integrasjonen på nytt med samme brukernavn og passord."
+      "description": "{name} avviser kamerakontoen, så deteksjonene mottas ikke.\n\n1. Åpne innstillingene for {name} i Tapo-appen, deretter **Avanserte innstillinger > Kamerakonto**, og kontroller brukernavnet og passordet.\n2. Konfigurer {name} på nytt i Home Assistant med samme brukernavn og passord.\n3. Hvis de godtas, men dette problemet fortsatt er der ti minutter senere, er kontoen riktig. Oppdater fastvaren til {name} i Tapo-appen: Noen versjoner avviser den riktige kontoen.\n\nHvis det ikke tilbys en nyere versjon, venter du på den neste. Dette problemet forsvinner når deteksjonene mottas igjen."
     },
     "onvif_unsupported": {
       "title": "Deteksjoner fra {name} mottas ikke",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Deteksjoner fra {name} mottas ikke",
       "description": "{name} fortsetter å avvise abonnementet på deteksjonene sine. Start enheten på nytt. Home Assistant fortsetter å prøve, og dette problemet forsvinner når deteksjonene mottas igjen."
+    },
+    "onvif_closed": {
+      "title": "Deteksjoner fra {name} mottas ikke",
+      "description": "{name} lukker hver forespørsel om deteksjonene sine uten å svare, så deteksjonssensorene forblir utilgjengelige.\n\n1. Slå av **Personvernmodus**, slå på **Bevegelsesdeteksjon**, og gå deretter forbi {name}. Noen kameraer svarer bare når noe beveger seg.\n2. Se etter en annen Home Assistant, en annen integrasjon, en videoopptaker eller en overvåkingsapp som er koblet til {name}, og behold bare én av dem.\n3. Start {name} på nytt, og oppdater fastvaren i Tapo-appen.\n\nHvis ingenting endrer seg, er fastvaren den sannsynlige årsaken: Vent på neste versjon, eller deaktiver deteksjonssensorene for {name} her.\n\nDette problemet forsvinner så snart {name} svarer igjen."
     },
     "onvif_shared": {
       "title": "Noen deteksjoner fra {name} kan gå tapt",

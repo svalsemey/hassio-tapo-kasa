@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detekce ze zařízení {name} nepřicházejí",
-      "description": "Zařízení {name} odmítá účet kamery, takže jeho detekce nepřicházejí. Zkontrolujte účet kamery v aplikaci Tapo a poté integraci přenastavte se stejným uživatelským jménem a heslem."
+      "description": "Zařízení {name} odmítá účet kamery, takže jeho detekce nepřicházejí.\n\n1. V aplikaci Tapo otevřete nastavení zařízení {name}, poté **Pokročilé nastavení > Účet kamery** a zkontrolujte uživatelské jméno a heslo.\n2. V Home Assistantu přenastavte zařízení {name} se stejným uživatelským jménem a heslem.\n3. Pokud jsou přijaty, ale tento problém trvá i po deseti minutách, účet je správný. Aktualizujte firmware zařízení {name} v aplikaci Tapo: některé verze odmítají i správný účet.\n\nPokud není k dispozici novější verze, počkejte na další. Tento problém zmizí, jakmile detekce opět začnou přicházet."
     },
     "onvif_unsupported": {
       "title": "Detekce ze zařízení {name} nepřicházejí",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detekce ze zařízení {name} nepřicházejí",
       "description": "Zařízení {name} opakovaně odmítá odběr svých detekcí. Restartujte zařízení. Home Assistant to zkouší dál a tento problém zmizí, jakmile detekce opět začnou přicházet."
+    },
+    "onvif_closed": {
+      "title": "Detekce ze zařízení {name} nepřicházejí",
+      "description": "Zařízení {name} ukončuje každý požadavek na své detekce bez odpovědi, takže jeho senzory detekce zůstávají nedostupné.\n\n1. Vypněte **Režim soukromí**, zapněte **Detekce pohybu** a poté se projděte před zařízením {name}. Některé kamery odpovídají, jen když se něco pohybuje.\n2. Vyhledejte jiný Home Assistant, jinou integraci, videorekordér nebo monitorovací aplikaci, které se připojují k zařízení {name}, a ponechte jen jedno z nich.\n3. Restartujte zařízení {name} a aktualizujte jeho firmware v aplikaci Tapo.\n\nPokud se nic nezmění, příčinou je pravděpodobně jeho firmware: počkejte na další verzi, nebo zde zakažte senzory detekce zařízení {name}.\n\nTento problém zmizí, jakmile zařízení {name} opět odpoví."
     },
     "onvif_shared": {
       "title": "Některé detekce ze zařízení {name} mohou chybět",

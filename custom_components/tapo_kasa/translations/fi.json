@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Laitteen {name} havaintoja ei vastaanoteta",
-      "description": "{name} hylkää kameratilin, joten sen havaintoja ei vastaanoteta. Tarkista kameratili Tapo-sovelluksessa ja määritä sitten integraatio uudelleen samalla käyttäjätunnuksella ja salasanalla."
+      "description": "{name} hylkää kameratilin, joten sen havaintoja ei vastaanoteta.\n\n1. Avaa Tapo-sovelluksessa laitteen {name} asetukset, sitten **Lisäasetukset > Kameratili**, ja tarkista käyttäjätunnus ja salasana.\n2. Määritä laite {name} uudelleen Home Assistantissa samalla käyttäjätunnuksella ja salasanalla.\n3. Jos ne hyväksytään mutta tämä ongelma on yhä jäljellä kymmenen minuutin kuluttua, tili on oikea. Päivitä laitteen {name} laiteohjelmisto Tapo-sovelluksessa: jotkin versiot hylkäävät oikean tilin.\n\nJos uudempaa versiota ei ole tarjolla, odota seuraavaa. Tämä ongelma häviää, kun havaintoja vastaanotetaan taas."
     },
     "onvif_unsupported": {
       "title": "Laitteen {name} havaintoja ei vastaanoteta",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Laitteen {name} havaintoja ei vastaanoteta",
       "description": "{name} hylkää jatkuvasti havaintojensa tilauksen. Käynnistä laite uudelleen. Home Assistant yrittää edelleen, ja tämä ongelma häviää, kun havaintoja vastaanotetaan taas."
+    },
+    "onvif_closed": {
+      "title": "Laitteen {name} havaintoja ei vastaanoteta",
+      "description": "{name} sulkee jokaisen havaintojaan koskevan pyynnön vastaamatta, joten sen tunnistusanturit pysyvät poissa käytöstä.\n\n1. Poista **Yksityisyystila** käytöstä, ota **Liiketunnistus** käyttöön ja kävele sitten laitteen {name} editse. Jotkin kamerat vastaavat vain, kun jokin liikkuu.\n2. Etsi toinen Home Assistant, toinen integraatio, videotallennin tai valvontasovellus, joka on yhteydessä laitteeseen {name}, ja säilytä niistä vain yksi.\n3. Käynnistä laite {name} uudelleen ja päivitä sen laiteohjelmisto Tapo-sovelluksessa.\n\nJos mikään ei muutu, syynä on todennäköisesti sen laiteohjelmisto: odota seuraavaa versiota tai poista laitteen {name} tunnistusanturit käytöstä täällä.\n\nTämä ongelma häviää heti, kun {name} vastaa taas."
     },
     "onvif_shared": {
       "title": "Osa laitteen {name} havainnoista voi jäädä saamatta",

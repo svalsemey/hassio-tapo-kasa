@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detekteringer fra {name} modtages ikke",
-      "description": "{name} afviser kamerakontoen, så dens detekteringer modtages ikke. Kontrollér kamerakontoen i Tapo-appen, og genkonfigurer derefter integrationen med samme brugernavn og adgangskode."
+      "description": "{name} afviser kamerakontoen, så dens detekteringer modtages ikke.\n\n1. Åbn indstillingerne for {name} i Tapo-appen, derefter **Avancerede indstillinger > Kamerakonto**, og kontrollér brugernavnet og adgangskoden.\n2. Genkonfigurer {name} i Home Assistant med samme brugernavn og adgangskode.\n3. Hvis de accepteres, men dette problem stadig er der ti minutter senere, er kontoen korrekt. Opdater firmwaren til {name} i Tapo-appen: Nogle versioner afviser den korrekte konto.\n\nHvis der ikke tilbydes en nyere version, skal du vente på den næste. Dette problem forsvinder, når detekteringerne modtages igen."
     },
     "onvif_unsupported": {
       "title": "Detekteringer fra {name} modtages ikke",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detekteringer fra {name} modtages ikke",
       "description": "{name} bliver ved med at afvise abonnementet på sine detekteringer. Genstart enheden. Home Assistant bliver ved med at prøve, og dette problem forsvinder, når detekteringerne modtages igen."
+    },
+    "onvif_closed": {
+      "title": "Detekteringer fra {name} modtages ikke",
+      "description": "{name} lukker hver anmodning om sine detekteringer uden at svare, så dens detekteringssensorer forbliver utilgængelige.\n\n1. Slå **Privatlivstilstand** fra, slå **Bevægelsesdetektering** til, og gå derefter forbi {name}. Nogle kameraer svarer kun, når noget bevæger sig.\n2. Led efter en anden Home Assistant, en anden integration, en videooptager eller en overvågningsapp, der er forbundet til {name}, og behold kun én af dem.\n3. Genstart {name}, og opdater dens firmware i Tapo-appen.\n\nHvis intet ændrer sig, er dens firmware den sandsynlige årsag: Vent på den næste version, eller deaktiver detekteringssensorerne for {name} her.\n\nDette problem forsvinder, så snart {name} svarer igen."
     },
     "onvif_shared": {
       "title": "Nogle detekteringer fra {name} kan gå tabt",

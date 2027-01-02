@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Erkennungen von {name} werden nicht empfangen",
-      "description": "{name} lehnt das Kamerakonto ab, daher werden seine Erkennungen nicht empfangen. Überprüfe das Kamerakonto in der Tapo-App und konfiguriere die Integration dann mit demselben Benutzernamen und Passwort neu."
+      "description": "{name} lehnt das Kamerakonto ab, daher werden seine Erkennungen nicht empfangen.\n\n1. Öffne in der Tapo-App die Einstellungen von {name}, dann **Erweiterte Einstellungen > Kamerakonto**, und überprüfe den Benutzernamen und das Passwort.\n2. Konfiguriere {name} in Home Assistant mit demselben Benutzernamen und Passwort neu.\n3. Wenn beides akzeptiert wird, dieses Problem aber zehn Minuten später noch besteht, ist das Konto richtig. Aktualisiere die Firmware von {name} in der Tapo-App: Manche Versionen lehnen das richtige Konto ab.\n\nWenn keine neuere Version angeboten wird, warte auf die nächste. Dieses Problem verschwindet, sobald die Erkennungen wieder empfangen werden."
     },
     "onvif_unsupported": {
       "title": "Erkennungen von {name} werden nicht empfangen",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Erkennungen von {name} werden nicht empfangen",
       "description": "{name} lehnt das Abonnement seiner Erkennungen weiterhin ab. Starte das Gerät neu. Home Assistant versucht es weiter, und dieses Problem verschwindet, sobald die Erkennungen wieder empfangen werden."
+    },
+    "onvif_closed": {
+      "title": "Erkennungen von {name} werden nicht empfangen",
+      "description": "{name} beendet jede Anfrage nach seinen Erkennungen ohne Antwort, daher bleiben seine Erkennungssensoren nicht verfügbar.\n\n1. Schalte den **Privatsphäre-Modus** aus und die **Bewegungserkennung** ein und gehe dann vor {name} vorbei. Manche Kameras antworten nur, wenn sich etwas bewegt.\n2. Suche nach einem anderen Home Assistant, einer anderen Integration, einem Videorekorder oder einer Überwachungs-App mit Verbindung zu {name} und behalte nur eines davon.\n3. Starte {name} neu und aktualisiere seine Firmware in der Tapo-App.\n\nWenn sich nichts ändert, ist wahrscheinlich seine Firmware die Ursache: Warte auf die nächste Version oder deaktiviere hier die Erkennungssensoren von {name}.\n\nDieses Problem verschwindet, sobald {name} wieder antwortet."
     },
     "onvif_shared": {
       "title": "Einige Erkennungen von {name} gehen möglicherweise verloren",

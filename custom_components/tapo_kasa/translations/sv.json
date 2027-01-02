@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detekteringar från {name} tas inte emot",
-      "description": "{name} avvisar kamerakontot, så dess detekteringar tas inte emot. Kontrollera kamerakontot i Tapo-appen och konfigurera sedan om integrationen med samma användarnamn och lösenord."
+      "description": "{name} avvisar kamerakontot, så dess detekteringar tas inte emot.\n\n1. Öppna inställningarna för {name} i Tapo-appen, sedan **Avancerade inställningar > Kamerakonto**, och kontrollera användarnamnet och lösenordet.\n2. Konfigurera om {name} i Home Assistant med samma användarnamn och lösenord.\n3. Om de godtas men det här problemet finns kvar tio minuter senare är kontot rätt. Uppdatera firmware för {name} i Tapo-appen: vissa versioner avvisar rätt konto.\n\nOm ingen nyare version erbjuds väntar du på nästa. Det här problemet försvinner när detekteringarna tas emot igen."
     },
     "onvif_unsupported": {
       "title": "Detekteringar från {name} tas inte emot",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detekteringar från {name} tas inte emot",
       "description": "{name} fortsätter att avvisa prenumerationen på sina detekteringar. Starta om enheten. Home Assistant fortsätter att försöka och det här problemet försvinner när detekteringarna tas emot igen."
+    },
+    "onvif_closed": {
+      "title": "Detekteringar från {name} tas inte emot",
+      "description": "{name} stänger varje begäran om sina detekteringar utan att svara, så dess detekteringssensorer förblir otillgängliga.\n\n1. Stäng av **Sekretessläge**, slå på **Rörelsedetektering** och gå sedan förbi {name}. Vissa kameror svarar bara när något rör sig.\n2. Leta efter en annan Home Assistant, en annan integration, en videoinspelare eller en övervakningsapp som är ansluten till {name}, och behåll bara en av dem.\n3. Starta om {name} och uppdatera dess firmware i Tapo-appen.\n\nOm inget förändras är dess firmware den troliga orsaken: vänta på nästa version eller inaktivera detekteringssensorerna för {name} här.\n\nDet här problemet försvinner så snart {name} svarar igen."
     },
     "onvif_shared": {
       "title": "Vissa detekteringar från {name} kan missas",

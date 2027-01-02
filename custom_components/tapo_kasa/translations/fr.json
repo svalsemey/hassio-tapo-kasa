@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Les détections de {name} ne sont pas reçues",
-      "description": "{name} refuse le compte de la caméra, ses détections ne sont donc pas reçues. Vérifiez le compte de la caméra dans l'application Tapo, puis reconfigurez l'intégration avec le même nom d'utilisateur et le même mot de passe."
+      "description": "{name} refuse le compte de la caméra, ses détections ne sont donc pas reçues.\n\n1. Dans l'application Tapo, ouvrez les paramètres de {name}, puis **Paramètres avancés > Compte de la caméra**, et vérifiez le nom d'utilisateur et le mot de passe.\n2. Dans Home Assistant, reconfigurez {name} avec le même nom d'utilisateur et le même mot de passe.\n3. S'ils sont acceptés mais que ce problème est encore là dix minutes plus tard, le compte est le bon. Mettez à jour le micrologiciel de {name} dans l'application Tapo : certaines versions refusent le bon compte.\n\nSi aucune version plus récente n'est proposée, attendez la suivante. Ce problème disparaît dès que les détections sont de nouveau reçues."
     },
     "onvif_unsupported": {
       "title": "Les détections de {name} ne sont pas reçues",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Les détections de {name} ne sont pas reçues",
       "description": "{name} refuse de façon répétée l'abonnement à ses détections. Redémarrez l'appareil. Home Assistant continue d'essayer et ce problème disparaît dès que les détections sont de nouveau reçues."
+    },
+    "onvif_closed": {
+      "title": "Les détections de {name} ne sont pas reçues",
+      "description": "{name} ferme chaque demande de détections sans y répondre, ses capteurs de détection restent donc indisponibles.\n\n1. Désactivez **Mode confidentialité**, activez **Détection de mouvement**, puis passez devant {name}. Certaines caméras ne répondent que lorsque quelque chose bouge.\n2. Cherchez un autre Home Assistant, une autre intégration, un enregistreur vidéo ou une application de surveillance qui se connecte à {name}, et n'en gardez qu'un seul.\n3. Redémarrez {name} et mettez à jour son micrologiciel dans l'application Tapo.\n\nSi rien ne change, son micrologiciel est probablement en cause : attendez la prochaine version, ou désactivez ici les capteurs de détection de {name}.\n\nCe problème disparaît dès que {name} répond de nouveau."
     },
     "onvif_shared": {
       "title": "Certaines détections de {name} peuvent manquer",

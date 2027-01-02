@@ -27,20 +27,24 @@ and a new one is created once the device answers again.
 
 A pull the device closes without answering, which some firmware does to a pull
 held for long, is sent again after a short pause: it is no failure, and it
-does not tell that the events work. A pull or a renewal that times out or
-loses its connection is followed, after a pause, by a renewal, which tells
-whether the device still serves the subscription. Such failures give the
-subscription up when they go on for more than a minute, and so do many pulls
-the device leaves without an answer although it renews the subscription. Any
-other failure does at once. A new subscription is then created, with a client
-whose clock offset is read again, after a delay that grows with each failure
-in a row, up to ten minutes, or as soon as the device answers its coordinator
-again after an outage. The subscription given up is not cancelled, since some
-cameras then cancel the subscriptions of every client, the webhook of another
-integration included: the device drops it once its lifetime is spent. A pull
-point that refused the connection on the port the device announced, and
-answered on the port of the client, is reached on that port by the clients
-that follow.
+does not tell that the events work. Closed pulls are reported, by a warning
+and the repair issue of the failures, when a subscription lived for minutes
+without any pull answered since the events last failed. The device is pulled
+as before, since some only answer when they detect something.
+
+A pull or a renewal that times out or loses its connection is followed, after
+a pause, by a renewal, which tells whether the device still serves the
+subscription. Such failures give the subscription up when they go on for more
+than a minute, and so do many pulls the device leaves without an answer
+although it renews the subscription. Any other failure does at once. A new
+subscription is then created, with a client whose clock offset is read again,
+after a delay that grows with each failure in a row, up to ten minutes, or as
+soon as the device answers its coordinator again after an outage. The
+subscription given up is not cancelled, since some cameras then cancel the
+subscriptions of every client, the webhook of another integration included:
+the device drops it once its lifetime is spent. A pull point that refused the
+connection on the port the device announced, and answered on the port of the
+client, is reached on that port by the clients that follow.
 
 Some devices give each message to one of their live subscriptions only. In the
 meantime they close the pulls of the others at once, or accept them and never
@@ -112,6 +116,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
 import logging
+from math import inf
 from time import monotonic
 from typing import Any, Final, Never, Protocol
 
@@ -149,6 +154,10 @@ _ISSUE_PREFIX: Final = "onvif_unavailable"
 # Translation key of the repair issue of an entry whose device shares its
 # detections out with another client, and prefix of its identifier.
 _SHARED_ISSUE: Final = "onvif_shared"
+
+# Translation key of the repair issue of an entry whose device closes every pull,
+# which takes the identifier of the failures.
+_CLOSED_ISSUE: Final = "onvif_closed"
 
 # Seconds for which the events keep failing, apart from an outage of the whole
 # device, before the repair issue is raised: a camera whose events start within two
@@ -233,6 +242,11 @@ _UNSERVED_PULLS: Final = 10
 # for new ones without a pause, and nothing would tell it.
 _SETTLED: Final = 30.0
 
+# Seconds a subscription lives without any pull answered before the closed ones are
+# reported. One the entry left behind has the pulls refused for up to two minutes,
+# and so did another client in the longest run measured: this exceeds both together.
+_CLOSED_DELAY: Final = 300.0
+
 # Time after the last creation, renewal or synchronization point of the
 # subscription within which a message marked Initialized repeats a state:
 # the device dates such a message by the second, and the time of the
@@ -286,8 +300,9 @@ class TapoKasaEventState:
     # Whether a pull succeeded on the subscription, and failures in a row.
     available: bool
     failures: int
-    # Messages received, pulls refused, and pulls and renewals never answered
-    # since the setup of the entry.
+    # Pulls answered, messages received, pulls refused, and pulls and renewals
+    # never answered since the setup of the entry.
+    answered: int
     messages: int
     refusals: int
     unanswered: int
@@ -369,6 +384,16 @@ def _issue_key(err: TapoKasaError) -> str:
         case TapoKasaConnectionError():
             return "onvif_unreachable"
     return "onvif_failed"
+
+
+def _renewal_margin(granted: float) -> float:
+    """Return the seconds left under which a subscription is renewed.
+
+    They depend on the lifetime in seconds the device granted to it.
+    """
+    return min(
+        _RENEW_MARGIN, max(granted * _RENEW_PART, PULL_TIMEOUT + 2 * _IDLE_PAUSE)
+    )
 
 
 @callback
@@ -505,6 +530,7 @@ class TapoKasaEventManager:
         return TapoKasaEventState(
             available=self._available,
             failures=self._failures,
+            answered=self._counts["answered"],
             messages=self._counts["messages"],
             refusals=self._counts["refusals"],
             unanswered=self._counts["unanswered"],
@@ -637,21 +663,20 @@ class TapoKasaEventManager:
         A subscription whose lifetime is spent raises at once. A failure of the
         connection is followed by a pause then a renewal, for a little more than a
         minute, and up to ten times while the device renews the subscription. A pull
-        closed without an answer is sent again. The messages of a pull are handed over
-        before the events are told to work again. A pull that neither starts nor ends a
-        detection is followed by a pause. The lifetime granted sets when the
-        subscription is renewed, and from when the signs of another client count.
+        closed without an answer is sent again, and reported once if none was answered
+        for long. The messages of a pull are handed over before the events are told to
+        work again. A pull that starts or ends no detection is followed by a pause. The
+        lifetime granted sets when to renew, and when the signs of another client count.
         """
         async with self._clock:
             await client.async_subscribe()
         created = client.synchronized
         now = dt_util.utcnow()
         granted = ((client.expires or now) - now).total_seconds()
-        margin = min(
-            _RENEW_MARGIN,
-            max(granted * _RENEW_PART, PULL_TIMEOUT + 2 * _IDLE_PAUSE),
-        )
+        margin = _renewal_margin(granted)
         subscribed = monotonic()
+        # Time from which a closed pull is reported, none once it was.
+        deadline = subscribed + _CLOSED_DELAY
         self._contention = _Contention(
             since=subscribed + granted, signs=self._contention.signs
         )
@@ -679,11 +704,7 @@ class TapoKasaEventManager:
                 sent = monotonic()
                 events = await client.async_pull(timeout=timeout)
             except TapoKasaConnectionError as err:
-                self._repeats = dict.fromkeys(self._repeats, 0)
-                self._async_doubt()
-                if isinstance(err, TapoKasaTimeoutError):
-                    self._counts["unanswered"] += 1
-                    self._async_follow(unanswered=True)
+                self._async_lose(err)
                 if failing is None:
                     failing = monotonic()
                     unserved += 1
@@ -709,6 +730,7 @@ class TapoKasaEventManager:
                 waited=lasted >= _WAITED and not events,
             )
             if events is not None:
+                self._counts["answered"] += 1
                 self._retried &= monotonic() - subscribed < _SETTLED
                 self._async_dispatch(
                     events,
@@ -718,9 +740,21 @@ class TapoKasaEventManager:
                     held=held,
                 )
                 self._async_set_working()
+            elif not self._available and monotonic() >= deadline:
+                deadline = inf
+                self._async_report_closed()
             self._async_end_silent()
             if self._repeats.keys() == detecting:
                 await asyncio.sleep(_IDLE_PAUSE)
+
+    @callback
+    def _async_lose(self, err: TapoKasaConnectionError) -> None:
+        """Record a pull or a renewal that failed, which may have lost messages."""
+        self._repeats = dict.fromkeys(self._repeats, 0)
+        self._async_doubt()
+        if isinstance(err, TapoKasaTimeoutError):
+            self._counts["unanswered"] += 1
+            self._async_follow(unanswered=True)
 
     @callback
     def _async_doubt(self) -> None:
@@ -934,6 +968,28 @@ class TapoKasaEventManager:
         )
 
     @callback
+    def _async_report(self, reason: TapoKasaError | str) -> None:
+        """Count a failure of the events and log its reason, as a warning once."""
+        self._failures += 1
+        _LOGGER.log(
+            logging.WARNING if self._failures == 1 else logging.DEBUG,
+            "Events of %s are not received: %s",
+            self.entry.title,
+            reason,
+        )
+
+    @callback
+    def _async_report_closed(self) -> None:
+        """Report a device that closes every pull, and explain it in the repair issue.
+
+        What the subscription fails with afterwards has to last anew before it takes
+        the place of this explanation.
+        """
+        self._async_report("the device closes every request without an answer")
+        self._failing = None
+        self._async_create_issue(_ISSUE_PREFIX, _CLOSED_ISSUE)
+
+    @callback
     def _async_handle_failure(self, err: TapoKasaError) -> float:
         """Report a failure of the subscription; return the delay before a new one.
 
@@ -961,13 +1017,7 @@ class TapoKasaEventManager:
             )
             return 0
         self._async_set_available(False)
-        self._failures += 1
-        _LOGGER.log(
-            logging.WARNING if self._failures == 1 else logging.DEBUG,
-            "Events of %s are not received: %s",
-            self.entry.title,
-            err,
-        )
+        self._async_report(err)
         if not self.root.last_update_success and isinstance(
             err, TapoKasaConnectionError
         ):

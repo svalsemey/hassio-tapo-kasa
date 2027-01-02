@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "I rilevamenti di {name} non vengono ricevuti",
-      "description": "{name} rifiuta l'account della telecamera, quindi i suoi rilevamenti non vengono ricevuti. Verifica l'account della telecamera nell'app Tapo, poi riconfigura l'integrazione con lo stesso nome utente e la stessa password."
+      "description": "{name} rifiuta l'account della telecamera, quindi i suoi rilevamenti non vengono ricevuti.\n\n1. Nell'app Tapo, apri le impostazioni di {name}, poi **Impostazioni avanzate > Account della telecamera**, e verifica il nome utente e la password.\n2. In Home Assistant, riconfigura {name} con lo stesso nome utente e la stessa password.\n3. Se vengono accettati ma questo problema è ancora presente dieci minuti dopo, l'account è corretto. Aggiorna il firmware di {name} nell'app Tapo: alcune versioni rifiutano l'account corretto.\n\nSe non viene proposta una versione più recente, attendi la successiva. Questo problema scompare non appena i rilevamenti vengono di nuovo ricevuti."
     },
     "onvif_unsupported": {
       "title": "I rilevamenti di {name} non vengono ricevuti",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "I rilevamenti di {name} non vengono ricevuti",
       "description": "{name} continua a rifiutare l'iscrizione ai suoi rilevamenti. Riavvia il dispositivo. Home Assistant continua a riprovare e questo problema scompare non appena i rilevamenti vengono di nuovo ricevuti."
+    },
+    "onvif_closed": {
+      "title": "I rilevamenti di {name} non vengono ricevuti",
+      "description": "{name} chiude senza rispondere ogni richiesta dei suoi rilevamenti, quindi i suoi sensori di rilevamento restano non disponibili.\n\n1. Disattiva **Modalità privacy**, attiva **Rilevamento del movimento**, poi passa davanti a {name}. Alcune telecamere rispondono solo quando qualcosa si muove.\n2. Cerca un altro Home Assistant, un'altra integrazione, un videoregistratore o un'app di sorveglianza che si collega a {name}, e tienine solo uno.\n3. Riavvia {name} e aggiorna il suo firmware nell'app Tapo.\n\nSe non cambia nulla, la causa probabile è il suo firmware: attendi la prossima versione oppure disattiva qui i sensori di rilevamento di {name}.\n\nQuesto problema scompare non appena {name} risponde di nuovo."
     },
     "onvif_shared": {
       "title": "Alcuni rilevamenti di {name} potrebbero mancare",

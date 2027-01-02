@@ -995,11 +995,15 @@ of the Tapo app during a pairing would confirm them. The smart-dialect pairing o
   attached; the only entries seen in its child list are sub-GHz devices
   (see [Answers without a list](#answers-without-a-list)). Unconfirmed: the
   child list comes without its list member while a child is being paired.
-- A hub accepts new media sessions slowly, and serves the media of its
-  children one session at a time per client. Unconfirmed: two to four
-  recordings opened in a row were seen to lock the media service of an
-  H200 for minutes, and a pause of about 3 seconds between sessions to
-  avoid it.
+- A hub serves the media of its children one session at a time per client.
+  Unconfirmed: an H500 on firmware 1.3.24 refuses a second media session for
+  the same camera with the HTTP status 503 while one of its recordings is being
+  downloaded.
+- A search of the days with recordings over a long span keeps an H200 busy:
+  it gives up after about 10 s, then answers every search with an empty
+  result for about a minute (see
+  [Days with recordings](../protocols/media.md#days-with-recordings)). Any
+  client can cause it for the others.
 - An H200 stores the recordings of at most 4 Wi-Fi cameras (`max_bound`),
   4 of them recording continuously (`max_24h_record_dev`).
 - A client keeps at most 256 devices of a hub, its children and the
@@ -1157,8 +1161,8 @@ What is available through the hub and what is not:
 | Alarm | Yes, flat | `getAlarmConfig` `{"msg_alarm": {}}` → `{"enabled": "off", "alarm_mode": ["siren", "light"], "light_type": "0", "siren_type": "Alarm 1", "siren_duration": 30, "siren_volume": "5"}`; `getSirenStatus` → `{"status": "off", "time_left": 0}`; `getSirenTypeList`, `getLightTypeList` flat lists. Unconfirmed: a C420 refused an alarm write that used the mode `sound` (code 66507), where it reports its modes as `siren` and `light`. |
 | Last alarm | Yes | `getLastAlarmInfo` with `{"system": {"name": ["last_alarm_info"]}}`. |
 | SD card state | Yes | Unconfirmed: whether it describes the camera's own card or the hub's. |
-| Recordings | Yes | Searched by Unix times only (not by date); see [cameras/storage-and-recordings.md](cameras/storage-and-recordings.md). Unconfirmed: whether the recordings sit on the hub's card or the camera's. |
-| Stills, live view, recordings, speaker | Yes, through the media service of the hub | The hub's media port (8800) with `deviceId` in the request line; see [media](#media-of-a-child). |
+| Recordings | Yes | The days are searched by month, and a day by Unix times only (not by date); see [cameras/storage-and-recordings.md](cameras/storage-and-recordings.md). The C400, C420 and D230 have no card slot: their recordings are on the card of the hub. Unconfirmed: whether a child with a slot of its own records there. |
+| Stills, live view, recordings, speaker | Yes, through the media service of the hub | The hub's media port (8800) with `deviceId` in the request line, or `camera_mac` for the recordings; see [media](#media-of-a-child). |
 | Connection (`getConnectionType`), IP address, daylight saving rule, diagnose mode, automatic firmware upgrade, scheduled reboot | No | The child does not answer them; its signal is in its identity. |
 | `getAlertConfig`, tamper detection | No | The flat alarm read stands in. |
 | Restart, SD card format | Not through the relay | Unconfirmed: whether a paired camera accepts `rebootDevice` relayed. |
@@ -1172,27 +1176,30 @@ with the protocol of the media service of a camera
 
 - The request line names the child and the kind of stream:
   `POST /stream?deviceId=<child device_id>&playerId=<client id>&type=<kind> HTTP/1.1`,
-  where `type` is `sdvod` for stills and recordings (with an empty
-  `start_time`) and `video` for the live view and the speaker.
+  where `type` is `sdvod` for stills (with an empty `start_time`) and `video`
+  for the live view and the speaker.
+- For the recordings and thumbnails on the card of the hub, it is
+  `POST /stream?camera_mac=<MAC>&type=download&playerId=<client id>&media_type=<0 or 2> HTTP/1.1`,
+  with the MAC address of the child as twelve hexadecimal digits in upper
+  case. An H200 on 1.7.7 also accepts a recording asked on a `type=sdvod`
+  connection, but never sends anything there.
 - The header `X-Client-UUID` carries the same client identifier.
 - The login is the digest login of the media service, with the TP-Link
   account of the hub.
 - A connection is bound to the kind of stream of its first request.
 
-An H200 on firmware 1.7.5 serves the recordings on its card with a newer
-request shape: `type=download`, `media_type=0`, a digest login with
-SHA-256 over the whole request target, and a `download` control part
-naming the camera by `dev_id`; see
+An H200 on firmware 1.7.5 also serves the recordings on its card with a
+fuller request: the camera named by `deviceId`, a digest login with SHA-256
+over the whole request target, and a `download` control part naming the
+camera by `dev_id`; see
 [media.md](../protocols/media.md#recordings-stored-on-a-camera-hub). The
-integration sends the shape above to every hub (`_query` and
-`_authorization` of `TapoKasaMediaSession` in
-`custom_components/tapo_kasa/client/media.py`).
+integration asks for a recording or a thumbnail with `type=download` first,
+then with `type=sdvod` when the hub sends nothing, and remembers which one
+brought something; see [media.md](../protocols/media.md#hub-children).
 
 Unconfirmed: on an H200 with firmware 1.7.7, the media session of a paired
 C420 connects but no byte arrives (live view and stills), or stills time
-out, and a recording opened with `download` sends nothing while one opened
-with `playback` streams at real-time speed; captures on that firmware would
-confirm both.
+out; captures on that firmware would confirm it.
 
 ## Refresh constraints of children
 
@@ -1209,8 +1216,8 @@ confirm both.
   delays the reads of the hub.
 - Child lists are paged by 10; a hub with many children costs one request
   per page.
-- Media sessions to children go through the hub, which accepts new sessions
-  slowly; stills of a child wake it like any request.
+- Media sessions to children go through the hub; stills of a child wake it
+  like any request.
 - The hub refuses the same request received twice within one second
   (−40109): identical reads must be at least one second apart.
 - An H200 on firmware 1.7.5 closes its HTTP connection from its side right
@@ -1819,11 +1826,13 @@ restart and SD card format for a camera child (they are offered on the hub
 only). A camera with an entry of its own has all of these on its device.
 
 The recordings of the children are offered in the media browser, the hub
-listing its cameras, each with its days (`custom_components/tapo_kasa/media_source.py`);
+listing its cameras, each with its days, a year of them at a time
+(`custom_components/tapo_kasa/media_source.py`);
 the cameras listed apart are not among them, and a camera whose own entry
 owns its device is browsed under that entry only.
-Stills, recordings and the speaker of a child go through the media service
-of the hub with the child's `device_id` (`TapoKasaMediaSession` in
+Stills and the speaker of a child go through the media service of the hub
+with the child's `device_id`, and its recordings and thumbnails with its MAC
+address first (`TapoKasaMediaSession` in
 `custom_components/tapo_kasa/client/media.py`).
 
 ### Rings
@@ -1943,7 +1952,8 @@ rings it announces through a hub it shares with another doorbell
   parameters it does not take).
 - Whether a hub ever lists a device with a member of another type than
   those of [Malformed entries](#malformed-entries).
-- The lock of the hub media service after two to four recordings in a row.
+- Whether an H500, and an H200 older than 1.6, send the recordings of a child
+  asked by its MAC address, and what a hub answers to a second media session.
 - The read of the ring history and how the tone the hub plays is chosen per
   doorbell.
 - How long a child list comes without its list member during a pairing.
@@ -1951,8 +1961,9 @@ rings it announces through a hub it shares with another doorbell
 - The code the hub answers for a child out of reach.
 - The meaning of `ext_addr`, `short_addr`, `uptime` and `cam_uptime`, and of
   `a_type` and `c_opt` in a child identity.
-- Whether the SD card state and the recordings of a paired camera are those
-  of the hub's card or of the camera's own card.
+- Whether the SD card state of a paired camera is that of the hub's card or
+  of the camera's own card, and where a paired camera with a card slot
+  records.
 - Whether a paired camera accepts a relayed restart or firmware
   installation.
 - The media stalls of hub firmware 1.7.7, and which hub firmware still

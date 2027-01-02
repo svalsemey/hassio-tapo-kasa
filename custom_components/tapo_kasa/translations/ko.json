@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "기기에 녹화가 없습니다"
     },
+    "recordings_none_found": {
+      "message": "허브에 이 카메라의 녹화가 표시되지 않습니다. 다른 앱이 허브를 사용 중이면 1분 후에 다시 시도하세요"
+    },
+    "recordings_none_older": {
+      "message": "허브에 이 카메라의 더 오래된 녹화가 표시되지 않습니다. 다른 앱이 허브를 사용 중이면 1분 후에 다시 시도하세요"
+    },
     "recordings_unknown": {
       "message": "기기에 이 녹화가 더 이상 나열되지 않습니다"
     },

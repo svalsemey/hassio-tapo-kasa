@@ -246,6 +246,82 @@ async def test_browse_hub(
 
 @pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
 @pytest.mark.usefixtures("init_integration")
+async def test_browse_older_days_of_a_hub(
+    hass: HomeAssistant, fake_device: FakeDevice
+) -> None:
+    """Test that the days of a paired camera go on from a folder of the older ones.
+
+    The camera has recordings in March 2026 and, before them, on the last day
+    of 2022 and on the first one of a camera hub.
+    """
+    camera = fake_device.children[HUB_CAMERA_ID]
+    camera.set(
+        "searchDateWithVideo",
+        {
+            "playback": {
+                "search_results": [
+                    {"search_results_0": {"date": text}}
+                    for text in ("20220101", "20221231", "20260310")
+                ]
+            }
+        },
+    )
+
+    pages = [await browse(hass, ENTRY_ID, CHILD)]
+    for _ in range(2):
+        part = pages[-1]["children"][-1]["media_content_id"].rpartition("/")[2]
+        pages.append(await browse(hass, ENTRY_ID, CHILD, part))
+
+    assert [
+        (page["title"], [child["title"] for child in page["children"]])
+        for page in pages
+    ] == [
+        ("Garden camera", ["2026-03-10", "… - 2025-03-31"]),
+        ("… - 2025-03-31", ["2022-12-31", "… - 2022-11-30"]),
+        ("… - 2022-11-30", ["2022-01-01"]),
+    ]
+    assert pages[1]["media_content_id"] == (
+        f"{URI_SCHEME}{DOMAIN}/{ENTRY_ID}/{CHILD}/-20250331"
+    )
+    assert all(child["can_expand"] for page in pages for child in page["children"])
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("init_integration")
+async def test_browse_days_to_come(hass: HomeAssistant) -> None:
+    """Test that days asked up to one in the future go up to the present one."""
+    assert [
+        child["title"]
+        for child in (await browse(hass, ENTRY_ID, CHILD, "-20991231"))["children"]
+    ] == ["2026-03-10", "2026-03-09", "… - 2025-03-31"]
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.parametrize(
+    ("parts", "translation_key"),
+    [
+        pytest.param((), "recordings_none_found", id="camera"),
+        pytest.param(("-20250331",), "recordings_none_older", id="older_days"),
+    ],
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_browse_hub_without_recordings(
+    hass: HomeAssistant,
+    fake_device: FakeDevice,
+    parts: tuple[str, ...],
+    translation_key: str,
+) -> None:
+    """Test that a hub that lists no day is not taken for one that holds nothing."""
+    fake_device.children[HUB_CAMERA_ID].set("searchDateWithVideo", {"playback": {}})
+
+    error = await browse_error(hass, ENTRY_ID, CHILD, *parts)
+
+    assert error.translation_domain == DOMAIN
+    assert error.translation_key == translation_key
+
+
+@pytest.mark.parametrize("fixture_name", [HUB_FIXTURE])
+@pytest.mark.usefixtures("init_integration")
 async def test_browse_hub_camera_names(
     hass: HomeAssistant, device_registry: dr.DeviceRegistry
 ) -> None:
@@ -366,6 +442,8 @@ async def test_browse_without_recording_device(hass: HomeAssistant) -> None:
         ("not an identifier",),
         (ENTRY_ID, ROOT, "2026031"),
         (ENTRY_ID, ROOT, "20261340"),
+        (ENTRY_ID, ROOT, "-20261340"),
+        (ENTRY_ID, ROOT, "-20260310", EIGHT, EIGHT_ONE),
         (ENTRY_ID, ROOT, "20260310", EIGHT),
         (ENTRY_ID, ROOT, "20260310", EIGHT_ONE, EIGHT),
     ],

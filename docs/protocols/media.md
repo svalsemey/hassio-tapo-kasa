@@ -735,8 +735,8 @@ kind changes (`_async_link`).
 | Channel (`_Channel`) | Request member | Hub child `type` | Window | Ends with `finished` |
 |---|---|---|---|---|
 | `_SNAPSHOT` | `download`, `media_type` 3 | `sdvod` | 50 | Yes |
-| `_THUMBNAIL` | `download`, `media_type` 2 | `sdvod` | 50 | Yes |
-| `_DOWNLOAD` | `download`, `media_type` 0 | `sdvod` | 200 | Yes |
+| `_THUMBNAIL` | `download`, `media_type` 2 | `download`, then `sdvod` | 50 | Yes |
+| `_DOWNLOAD` | `download`, `media_type` 0 | `download`, then `sdvod` | 200 | Yes |
 | `_LIVE` | `preview` | `video` | 50 | No |
 | `_TALK` | `talk` | `video` | 500 | No |
 
@@ -826,8 +826,10 @@ recording view searches the day right before every download. Status:
 
 Some devices do not serve `download`:
 
-- On an H200 hub (firmware 1.7.7) `download` is accepted for a paired
-  camera but never sends data, while `playback` works.
+- An H200 hub (firmware 1.7.7) accepts `download` for a paired camera on a
+  connection opened with `type=sdvod`, but never sends data there, while
+  `playback` works. On a connection opened with `type=download` it sends the
+  recording (see [Hub children](#hub-children)).
 - A C100 V2 on 1.3.17 accepts both and never sends data (its recordings are
   only reachable through the vendor's peer-to-peer service).
 
@@ -847,12 +849,9 @@ Some devices do not serve `download`:
 `playback` streams the recording in real time and does not stop at
 `end_time`: it goes on with the following recordings until the client
 closes the connection, so a client cuts it by measuring the duration it
-received. It is the only way to read the recordings of some hubs (see
-above). Status: **Not implemented**; the integration only uses `download`.
-
-Newer camera hub firmware takes another request shape for the recordings it
-stores; see
-[Recordings stored on a camera hub](#recordings-stored-on-a-camera-hub).
+received. A hub serves it on a connection opened with `type=sdvod`: seen for a
+C420 on an H200 on 1.2.18 and for a D230 on an H200 on 1.7.7. Status: **Not
+implemented**; the integration only uses `download`.
 
 ### Live preview
 
@@ -926,7 +925,9 @@ session in `aec` mode; the integration ignores any part it receives there.
 
 A camera or doorbell paired with a camera hub is reached at the hub's
 address, port 8800. The request line names the child and the kind of
-stream:
+stream, in one of two shapes.
+
+**By device id**, for snapshots, live preview and talk:
 
 ```http
 POST /stream?deviceId=0123456789ABCDEF0123456789ABCDEF01234567&playerId=0f1e2d3c-4b5a-4968-8776-655443322110&type=sdvod&start_time= HTTP/1.1
@@ -941,8 +942,24 @@ X-Client-UUID: 0f1e2d3c-4b5a-4968-8776-655443322110
 |---|---|
 | `deviceId` | Device id of the child, as the hub lists it |
 | `playerId` | Client identity (the same UUID as `player_id` and `X-Client-UUID`) |
-| `type` | `sdvod` for snapshots, thumbnails and downloads; `video` for live preview and talk |
+| `type` | `sdvod` for snapshots; `video` for live preview and talk |
 | `start_time` | Present and empty for `sdvod` only |
+
+**By MAC address**, for the recordings and thumbnails the hub keeps:
+
+```http
+POST /stream?camera_mac=020000C0FFEE&type=download&playerId=0f1e2d3c-4b5a-4968-8776-655443322110&media_type=0 HTTP/1.1
+```
+
+| Query member | Value |
+|---|---|
+| `camera_mac` | MAC address of the child: twelve hexadecimal digits in upper case, without separator |
+| `type` | `download` |
+| `playerId` | Client identity, as above |
+| `media_type` | `0`: recording, `2`: thumbnail, as in the request that follows |
+
+The other headers, the login and the `download` request are the same in both
+shapes.
 
 The query is form-encoded (`urlencode`). `X-Client-UUID` is sent only to a
 hub. The digest covers `/stream` without the query. The login uses the hub's
@@ -950,16 +967,39 @@ challenge and the same TP-Link account password. Because the stream kind is
 in the request line, a connection serves one kind only, which is one more
 reason why the integration opens a connection per channel.
 
-This is the shape the integration sends to every hub. Unconfirmed: which hub
-firmware still serves it; an H200 on firmware 1.7.5 serves the recordings it
-stores with the shape below.
+What each shape brings through a hub, an H200 unless another one is named:
+
+| `type` | Request | Result |
+|---|---|---|
+| `download`, by MAC address | `download` | Sends recordings: C400 on hub firmware 1.7.7, D235 on 1.6.1. Sends thumbnails: C400 on 1.7.7 |
+| `download`, by device id | `download` with `dev_id` | Sends recordings: C425 on 1.7.5, C615F on an H500 on 1.3.24 (see [Recordings stored on a camera hub](#recordings-stored-on-a-camera-hub)) |
+| `sdvod`, by device id | `download` | Opens the stream and never sends data: C400 and D230 on 1.7.7 |
+| `sdvod`, by device id | `playback` | Sends the recording in real time: C420 on 1.2.18, D230 on 1.7.7 |
+| `sdvod`, by device id | `download` with `media_type` 3 | Sends a live snapshot: C420 and D230 (hub firmware not known) |
+
+Integration: a recording or a thumbnail is asked with `type=download` first,
+then with `type=sdvod` when the hub sends nothing of it: silence for the 10 s
+limit, an empty stream, a refusal or a closed connection. The type that
+brought something is kept for the session (`_card_stream` in
+`client/media.py`): the next recordings are asked with it first, and the next
+thumbnails with it alone, since a hub is also silent for a recording that has
+no image. A busy code and a refused password are raised at once, and a
+recording that began to arrive is never started again. A child whose MAC
+address is unknown is only asked with `type=sdvod`. Status: **Implemented**.
+
+Unconfirmed: which hub firmware serves the `download` request with
+`type=sdvod`, the shape the integration falls back on; no device was seen to
+send a recording that way. The debug log of a recording played through an
+H200 older than 1.6 would tell.
 
 ### Recordings stored on a camera hub
 
 An H200 on firmware 1.7.5 serves the recordings it keeps (those of its
 paired cameras and those of the Wi-Fi cameras it stores, see
 [storage-and-recordings.md](../devices/cameras/storage-and-recordings.md#wi-fi-cameras-stored-on-an-h200))
-with this shape, on TCP 8800 of the hub.
+on TCP 8800 of the hub. It takes the shape by MAC address of
+[Hub children](#hub-children), and the fuller one below, which names the
+camera by its device id and logs in with SHA-256 alone.
 
 **Request line.** The camera, the kind of transfer and the client are in the
 query:
@@ -974,7 +1014,7 @@ Content-Length: -1
 
 | Query member | Value |
 |---|---|
-| `deviceId` | `device_id` of the camera, as the hub lists it. The Tapo app names the camera by `camera_mac` instead, with its MAC address; the hub accepts either. Unconfirmed: the way the MAC address is written there. |
+| `deviceId` | `device_id` of the camera, as the hub lists it. The Tapo app names the camera by `camera_mac` instead; the hub accepts either. |
 | `type` | `download` |
 | `playerId` | Client identity, the same value as `player_id` in the requests below |
 | `media_type` | `0`: recording |
@@ -985,7 +1025,8 @@ Content-Length: -1
 `upper(hex(SHA-256(password)))` of the TP-Link account; the digest is
 computed with SHA-256 in place of MD5 (RFC 7616), its `Authorization` header
 names `algorithm=SHA-256`, and its `uri`, which HA2 covers, is the whole
-request target, path and query.
+request target, path and query. The MD5 digest over `/stream` alone is
+accepted as well for `type=download` (H200 on 1.7.7).
 
 **Control parts.** The client then sends JSON parts, as in
 [Requests, responses and notifications](#requests-responses-and-notifications),
@@ -1025,22 +1066,21 @@ with `X-Data-Window-Size: 50`:
 
 Unconfirmed, each from a single observation:
 
-- A hub that answers "Nonce is missing from key exchange" serves the
-  transfer once a `type=playback` session was opened first.
-- A hub accepts new media sessions slowly: two to four clips in a row can
-  make it refuse sessions for minutes, and about 3 s between two sessions
-  avoids it. It serves one media session at a time.
-- The older shape of these transfers had `type=sdvod` and a `playback`
-  wrapper in the request.
+- An H200 on 1.6.1 whose acceptance carried no nonce in its key exchange
+  served the transfer once a `type=playback` session was opened first.
+- A hub serves one download of a camera at a time: an H500 on 1.3.24 answered
+  a second media session for the same C615F with the HTTP status 503, and the
+  download in progress went on. Whether the limit is that of the camera or of
+  the whole hub is not known.
 
-Captures of an H200 on 1.7.x reading several clips in a row would confirm
-them.
+Captures of an H200 and of an H500 reading two recordings at once would
+confirm them.
 
-Integration: **Not implemented**. The integration sends the shape of
-[Hub children](#hub-children) (`type=sdvod`, the `download` request without
-`dev_id`), its digest always names `algorithm=MD5` with `uri="/stream"`, and
-it sends no heartbeat and no stop request (`_query`, `_authorization` in
-`custom_components/tapo_kasa/client/media.py`).
+Integration: **Partially implemented**. The integration asks for the
+recordings of paired cameras by the shape of [Hub children](#hub-children),
+without `dev_id`; its digest always names `algorithm=MD5` with
+`uri="/stream"`, and it sends no heartbeat and no stop request (`_query`,
+`_authorization` in `custom_components/tapo_kasa/client/media.py`).
 
 ### Keep-alive, closing and concurrency
 
@@ -1256,14 +1296,49 @@ item is either `{"date":"YYYYMMDD"}` or that object wrapped in an object of
 one member. An answer without the `playback` member comes from a device
 without playback service (`TapoKasaUnsupportedError` in the integration).
 
-`async_days(first, last)` returns the sorted days within the range. The
-recording view asks the whole range from 2000-01-01 (`_FIRST_DAY`) to the
-device's today in one request.
+The answer of a hub for a range without recordings leaves `search_results`
+out (H200 on 1.7.7).
 
-Unconfirmed: a camera hub takes about 5 s per year of range on this
-search and answers an empty list beyond about 10 s, so that a search
-from 2000 could come back empty on a hub. A timed search over growing ranges
-on an H200 would confirm it; asking month by month would avoid it.
+**On a camera hub**, the search takes a time that grows with the range. An
+H200 on 1.7.7 with C400 cameras takes about 5 s per year of range and gives up
+after about 10 s: the request gets no answer in time. For about a minute after
+that, the hub answers every search with an empty result, whatever it holds,
+and may not answer other requests. A search since 2000 never succeeds there,
+a search by year did for one hub and not for another, and a search by month
+does. An H200 with a D230 and a C420 (firmware not known) never answers a
+search since 2000 either. Nothing tells the empty answer of a hub that gave up
+from the one for a range without recordings. The Tapo app asks for one
+calendar month per request (seen in 2023, on a camera reached directly).
+
+Integration (`async_days_until(last)` in `client/recordings.py`):
+
+- A device reached directly is asked for the whole range from 2000-01-01
+  (`_FIRST_DAY`) to its own today in one request.
+- A camera paired with a hub is asked month by month, the newest first, back
+  to January 2022 (`_FIRST_HUB_MONTH`; the first camera hub was sold in 2022).
+  The search stops after 12 months when some of them have recordings
+  (`_MAX_MONTHS`), and in any case once 20 s have passed (`_SEARCH_LIMIT`). It
+  gives back the day from which it can go on, which the media browser shows
+  as a last folder: no number of empty months is taken as the end of the
+  recordings.
+- A month that fails ends the search, as the answers that follow could be
+  empty by mistake. The days found so far are kept and the month is left to
+  search with the older ones; without any day yet, the error is raised.
+- The code `-71105`, which a device gives a search without result, is a month
+  without recordings, like an empty answer. Unconfirmed: whether a hub answers
+  so to a search of days.
+- An empty answer that took 8 s or more (`_GIVEN_UP`) counts as a failure: the
+  hub gave the search up, and either answered so itself or broke the
+  connection, after which the search is sent again and answered at once. The
+  wait behind the other requests to the hub counts in these 8 s. A search the
+  hub leaves without any answer for 10 s fails by itself and is not sent again.
+
+Another client that searches a long range at the same time can still leave
+months out of the list; opening the folder again a minute later brings them
+back.
+
+Unconfirmed: the same limits on an H500, and on an H200 on other firmware. A
+timed search over growing ranges would confirm them.
 
 ### Identity of the client
 
@@ -1512,7 +1587,8 @@ device still).
 |---|---|---|
 | Root | empty | One folder per loaded entry that holds a recording device |
 | Entry | `<entry_id>` | For a camera or doorbell reached directly, its days at once; for a hub, one folder per paired camera with recordings whose device the entry of the hub owns: a camera with an entry of its own is browsed under that entry alone, except while the hub has taken it over (see [camera-hubs.md](../devices/camera-hubs.md#one-device-per-product)) |
-| Device | `<entry_id>/<device registry id>` | Days with recordings, newest first, titled `YYYY-MM-DD` |
+| Device | `<entry_id>/<device registry id>` | Days with recordings, newest first, titled `YYYY-MM-DD`; for a camera paired with a hub, then a folder of the older days when some are left to search (see [Days with recordings](#days-with-recordings)) |
+| Older days | `<entry_id>/<device registry id>/-<YYYYMMDD>` | The same list for the days up to that one, titled `… - YYYY-MM-DD`: the title is a date alone, since the folders of a media source have no translation |
 | Day | `<entry_id>/<device registry id>/<YYYYMMDD>` | Recordings, newest first, titled `HH:MM:SS - HH:MM:SS` in the local time of Home Assistant |
 | Recording | `<entry_id>/<device registry id>/<YYYYMMDD>/<start>/<end>` | Playable video; thumbnail from the recording view when `has_thumbnail` |
 
@@ -1525,7 +1601,10 @@ device still).
 - Translated errors: `recordings_invalid_identifier`, `recordings_unavailable`,
   `recordings_in_progress` (a recording that may still be written, see
   [Recording view](#recording-view)),
-  `recordings_none` (no day with recordings), `recordings_unknown` (a span
+  `recordings_none` (no day with recordings), `recordings_none_found` (the
+  same for a camera paired with a hub, whose empty answer is no proof),
+  `recordings_none_older` (the same in a folder of older days),
+  `recordings_unknown` (a span
   the device no longer lists), `recordings_unsupported` (no playback
   service), and `unexpected_device`, `media_closed` and `request_failed` of
   the [media service](#shared-media-service-per-device); other client
@@ -1683,8 +1762,10 @@ Status: **Implemented**.
 | Recording download and MP4 conversion | Same | Implemented | `media_view.py` |
 | Second lens in downloaded recordings | Dual-lens cameras | Partially implemented: first video stream only | `media_view.py` `_remux_command` |
 | Recording thumbnails | Detection recordings | Implemented | `media_view.py` `_async_capture` |
-| Real-time `playback` (fallback for hubs whose `download` sends nothing) | H200 1.7.7 and similar | Not implemented | — |
-| Newer hub transfer shape (`type=download`, SHA-256 digest over path and query, `dev_id`, heartbeat, `stop`) | H200 1.7.5 and later firmware | Not implemented | `client/media.py` `_query`, `_authorization` |
+| Real-time `playback` | H200 1.2.18 to 1.7.7 | Not implemented: `download` brings the recordings faster | — |
+| Recordings and thumbnails of a paired camera (`type=download` by MAC address, then `type=sdvod`) | Camera hubs | Implemented | `client/media.py` `_card_channels`, `_query` |
+| Days of a paired camera searched by month | Camera hubs | Implemented | `client/recordings.py` `async_days_until` |
+| SHA-256 digest over path and query, `dev_id`, heartbeat and `stop` of the hub transfers | H200 1.7.5 | Not implemented: an H200 on 1.7.7 does without them | `client/media.py` `_authorization` |
 | Search with `player_id` (`playback` version 6) | C510W 1.3.4 | Implemented: after `-71103` on the identifier kept and on a new one | `client/recordings.py` `_async_page` |
 | Recordings an H200 keeps for Wi-Fi cameras (`child_device_id`) | H200 from 1.6 | Not implemented | — |
 | Day search over the UTC span for a camera reached directly (daylight saving day) | C100, C200, C211, C510W | Implemented: once more by Unix times when the search by date finds nothing on its first window | `client/recordings.py` `_async_span` |
@@ -1812,9 +1893,9 @@ See [The speaker stream](#the-speaker-stream) for the exact bytes of
 - Which devices announce `username="none"` in the key exchange.
 - Whether a device stops sending when a window is left unacknowledged.
 - Whether `channels` `[1]` gives a snapshot of the second lens.
-- The request shape of recent camera hub firmware for paired cameras
-  (`camera_mac` and its MAC format, priming by `playback`, pause between
-  clips), and which hub firmware still serves the older `type=sdvod` shape.
+- Which camera hub firmware sends the recordings of a paired camera to the
+  `download` request with `type=sdvod`, whether an H500 takes the shape by MAC
+  address, and whether some firmware needs a `type=playback` session first.
 - Whether every step of the newer hub login uses SHA-256 (the secret as
   well as HA1, HA2 and the response), the header and key of the HMAC that
   follows each encrypted part, and the form of the 15-second heartbeat.
@@ -1822,7 +1903,8 @@ See [The speaker stream](#the-speaker-stream) for the exact bytes of
   microphone on the talk session.
 - Whether the device uses the PTS of the speaker stream.
 - Whether and when the device closes an idle media connection.
-- The duration of the day-range search on camera hubs.
+- The duration of the day-range search on an H500, and on an H200 on other
+  firmware than 1.7.7.
 - The `player_id` form of the day search on a C510W on 1.3.4 (32
   hexadecimal characters, or a hyphenated UUID as well), whether it must
   match the media session's, and which devices of `playback` version 6

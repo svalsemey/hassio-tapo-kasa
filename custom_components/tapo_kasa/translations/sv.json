@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Enheten har inga inspelningar"
     },
+    "recordings_none_found": {
+      "message": "Hubben visar inga inspelningar för kameran: försök igen om en minut om den är upptagen med en annan app"
+    },
+    "recordings_none_older": {
+      "message": "Hubben visar inga äldre inspelningar för kameran: försök igen om en minut om den är upptagen med en annan app"
+    },
     "recordings_unknown": {
       "message": "Enheten listar inte längre den här inspelningen"
     },

@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Urządzenie nie ma żadnych nagrań"
     },
+    "recordings_none_found": {
+      "message": "Hub nie podaje żadnych nagrań z kamery: jeśli jest zajęty przez inną aplikację, spróbuj ponownie za minutę"
+    },
+    "recordings_none_older": {
+      "message": "Hub nie podaje żadnych starszych nagrań z kamery: jeśli jest zajęty przez inną aplikację, spróbuj ponownie za minutę"
+    },
     "recordings_unknown": {
       "message": "Urządzenie nie wyświetla już tego nagrania na liście"
     },

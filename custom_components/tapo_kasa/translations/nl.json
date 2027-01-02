@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Het apparaat heeft geen opnamen"
     },
+    "recordings_none_found": {
+      "message": "De hub toont geen opnamen van de camera: probeer het over een minuut opnieuw als hij bezig is met een andere app"
+    },
+    "recordings_none_older": {
+      "message": "De hub toont geen oudere opnamen van de camera: probeer het over een minuut opnieuw als hij bezig is met een andere app"
+    },
     "recordings_unknown": {
       "message": "Het apparaat vermeldt deze opname niet meer"
     },

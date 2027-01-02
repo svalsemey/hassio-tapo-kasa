@@ -94,6 +94,7 @@ from .client import (
     TapoKasaDeviceInfo,
     TapoKasaError,
     TapoKasaRecording,
+    TapoKasaRecordingDays,
     TapoKasaResponseError,
     TapoKasaSnapshot,
     catalog,
@@ -129,9 +130,6 @@ _RECORDING_MARGIN: Final = 60
 # stands for it: a recording resolved for a player and then asked for by it
 # is judged on one read of the clock, which drifts by far less meanwhile.
 _OFFSET_LIFETIME: Final = 300
-
-# First day searched for recordings, earlier than any device.
-_FIRST_DAY: Final = date(2000, 1, 1)
 
 # Seconds during which the listing of the day searched last stands for the
 # device, so that the thumbnails of a day do not search it again each.
@@ -773,20 +771,22 @@ class TapoKasaRecordingView(HomeAssistantView):
         return 0.0
 
     async def async_days(
-        self, entry: TapoKasaConfigEntry, coordinator: TapoKasaCoordinator
-    ) -> tuple[date, ...]:
-        """Return the days that have recordings on the memory card of a device.
+        self,
+        entry: TapoKasaConfigEntry,
+        coordinator: TapoKasaCoordinator,
+        last: date | None = None,
+    ) -> TapoKasaRecordingDays:
+        """Return the newest days of a device that have recordings on its card.
 
-        The days are those of the device up to its own today, the oldest
-        first. Client errors are raised as they are, and so is the translated
-        HomeAssistantError of a media service closed meanwhile, of a device the
-        entry let go meanwhile, or of an entry at whose address another device
-        answers.
+        The days are those of the device up to its own today, or up to an
+        earlier day from which a previous search goes on. Client errors are
+        raised as they are, and so is the translated HomeAssistantError of a
+        media service closed meanwhile, of a device the entry let go meanwhile,
+        or of an entry at whose address another device answers.
         """
         async with self._async_device(entry, coordinator, urgent=True) as (_, media):
-            return await media.recordings.async_days(
-                _FIRST_DAY, dt_util.now(media.recordings.time_zone).date()
-            )
+            today = dt_util.now(media.recordings.time_zone).date()
+            return await media.recordings.async_days_until(min(last or today, today))
 
     async def async_recordings(
         self, entry: TapoKasaConfigEntry, coordinator: TapoKasaCoordinator, day: date

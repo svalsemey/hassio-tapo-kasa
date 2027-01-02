@@ -1,5 +1,6 @@
 """Tests for the recordings listing of the Tapo / Kasa client."""
 
+from collections.abc import AsyncGenerator
 from datetime import date, datetime, timedelta, timezone
 import logging
 import re
@@ -18,17 +19,20 @@ from custom_components.tapo_kasa.client import (
     TapoKasaProtocol,
     TapoKasaResponseError,
     TapoKasaRetryableError,
+    TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
 )
 from custom_components.tapo_kasa.client.models import as_object
 from custom_components.tapo_kasa.client.recordings import (
     TapoKasaRecording,
+    TapoKasaRecordingDays,
     TapoKasaRecordings,
 )
 import pytest
 
 from .conftest import logged_text
 from .fake_device import FakeCall, FakeDevice, FakeTransport
+from .loop_clock import LoopClock, stopped_clock
 
 pytestmark = pytest.mark.usefixtures("no_retry_pause")
 
@@ -726,6 +730,205 @@ async def test_endless_device(fake: FakeDevice, recordings: TapoKasaRecordings) 
 
     assert len(await recordings.async_recordings(DAY)) == PAGE * 20
     assert len(fake.requests("searchVideoOfDay")) == 20
+
+
+class HubCard:
+    """Card of a hub, which lists the days with recordings of a paired camera.
+
+    The hub takes some time to answer each search, its clock being moved by
+    hand, and answers once per search asked from a list of its own first.
+    """
+
+    def __init__(self, clock: LoopClock, *held: date) -> None:
+        """Hold recordings on some days, listed without any delay."""
+        self.held = held
+        self.pause = 0.0
+        self.answers: list[JsonObject | int] = []
+        self._clock = clock
+        self.device = FakeDevice(responses={"searchDateWithVideo": self._search})
+        self.recordings = TapoKasaRecordings(
+            _device(
+                FakeDevice(children={CHILD_ID: self.device}), _info(CHILD_ID, HUB_ID)
+            ),
+            PARIS,
+        )
+
+    @property
+    def searched(self) -> list[tuple[str, str]]:
+        """Return the first and the last day of each search asked, in order."""
+        return [
+            (span["start_date"], span["end_date"])
+            for span in (
+                _window(call.params, "search_year_utility")
+                for call in self.device.requests("searchDateWithVideo")
+            )
+        ]
+
+    def _search(self, params: Any) -> JsonObject | int:
+        """Return the days held within a span, none being left out of the answer."""
+        self._clock.now += self.pause
+        span = _window(params, "search_year_utility")
+        days = [
+            {"search_results_1": {"date": text}}
+            for text in (f"{day:%Y%m%d}" for day in self.held)
+            if span["start_date"] <= text <= span["end_date"]
+        ]
+        return (
+            self.answers.pop(0)
+            if self.answers
+            else {"playback": {"search_results": days} if days else {}}
+        )
+
+
+@pytest.fixture
+async def card() -> AsyncGenerator[HubCard]:
+    """Return the card of a hub that holds nothing, its clock stopped."""
+    with stopped_clock() as clock:
+        yield HubCard(clock)
+
+
+async def test_days_searched_at_once(
+    fake: FakeDevice, recordings: TapoKasaRecordings
+) -> None:
+    """Test that a camera reached directly is asked for all its days by one search."""
+    fake.set(
+        "searchDateWithVideo",
+        {"playback": {"search_results": [{"search_results_1": {"date": "20260309"}}]}},
+    )
+
+    assert await recordings.async_days_until(DAY) == TapoKasaRecordingDays(
+        days=(date(2026, 3, 9),)
+    )
+    assert [call.params for call in fake.requests("searchDateWithVideo")] == [
+        {
+            "playback": {
+                "search_year_utility": {
+                    "channel": [0],
+                    "start_date": "20000101",
+                    "end_date": "20260310",
+                }
+            }
+        }
+    ]
+
+
+async def test_days_of_a_paired_camera(card: HubCard) -> None:
+    """Test that the days of a paired camera are searched by month, newest first.
+
+    A month without recordings does not end the search, which stops after a
+    year of months and tells from which day on it can be continued.
+    """
+    card.held = (date(2025, 3, 31), date(2025, 12, 31), DAY)
+
+    first = await card.recordings.async_days_until(DAY)
+
+    assert first == TapoKasaRecordingDays(
+        days=(date(2025, 12, 31), DAY), older=date(2025, 3, 31)
+    )
+    assert card.searched[:3] == [
+        ("20260301", "20260310"),
+        ("20260201", "20260228"),
+        ("20260101", "20260131"),
+    ]
+    assert len(card.searched) == 12
+    assert card.searched[-1] == ("20250401", "20250430")
+
+    second = await card.recordings.async_days_until(date(2025, 3, 31))
+
+    assert second.days == (date(2025, 3, 31),)
+    assert card.searched[12] == ("20250301", "20250331")
+
+
+async def test_days_of_a_paired_camera_to_the_first(card: HubCard) -> None:
+    """Test that the search goes on while it finds nothing, to the first camera hubs."""
+    card.held = (date(2022, 1, 2),)
+
+    assert await card.recordings.async_days_until(DAY) == TapoKasaRecordingDays(
+        days=card.held
+    )
+    assert len(card.searched) == 51
+    assert card.searched[-1] == ("20220101", "20220131")
+
+
+async def test_days_of_a_paired_camera_without_recordings(card: HubCard) -> None:
+    """Test that a camera without any recording leaves nothing to search."""
+    assert await card.recordings.async_days_until(DAY) == TapoKasaRecordingDays()
+    assert (
+        await card.recordings.async_days_until(date(2021, 12, 31))
+        == TapoKasaRecordingDays()
+    )
+    assert len(card.searched) == 51
+
+
+@pytest.mark.parametrize(
+    ("held", "days"),
+    [
+        pytest.param((), (), id="nothing_found"),
+        pytest.param((DAY,), (DAY,), id="found"),
+    ],
+)
+async def test_days_of_a_slow_hub(
+    card: HubCard, held: tuple[date, ...], days: tuple[date, ...]
+) -> None:
+    """Test that the search of a slow hub stops in time, even without any result."""
+    card.held = held
+    card.pause = 7
+
+    assert await card.recordings.async_days_until(DAY) == TapoKasaRecordingDays(
+        days=days, older=date(2025, 12, 31)
+    )
+    assert len(card.searched) == 3
+
+
+async def test_days_of_a_paired_camera_cut_short(
+    card: HubCard, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Test that a month that fails is left to search with the older ones."""
+    card.held = (DAY,)
+    card.answers = [
+        {"playback": {"search_results": [{"search_results_1": {"date": "20260310"}}]}},
+        NO_CARD,
+    ]
+
+    with caplog.at_level(logging.DEBUG):
+        found = await card.recordings.async_days_until(DAY)
+
+    assert found == TapoKasaRecordingDays(days=(DAY,), older=date(2026, 2, 28))
+    assert len(card.searched) == 2
+    assert "Search of the days with recordings stopped at 2026-02-28" in caplog.text
+
+
+async def test_days_of_a_month_refused_as_empty(card: HubCard) -> None:
+    """Test that the code of a search without result is a month without recordings."""
+    card.held = (date(2026, 2, 1),)
+    card.answers = [SEARCH_FAILED]
+
+    found = await card.recordings.async_days_until(DAY)
+
+    assert found.days == card.held
+    assert len(card.searched) == 12
+
+
+async def test_days_of_a_paired_camera_failed(card: HubCard) -> None:
+    """Test that a failure before anything was found is raised."""
+    card.answers = [{"playback": {}}, NO_CARD]
+
+    with pytest.raises(TapoKasaDeviceError) as err:
+        await card.recordings.async_days_until(DAY)
+
+    assert err.value.code == NO_CARD
+    assert len(card.searched) == 2
+
+
+async def test_days_of_a_hub_that_gave_up(card: HubCard) -> None:
+    """Test that an answer without days that took too long is not an empty month."""
+    card.held = (date(2026, 2, 1),)
+    card.pause = 10
+
+    with pytest.raises(TapoKasaTimeoutError):
+        await card.recordings.async_days_until(DAY)
+
+    assert len(card.searched) == 1
 
 
 @pytest.mark.parametrize(

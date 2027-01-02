@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "设备没有录像"
     },
+    "recordings_none_found": {
+      "message": "集线器未列出该摄像头的任何录像：如果它正被其他应用占用，请在一分钟后重试"
+    },
+    "recordings_none_older": {
+      "message": "集线器未列出该摄像头更早的录像：如果它正被其他应用占用，请在一分钟后重试"
+    },
     "recordings_unknown": {
       "message": "设备已不再列出此录像"
     },

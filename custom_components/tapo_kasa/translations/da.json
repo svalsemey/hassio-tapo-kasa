@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "Enheden har ingen optagelser"
     },
+    "recordings_none_found": {
+      "message": "Hubben viser ingen optagelser for kameraet: Prøv igen om et minut, hvis den er optaget af en anden app"
+    },
+    "recordings_none_older": {
+      "message": "Hubben viser ingen ældre optagelser for kameraet: Prøv igen om et minut, hvis den er optaget af en anden app"
+    },
     "recordings_unknown": {
       "message": "Enheden viser ikke længere denne optagelse"
     },

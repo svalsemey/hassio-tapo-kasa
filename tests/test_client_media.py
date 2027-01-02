@@ -33,15 +33,19 @@ from custom_components.tapo_kasa.client.mpegts import (
 )
 import pytest
 
+from .loop_clock import stopped_clock
 from .wire_media import (
     CHILD_ID,
+    CHILD_MAC,
     HOST,
     JPEG,
     PASSWORD,
     TS_PAYLOADS,
     MediaAction,
     MediaConnection,
+    MediaScript,
     MediaWire,
+    download_script,
 )
 
 # Inputs of the digest known answers: password, challenge and client nonce.
@@ -656,6 +660,246 @@ async def test_child_of_a_hub(wire: MediaWire) -> None:
     assert live.lines[0] == (
         f"POST /stream?deviceId={CHILD_ID}&playerId={player}&type=video HTTP/1.1"
     )
+
+
+def by_stream(**scripts: MediaScript) -> MediaScript:
+    """Return a script that plays another for each type of stream asked of a hub."""
+    return lambda connection, request: scripts[connection.query["type"]](
+        connection, request
+    )
+
+
+def refused(code: int) -> MediaScript:
+    """Return a script that refuses every request with a code."""
+    return lambda connection, request: [connection.response(request, code=code)]
+
+
+def queries(wire: MediaWire) -> list[tuple[str, str | None]]:
+    """Return the type of stream and the media type each connection asked for."""
+    return [
+        (connection.query["type"], connection.query.get("media_type"))
+        for connection in wire.connections
+    ]
+
+
+async def test_card_of_a_hub(wire: MediaWire) -> None:
+    """Test that the recordings and thumbnails of a child are asked by its MAC."""
+    async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+        assert await collect(
+            session.async_download(START, END, user_id=USER_ID)
+        ) == list(TS_PAYLOADS)
+        assert await session.async_thumbnail(START, user_id=USER_ID) == JPEG
+        assert await session.async_snapshot(user_id=USER_ID) == JPEG
+    await wire.settle()
+
+    player = str(session.player)
+    recording, thumbnail, snapshot = wire.connections
+    assert set(recording.lines) == {
+        f"POST /stream?camera_mac=020000C0FFEE&type=download&playerId={player}"
+        "&media_type=0 HTTP/1.1"
+    }
+    assert recording.heads[1]["x-client-uuid"] == player
+    assert recording.requests[0]["params"]["download"] == {
+        "client_id": USER_ID,
+        "channels": [0],
+        "media_type": 0,
+        "start_time": str(START),
+        "end_time": str(END),
+        "player_id": player,
+    }
+    assert recording.parts[0].headers["x-data-window-size"] == "200"
+    assert thumbnail.query == {
+        "camera_mac": "020000C0FFEE",
+        "type": "download",
+        "playerId": player,
+        "media_type": "2",
+    }
+    assert thumbnail.parts[0].headers["x-data-window-size"] == "50"
+    assert snapshot.query == {
+        "deviceId": CHILD_ID,
+        "playerId": player,
+        "type": "sdvod",
+        "start_time": "",
+    }
+
+
+async def test_card_of_a_hub_without_mac(wire: MediaWire) -> None:
+    """Test that a child whose MAC address is unknown is only asked by its device id."""
+    wire.scripts["download"] = refused(-40106)
+
+    async with media_session(child_id=CHILD_ID, mac="") as session:
+        with pytest.raises(TapoKasaDeviceError):
+            await collect(session.async_download(START, END, user_id=USER_ID))
+        assert await session.async_thumbnail(START, user_id=USER_ID) is None
+    await wire.settle()
+
+    assert queries(wire) == [("sdvod", None)] * 2
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        pytest.param(scripted(), id="silent"),
+        pytest.param(scripted(respond=False), id="without_response"),
+        pytest.param(scripted(None), id="closed"),
+        pytest.param(refused(-40106), id="refused"),
+        pytest.param(
+            lambda connection, request: [
+                connection.response(request),
+                connection.finished(),
+            ],
+            id="empty",
+        ),
+    ],
+)
+async def test_card_of_a_hub_by_the_other_stream(
+    wire: MediaWire, script: MediaScript
+) -> None:
+    """Test a hub that sends nothing to one type of stream, asked by the other after.
+
+    The type that brought the recording is the only one the next ones and
+    their thumbnails are asked by.
+    """
+    wire.scripts["download"] = by_stream(download=script, sdvod=download_script)
+
+    async def watch() -> list[list[bytes] | bytes | None]:
+        """Return two recordings and a thumbnail, one after the other."""
+        async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+            return [
+                await collect(session.async_download(START, END, user_id=USER_ID)),
+                await collect(session.async_download(START, END, user_id=USER_ID)),
+                await session.async_thumbnail(START, user_id=USER_ID),
+            ]
+
+    with stopped_clock() as clock:
+        task = asyncio.create_task(watch())
+        await clock.async_pass(1)
+    assert await task == [list(TS_PAYLOADS), list(TS_PAYLOADS), JPEG]
+    await wire.settle()
+
+    assert queries(wire) == [("download", "0"), ("sdvod", None), ("sdvod", None)]
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        pytest.param(scripted(), id="silent"),
+        pytest.param(scripted(None), id="closed"),
+        pytest.param(refused(-40106), id="refused"),
+    ],
+)
+async def test_thumbnail_of_a_hub_by_the_other_stream(
+    wire: MediaWire, script: MediaScript
+) -> None:
+    """Test a thumbnail a hub only sends to the second type of stream asked by."""
+    wire.scripts["download"] = by_stream(download=script, sdvod=download_script)
+
+    async def watch() -> list[bytes | None]:
+        """Return the thumbnails of two recordings."""
+        async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+            return [
+                await session.async_thumbnail(start, user_id=USER_ID)
+                for start in (START, END)
+            ]
+
+    with stopped_clock() as clock:
+        task = asyncio.create_task(watch())
+        await clock.async_pass(1)
+    assert await task == [JPEG, JPEG]
+    await wire.settle()
+
+    assert queries(wire) == [("download", "2"), ("sdvod", None)]
+
+
+async def test_thumbnail_missing_from_a_hub(wire: MediaWire) -> None:
+    """Test that a missing image is asked by both types of stream until one worked.
+
+    A hub stays silent for a recording without image as it does for a type
+    of stream it does not serve, so only what it once sent tells them apart.
+    """
+    wire.scripts["download"] = scripted()
+    found: list[bytes | None] = []
+
+    async def watch() -> None:
+        """Ask for a missing thumbnail before and after one the hub sends."""
+        async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+            found.append(await session.async_thumbnail(START, user_id=USER_ID))
+            wire.scripts["download"] = download_script
+            found.append(await session.async_thumbnail(END, user_id=USER_ID))
+            wire.scripts["download"] = scripted()
+            found.append(await session.async_thumbnail(START, user_id=USER_ID))
+
+    with stopped_clock() as clock:
+        task = asyncio.create_task(watch())
+        await clock.async_pass(3)
+    await task
+    await wire.settle()
+
+    assert found == [None, JPEG, None]
+    assert queries(wire) == [("download", "2"), ("sdvod", None), ("download", "2")]
+
+
+async def test_thumbnail_of_a_hub_lost(wire: MediaWire) -> None:
+    """Test that a broken connection is reported once the hub sent something."""
+    async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+        await collect(session.async_download(START, END, user_id=USER_ID))
+        wire.scripts["download"] = scripted(None)
+        with pytest.raises(TapoKasaConnectionError):
+            await session.async_thumbnail(START, user_id=USER_ID)
+
+    assert queries(wire) == [("download", "0"), ("download", "2")]
+
+
+async def test_card_of_a_hub_by_neither_stream(wire: MediaWire) -> None:
+    """Test that the failure of the last type of stream is the one reported."""
+    wire.scripts["download"] = by_stream(
+        download=refused(-40106), sdvod=refused(-40210)
+    )
+
+    async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+        with pytest.raises(TapoKasaDeviceError) as raised:
+            await collect(session.async_download(START, END, user_id=USER_ID))
+
+    assert raised.value.code == -40210
+    assert queries(wire) == [("download", "0"), ("sdvod", None)]
+
+
+async def test_busy_hub_not_asked_again(wire: MediaWire) -> None:
+    """Test that a hub too busy to serve its card is not asked by the other stream."""
+    wire.scripts["download"] = refused(-52417)
+
+    async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+        with pytest.raises(TapoKasaDeviceError):
+            await collect(session.async_download(START, END, user_id=USER_ID))
+        with pytest.raises(TapoKasaDeviceError):
+            await session.async_thumbnail(START, user_id=USER_ID)
+
+    assert queries(wire) == [("download", "0"), ("download", "2")]
+
+
+async def test_hub_password_not_sent_again(wire: MediaWire) -> None:
+    """Test that a hub that refuses the password is not asked by the other stream."""
+    wire.offer = None
+
+    async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+        with pytest.raises(TapoKasaAuthError):
+            await collect(session.async_download(START, END, user_id=USER_ID))
+
+    assert queries(wire) == [("download", "0")]
+
+
+async def test_recording_of_a_hub_interrupted(wire: MediaWire) -> None:
+    """Test that a recording cut in the middle is not started again."""
+    wire.scripts["download"] = lambda connection, request: [
+        *download_actions(connection, request)[:2],
+        None,
+    ]
+
+    async with media_session(child_id=CHILD_ID, mac=CHILD_MAC) as session:
+        with pytest.raises(TapoKasaConnectionError):
+            await collect(session.async_download(START, END, user_id=USER_ID))
+
+    assert queries(wire) == [("download", "0")]
 
 
 async def aiter_head(stream: AsyncGenerator[bytes], count: int) -> AsyncIterator[bytes]:

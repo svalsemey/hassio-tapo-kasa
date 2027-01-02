@@ -176,11 +176,17 @@ details.
 - Unconfirmed: whether a camera hub serves the media of two of its cameras
   (stills, speaker, recordings) at the same time; the integration opens one
   media connection per camera for its stills and recordings, and another
-  while its speaker plays, and a hub is known to accept new media sessions
-  slowly. Stills of two cameras of one hub asked for at once, with
-  debug logging on, would tell.
+  while its speaker plays. Stills of two cameras of one hub asked for at once,
+  with debug logging on, would tell.
   Details: [limits of a camera hub](../devices/camera-hubs.md#limits) and
   [media of a child](../devices/camera-hubs.md#media-of-a-child).
+- Unconfirmed: whether every camera hub sends the recordings of its paired
+  cameras in the way known from an H200 on firmware 1.6.1 and 1.7.7, and lists
+  a month of their days within its time limit. A recording of a paired
+  camera played through an H200 on other firmware, with debug logging on, would
+  tell.
+  Details: [hub children](../protocols/media.md#hub-children) and
+  [days with recordings](../protocols/media.md#days-with-recordings).
 - Unconfirmed: whether the cameras paired with a hub offer their detections
   over ONVIF. A battery camera the hub relays, in its child list, has no
   address of its own on the local network, and a camera on your Wi-Fi, which
@@ -197,8 +203,8 @@ details.
   shown when such a camera is added by its address, with debug logging on,
   would tell.
   Details: [H500](../devices/camera-hubs.md#h500).
-- Unconfirmed: whether the recordings of a battery camera an H200 relays are
-  on the card of the hub or on a card of the camera, and whether such a
+- Unconfirmed: whether the recordings of a battery camera with a card slot of
+  its own are on the card of its H200 or on its own, and whether such a
   camera accepts a firmware installation through the hub. The recordings
   Home Assistant still shows of the camera once the card is taken out of the
   hub, and an update of the camera installed from Home Assistant, would tell.

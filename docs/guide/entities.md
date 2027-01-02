@@ -496,6 +496,10 @@ recording downloads it from the device, converts it to MP4 with FFmpeg and
 keeps it in a cache: a recording played again starts at once. A recording
 that is still being written cannot be played yet.
 
+A camera paired with a hub shows its days a part at a time, usually the last
+twelve months. Open the last folder, titled *… -* and a date, to look for the
+older ones. That folder is shown even when nothing older was recorded.
+
 The recordings an H500 keeps for its cameras, and an H200 for the Wi-Fi
 cameras that record on it, are not shown in Home Assistant, even once the
 camera is added on its own: watch them in the Tapo app. Such a camera only

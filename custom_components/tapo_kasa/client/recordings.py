@@ -13,6 +13,13 @@ device settings and hands in, so that a recording is shown at the wall-clock
 time the device itself shows. The exact Unix times stay available for the
 media session, which asks for a recording by them.
 
+A camera reached directly lists all its days in one search. A hub reads its
+card for as long as the span searched is, gives a long search up, then answers
+the next ones for a while as if it held nothing. The days of a camera paired
+with a hub are therefore searched by month, the newest first, for a limited
+time and a limited number of months, and the day from which the search can
+go on is given back with them, so that nothing is left out unnoticed.
+
 The search of one day takes the identifier the device gives to a playback
 client, read once and kept: the device holds a few of them only, so asking
 for a new one each time would use them up. A device that no longer accepts
@@ -52,8 +59,10 @@ from .device import TapoKasaDevice
 from .errors import (
     TapoKasaAuthError,
     TapoKasaDeviceError,
+    TapoKasaError,
     TapoKasaResponseError,
     TapoKasaRetryableError,
+    TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
 )
 from .models import JsonObject, as_object
@@ -88,6 +97,26 @@ _RENEW_CODES: Final = frozenset({_CODE_USER_ID_INVALID, _CODE_SEARCH_FAILED})
 # client, once the identifier kept was replaced: only a refused identifier,
 # as a search without result tells that the device took the identity.
 _NEXT_IDENTITY_CODES: Final = frozenset({_CODE_USER_ID_INVALID})
+
+# First day searched for the recordings of a device reached directly, earlier
+# than any device.
+_FIRST_DAY: Final = date(2000, 1, 1)
+
+# First month searched for the recordings of a camera paired with a hub, in
+# the year the first camera hub was sold.
+_FIRST_HUB_MONTH: Final = date(2022, 1, 1)
+
+# Most months searched at once for a camera paired with a hub, once some of
+# them had recordings: a year of them is already a long list of days.
+_MAX_MONTHS: Final = 12
+
+# Seconds after which no further month is searched: the listing of the days
+# waits for the whole search, and so does any other request for the card.
+_SEARCH_LIMIT: Final = 20
+
+# Seconds from which a search without result is taken for one the hub gave
+# up, which it does after about ten, and not for a month without recordings.
+_GIVEN_UP: Final = 8
 
 # Number of indexes asked for by one request of a day search, the end index
 # being included in the window.
@@ -156,6 +185,18 @@ class TapoKasaRecording:
         return int(self.start.timestamp()), int(self.end.timestamp())
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TapoKasaRecordingDays:
+    """Days that have recordings on the memory card, the oldest first.
+
+    older is the last day left to search for more, None once the search went
+    as far back as a device can have recorded.
+    """
+
+    days: tuple[date, ...] = ()
+    older: date | None = None
+
+
 class TapoKasaRecordings:
     """Lists the days and the recordings held by the memory card of a device.
 
@@ -219,6 +260,58 @@ class TapoKasaRecordings:
                 }
             )
         )
+
+    async def async_days_until(self, last: date) -> TapoKasaRecordingDays:
+        """Return the newest days up to a date, included, that have recordings.
+
+        A device reached directly is asked for all of them at once. For a
+        camera paired with a hub, the months are searched one by one until
+        the time limit, or until enough of them were searched and some have
+        recordings: no number of months without any tells that the older ones
+        have none. A month that fails ends the search, as the hub may answer
+        the next ones without result, and raises when nothing was found yet.
+        """
+        if self.device.info.parent_id is None:
+            return TapoKasaRecordingDays(days=await self.async_days(_FIRST_DAY, last))
+        days: tuple[date, ...] = ()
+        now = asyncio.get_running_loop().time
+        limit = now() + _SEARCH_LIMIT
+        for searched, (first, end) in enumerate(_months(last)):
+            if (days and searched >= _MAX_MONTHS) or now() >= limit:
+                return TapoKasaRecordingDays(days=days, older=end)
+            try:
+                found = await self._async_month(first, end)
+            except TapoKasaError as err:
+                if not days:
+                    raise
+                _LOGGER.debug(
+                    "Search of the days with recordings stopped at %s: %s", end, err
+                )
+                return TapoKasaRecordingDays(days=days, older=end)
+            days = found + days
+        return TapoKasaRecordingDays(days=days)
+
+    async def _async_month(self, first: date, last: date) -> tuple[date, ...]:
+        """Return the days of a month that have recordings on the card of a hub.
+
+        A month without recordings is an empty answer, or the code a device gives
+        a search without result. One that took as long as the hub works on a
+        search raises TapoKasaTimeoutError: the hub gave it up, and answered so
+        itself or broke the connection, after which the search is sent again
+        and answered at once. The wait for the other requests of the hub counts
+        as well, since an error is better than a month wrongly left out.
+        """
+        now = asyncio.get_running_loop().time
+        began = now()
+        try:
+            days = await self.async_days(first, last)
+        except TapoKasaDeviceError as err:
+            if err.code != _CODE_SEARCH_FAILED:
+                raise
+            days = ()
+        if not days and now() - began >= _GIVEN_UP:
+            raise TapoKasaTimeoutError
+        return days
 
     async def async_recordings(self, day: date) -> tuple[TapoKasaRecording, ...]:
         """Return the recordings of a day, in the order of their start.
@@ -403,6 +496,13 @@ class TapoKasaRecordings:
                 None,
             ),
         )
+
+
+def _months(last: date) -> Iterator[tuple[date, date]]:
+    """Yield the first and the last day of the months up to a date, newest first."""
+    while last >= _FIRST_HUB_MONTH:
+        yield (first := last.replace(day=1)), last
+        last = first - timedelta(days=1)
 
 
 def _listing(result: JsonObject, key: str) -> list[Any]:

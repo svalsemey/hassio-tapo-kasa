@@ -127,6 +127,7 @@ class TapoKasaMedia:
                         host,
                         password,
                         child_id=info.device_id if info.parent_id else None,
+                        mac=info.mac,
                     )
                 )
                 media = self._devices[info.device_id] = TapoKasaDeviceMedia(

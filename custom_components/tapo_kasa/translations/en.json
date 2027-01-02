@@ -857,6 +857,12 @@
     "recordings_none": {
       "message": "The device has no recordings"
     },
+    "recordings_none_found": {
+      "message": "The hub lists no recordings for the camera: if it is busy with another app, try again in a minute"
+    },
+    "recordings_none_older": {
+      "message": "The hub lists no older recordings for the camera: if it is busy with another app, try again in a minute"
+    },
     "recordings_unknown": {
       "message": "The device no longer lists this recording"
     },

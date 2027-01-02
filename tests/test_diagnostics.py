@@ -1179,6 +1179,7 @@ async def test_events(
         {
             "available": False,
             "failures": 0,
+            "answered": 0,
             "messages": 0,
             "refusals": 0,
             "unanswered": 0,

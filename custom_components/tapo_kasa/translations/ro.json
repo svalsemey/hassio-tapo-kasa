@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detectările de la {name} nu sunt primite",
-      "description": "{name} refuză contul camerei, așa că detectările sale nu sunt primite. Verifică contul camerei în aplicația Tapo, apoi reconfigurează integrarea cu același nume de utilizator și aceeași parolă."
+      "description": "{name} refuză contul camerei, așa că detectările sale nu sunt primite.\n\n1. În aplicația Tapo, deschide setările pentru {name}, apoi **Setări avansate > Contul camerei**, și verifică numele de utilizator și parola.\n2. În Home Assistant, reconfigurează {name} cu același nume de utilizator și aceeași parolă.\n3. Dacă sunt acceptate, dar această problemă este tot acolo după zece minute, contul este corect. Actualizează firmware-ul pentru {name} în aplicația Tapo: unele versiuni refuză contul corect.\n\nDacă nu este oferită o versiune mai nouă, așteapt-o pe următoarea. Această problemă dispare de îndată ce detectările sunt primite din nou."
     },
     "onvif_unsupported": {
       "title": "Detectările de la {name} nu sunt primite",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detectările de la {name} nu sunt primite",
       "description": "{name} refuză în continuare abonarea la detectările sale. Repornește dispozitivul. Home Assistant continuă să încerce, iar această problemă dispare de îndată ce detectările sunt primite din nou."
+    },
+    "onvif_closed": {
+      "title": "Detectările de la {name} nu sunt primite",
+      "description": "{name} închide fără răspuns fiecare cerere privind detectările sale, așa că senzorii săi de detectare rămân indisponibili.\n\n1. Dezactivează **Mod confidențialitate**, activează **Detectarea mișcării**, apoi treci prin fața dispozitivului {name}. Unele camere răspund doar când se mișcă ceva.\n2. Caută un alt Home Assistant, o altă integrare, un înregistrator video sau o aplicație de supraveghere care se conectează la {name} și păstrează doar unul dintre ele.\n3. Repornește dispozitivul {name} și actualizează-i firmware-ul în aplicația Tapo.\n\nDacă nu se schimbă nimic, cauza probabilă este firmware-ul său: așteaptă versiunea următoare sau dezactivează aici senzorii de detectare pentru {name}.\n\nAceastă problemă dispare imediat ce {name} răspunde din nou."
     },
     "onvif_shared": {
       "title": "Unele detectări de la {name} pot lipsi",

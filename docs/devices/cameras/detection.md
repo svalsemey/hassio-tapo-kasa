@@ -749,9 +749,12 @@ retries a failed subscription after 10, 20, 40, 80, 160, 320 and then every
 Once the attempts have failed for 120 s, an outage of the whole camera left
 out, it raises the repair issue `onvif_unavailable_<entry_id>`, with a cause
 among `onvif_auth`, `onvif_unsupported`, `onvif_unreachable` and
-`onvif_failed`, and deletes it once the subscription works. When the camera
-has often refused pulls, or left them without an answer, within 900 s because
-another client takes a part of the detections, it raises
+`onvif_failed`, and deletes it once the subscription works. A camera that takes
+the subscription but closes every request for its detections raises the same
+issue after 300 s, with the cause `onvif_closed` (see [how the integration
+subscribes](../../protocols/events.md#how-the-integration-subscribes)).
+When the camera has often refused pulls, or left them without an answer, within
+900 s because another client takes a part of the detections, it raises
 `onvif_shared_<entry_id>`, deleted once this has become rare over the last 900
 s, and the sensors stay available (see [another
 client](../../protocols/events.md#another-client)). The event manager

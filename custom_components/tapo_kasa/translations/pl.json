@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Zdarzenia wykrywania z urządzenia {name} nie są odbierane",
-      "description": "Urządzenie {name} odrzuca konto kamery, dlatego jego zdarzenia wykrywania nie są odbierane. Sprawdź konto kamery w aplikacji Tapo, a następnie ponownie skonfiguruj integrację z tą samą nazwą użytkownika i hasłem."
+      "description": "Urządzenie {name} odrzuca konto kamery, dlatego jego zdarzenia wykrywania nie są odbierane.\n\n1. W aplikacji Tapo otwórz ustawienia urządzenia {name}, a następnie **Ustawienia zaawansowane > Konto kamery** i sprawdź nazwę użytkownika oraz hasło.\n2. W Home Assistant ponownie skonfiguruj urządzenie {name} z tą samą nazwą użytkownika i tym samym hasłem.\n3. Jeśli zostaną przyjęte, ale ten problem nadal występuje po dziesięciu minutach, konto jest prawidłowe. Zaktualizuj oprogramowanie sprzętowe urządzenia {name} w aplikacji Tapo: niektóre wersje odrzucają prawidłowe konto.\n\nJeśli nie ma nowszej wersji, poczekaj na następną. Ten problem zniknie, gdy zdarzenia wykrywania znów zaczną docierać."
     },
     "onvif_unsupported": {
       "title": "Zdarzenia wykrywania z urządzenia {name} nie są odbierane",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Zdarzenia wykrywania z urządzenia {name} nie są odbierane",
       "description": "Urządzenie {name} wciąż odrzuca subskrypcję swoich zdarzeń wykrywania. Uruchom ponownie urządzenie. Home Assistant ponawia próby, a ten problem zniknie, gdy zdarzenia wykrywania znów zaczną docierać."
+    },
+    "onvif_closed": {
+      "title": "Zdarzenia wykrywania z urządzenia {name} nie są odbierane",
+      "description": "Urządzenie {name} zamyka bez odpowiedzi każde żądanie dotyczące swoich zdarzeń wykrywania, dlatego jego czujniki wykrywania pozostają niedostępne.\n\n1. Wyłącz **Tryb prywatny**, włącz **Wykrywanie ruchu**, a następnie przejdź przed urządzeniem {name}. Niektóre kamery odpowiadają tylko wtedy, gdy coś się porusza.\n2. Poszukaj innego Home Assistant, innej integracji, rejestratora wideo lub aplikacji do monitoringu, które łączą się z urządzeniem {name}, i zostaw tylko jedno z nich.\n3. Uruchom ponownie urządzenie {name} i zaktualizuj jego oprogramowanie sprzętowe w aplikacji Tapo.\n\nJeśli nic się nie zmieni, prawdopodobną przyczyną jest oprogramowanie sprzętowe: poczekaj na następną wersję lub wyłącz tutaj czujniki wykrywania urządzenia {name}.\n\nTen problem zniknie, gdy tylko urządzenie {name} znów odpowie."
     },
     "onvif_shared": {
       "title": "Niektóre zdarzenia wykrywania z urządzenia {name} mogą nie docierać",

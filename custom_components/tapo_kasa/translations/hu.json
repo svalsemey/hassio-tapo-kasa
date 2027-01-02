@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "{name} észlelései nem érkeznek meg",
-      "description": "{name} elutasítja a kamerafiókot, ezért az észlelései nem érkeznek meg. Ellenőrizze a kamerafiókot a Tapo alkalmazásban, majd konfigurálja újra az integrációt ugyanazzal a felhasználónévvel és jelszóval."
+      "description": "{name} elutasítja a kamerafiókot, ezért az észlelései nem érkeznek meg.\n\n1. A Tapo alkalmazásban nyissa meg a(z) {name} eszköz beállításait, majd a **Speciális beállítások > Kamerafiók** menüpontot, és ellenőrizze a felhasználónevet és a jelszót.\n2. A Home Assistantban konfigurálja újra a(z) {name} eszközt ugyanazzal a felhasználónévvel és jelszóval.\n3. Ha a rendszer elfogadja őket, de ez a probléma tíz perc múlva is fennáll, a fiók helyes. Frissítse a(z) {name} eszköz firmware-ét a Tapo alkalmazásban: egyes verziók a helyes fiókot is elutasítják.\n\nHa nincs elérhető újabb verzió, várja meg a következőt. Ez a probléma eltűnik, amint az észlelések ismét megérkeznek."
     },
     "onvif_unsupported": {
       "title": "{name} észlelései nem érkeznek meg",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "{name} észlelései nem érkeznek meg",
       "description": "{name} továbbra is elutasítja az észleléseire való feliratkozást. Indítsa újra az eszközt. A Home Assistant tovább próbálkozik, és ez a probléma eltűnik, amint az észlelések ismét megérkeznek."
+    },
+    "onvif_closed": {
+      "title": "{name} észlelései nem érkeznek meg",
+      "description": "{name} válasz nélkül lezárja az észleléseire vonatkozó összes kérést, ezért az észlelési érzékelői továbbra sem érhetők el.\n\n1. Kapcsolja ki az **Adatvédelmi mód** kapcsolót, kapcsolja be a **Mozgásérzékelés** kapcsolót, majd sétáljon el a(z) {name} eszköz előtt. Egyes kamerák csak akkor válaszolnak, ha valami mozog.\n2. Keressen egy másik Home Assistant rendszert, egy másik integrációt, egy videórögzítőt vagy egy megfigyelő alkalmazást, amely a(z) {name} eszközhöz csatlakozik, és csak az egyiket tartsa meg.\n3. Indítsa újra a(z) {name} eszközt, és frissítse a firmware-ét a Tapo alkalmazásban.\n\nHa semmi sem változik, valószínűleg a firmware az oka: várja meg a következő verziót, vagy itt tiltsa le a(z) {name} eszköz észlelési érzékelőit.\n\nEz a probléma eltűnik, amint {name} ismét válaszol."
     },
     "onvif_shared": {
       "title": "{name} egyes észlelései elveszhetnek",

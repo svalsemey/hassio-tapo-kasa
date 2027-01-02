@@ -367,19 +367,39 @@ and [recording view](../protocols/media.md#recording-view).
 ## Detections
 
 Repair *Detections of … are not received*: it is raised once every attempt to
-receive the detections has failed for two minutes or more. Their sensors stay
+receive the detections has failed for two minutes or more, or after five
+minutes when the device closes each request instead. Their sensors stay
 unavailable meanwhile, and the repair disappears by itself once they are
 received again. While the whole device is out of reach, its detections are
 missing for that reason and this repair is not raised: they come back with the
 device. The description of the repair gives the reason:
 
 - the camera account is refused: check it in the Tapo app, then reconfigure
-  the camera account of the entry with the same username and password;
+  the camera account of the entry with the same username and password. When Home
+  Assistant accepts them and the repair is still there ten minutes later, the
+  account is right: update the firmware of the camera in the Tapo app. Two C216,
+  on firmware 1.3.1 and 1.3.2, refuse the right account this way, and a restart
+  does not help;
 - the device does not offer its detections through ONVIF: update its
   firmware;
 - the device cannot be reached on its ONVIF port: check that it is powered
   and connected, and that port 2020 is not blocked;
-- the device keeps refusing the subscription: restart the device.
+- the device keeps refusing the subscription: restart the device;
+- the device closes every request without an answer: see below.
+
+When the device closes every request for its detections:
+
+1. Turn off *Privacy mode*, turn on *Motion detection*, then walk in front of
+   the camera. Some cameras, such as a C220, only answer when something moves:
+   the repair can then show after a restart of Home Assistant or a new firmware,
+   until the first detection.
+2. Look for another Home Assistant, another integration, a video recorder or a
+   monitoring app connected to the device, and keep only one of them.
+3. Restart the device and update its firmware in the Tapo app.
+
+If nothing changes, the firmware is the likely cause. A C230 (hardware 1) on
+firmware 1.9.1 does so, and no version that corrects it is known. Wait for the
+next one, or disable the detection sensors of the device to stop the requests.
 
 Repair *Some detections of … may be missed*: something else seems to receive
 the detections of the device too. Some cameras, such as a C260, give each
@@ -717,7 +737,8 @@ the clock or the recordings, are described in its section above.
 |---|---|---|
 | *… is also set up in the … integration, with which it shares the few sessions of the device* | Two integrations drive the same device, which accepts only a few connections at a time | Remove the device from the other integration (see [Moving a device from another integration](configuration.md#moving-a-device-from-another-integration)) |
 | *A device suspended its logins without telling for how long, no login is sent to it for 30 minutes* | The device locked its login after a few refused attempts | Wait, and see [Credentials and logins](#credentials-and-logins) |
-| *Events of … are not received: …* | A first attempt to receive the detections of a camera failed. It is repeated by itself | Nothing, unless the repair *Detections of … are not received* follows: see [Detections](#detections) |
+| *Events of … are not received: the device closes every request without an answer* | The camera has answered no request for its detections for five minutes. The repair *Detections of … are not received* comes with it | Follow the steps of [Detections](#detections) |
+| *Events of … are not received: …*, with another reason | A first attempt to receive the detections of a camera failed. It is repeated by itself | Nothing, unless the repair *Detections of … are not received* follows: see [Detections](#detections) |
 | *Events of … are shared with another client: some detections arrive late or never* | Something else has received a part of the detections of the camera for 10 to 20 minutes. The repair *Some detections of … may be missed* comes with it | Keep a single receiver: see [Detections](#detections) |
 | *Live video … of … is not received: …* | The live video stopped, or did not open, twice in a row, or the camera refused its account or locked its video. The reason follows. Each reason is told once until the entry is set up again | Look up the reason in the list of [Camera account and streams](#camera-account-and-streams) |
 | *Pairing with … failed: …* | The search started with *Pair new device* stopped, for the reason given | Check that the hub is available, put the device in pairing mode again, then press the button again |

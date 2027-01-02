@@ -98,6 +98,15 @@ SUBSCRIBED_AGAIN: Final = (
 # Identifier of the repair issue of the test entry.
 ISSUE_ID: Final = f"onvif_unavailable_{ENTRY_ID}"
 
+# Seconds a subscription lives without any pull answered before it is reported.
+CLOSED_DELAY: Final = 300
+
+# Record of a camera that closes every pull.
+CLOSED: Final = (
+    "Events of Living room camera are not received: the device closes every request"
+    " without an answer"
+)
+
 # Identifier of the repair issue of another client of the camera.
 SHARED_ID: Final = f"onvif_shared_{ENTRY_ID}"
 
@@ -626,6 +635,7 @@ async def test_state(
     received = TapoKasaEventState(
         available=True,
         failures=0,
+        answered=9,
         messages=2,
         refusals=21,
         unanswered=0,
@@ -1550,6 +1560,290 @@ async def test_pull_closed_without_answer(
     assert not failures(caplog)
     assert RETRIED not in caplog.text
     assert onvif.operations() == [*SUBSCRIBE, *("PullMessages" for _ in range(6))]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "count"),
+    [
+        pytest.param(1, CLOSED_DELAY, id="closed at once"),
+        pytest.param(11, 28, id="closed after a wait"),
+    ],
+)
+async def test_pulls_always_closed(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    seconds: int,
+    count: int,
+) -> None:
+    """Test that a camera that never answers a pull is reported, until it does.
+
+    It renews its subscription all along, which hides from the user that no
+    detection comes. It is asked no more than before the report.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _close(freezer, onvif, pulls, count=count - 1, seconds=seconds)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+    assert not failures(caplog)
+
+    await _close(freezer, onvif, pulls, count=1, seconds=seconds)
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_closed"
+    assert issue.translation_placeholders == {"name": "Living room camera"}
+    assert issue.config_entry_id == ENTRY_ID
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert not issue.is_fixable
+
+    await _close(freezer, onvif, pulls, count=2 * count, seconds=seconds)
+    told = state(init_integration)
+    assert (told.available, told.failures, told.answered) == (False, 1, 0)
+    assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
+    assert onvif.operations().count("CreatePullPointSubscription") == 1
+    assert "Unsubscribe" not in onvif.operations()
+    assert timeouts(onvif) == ["PT20S"] * 3 * count
+
+    await pulls.release()
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert state(init_integration).answered == 1
+    assert [
+        (record.levelno, record.message)
+        for record in caplog.records
+        if record.name == EVENTS_LOGGER
+    ] == [
+        (logging.WARNING, CLOSED),
+        (logging.INFO, "Events of Living room camera are received again"),
+    ]
+
+
+async def test_closed_pulls_among_unanswered_ones(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a camera that leaves some pulls without an answer is reported too.
+
+    Only a pull it closes tells it: those never answered have a limit of their own.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _replay(hass, freezer, caplog, onvif, pulls, "CTTTT" * 2)
+    assert not failures(caplog)
+
+    await _replay(hass, freezer, caplog, onvif, pulls, "R")
+    assert failures(caplog) == [logging.WARNING]
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_closed"
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "available"),
+    [
+        pytest.param(
+            "R" * (round(SUBSCRIPTION_LIFETIME) + 66) + "H",
+            True,
+            id="left behind, then another client",
+        ),
+        pytest.param("H" + "C" * 330, True, id="idle pulls closed for an hour"),
+        pytest.param("R" * (CLOSED_DELAY - 1), False, id="not for long enough"),
+    ],
+)
+async def test_closed_pulls_not_reported(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    outcomes: str,
+    available: bool,
+) -> None:
+    """Test that closed pulls are no failure for a camera that answers some.
+
+    A subscription the entry left behind, then another client, may have them
+    refused for three minutes in a row, and some cameras close every idle pull.
+    """
+    await pulls.wait()
+    await _replay(hass, freezer, caplog, onvif, pulls, outcomes)
+
+    assert state(init_integration).available is available
+    assert not failures(caplog)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+
+async def test_closed_pulls_on_another_subscription(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the repair issue of closed pulls stays while a subscription is replaced.
+
+    The next report is only logged at debug level, and what the subscription
+    fails with has to last anew to take the place of the explanation.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _close(freezer, onvif, pulls, count=CLOSED_DELAY, seconds=1)
+    reported = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert reported.translation_key == "onvif_closed"
+
+    await pulls.expire()
+    await until(partial(failed, caplog, 2))
+    await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
+    await pulls.wait()
+    await _close(freezer, onvif, pulls, count=CLOSED_DELAY, seconds=1)
+    assert failures(caplog) == [logging.WARNING, logging.DEBUG, logging.DEBUG]
+    assert caplog.messages.count(CLOSED) == 2
+
+    onvif.fail("CreatePullPointSubscription", *(500 for _ in RETRY_DELAYS[1:]))
+    onvif.expire()
+    await pulls.release(wait=False)
+    for count, delay in enumerate(RETRY_DELAYS[1:], 4):
+        await until(partial(failed, caplog, count))
+        assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) == reported
+        await _advance(hass, freezer, delay)
+    await until(partial(failed, caplog, 7))
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_failed"
+
+
+async def test_closed_pulls_after_a_failure(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a camera that worked, failed, then closes every pull is reported.
+
+    What it answered before the failure tells nothing of the events since.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls, count=2)
+    await pulls.expire()
+    await until(partial(failed, caplog, 1))
+    await _pause(hass, freezer, onvif, RETRY_DELAYS[0])
+    await pulls.wait()
+
+    await _close(freezer, onvif, pulls, count=CLOSED_DELAY - 1, seconds=1)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+    await _close(freezer, onvif, pulls, count=1, seconds=1)
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_closed"
+    assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
+    assert state(init_integration).answered == 2
+
+
+async def test_closed_pulls_on_a_subscription_replaced_at_once(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that a camera that closes its idle pulls is not reported after a restart.
+
+    Its first subscription lost is replaced at once, and the events still work: a
+    camera that answers only when it detects something would otherwise be reported
+    each time it restarts while nothing moves.
+    """
+    caplog.set_level(logging.DEBUG, logger=EVENTS_LOGGER)
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls, count=2)
+    onvif.expire()
+    await pulls.release()
+    assert onvif.operations().count("CreatePullPointSubscription") == 2
+
+    await _close(freezer, onvif, pulls, count=2 * CLOSED_DELAY, seconds=1)
+    assert hass.states.get(MOTION).state == STATE_OFF
+    assert not failures(caplog)
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) is None
+
+
+async def test_closed_pulls_on_a_new_firmware(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+    fake_device: FakeDevice,
+) -> None:
+    """Test that a camera whose new firmware closes every pull is reported.
+
+    The refresh that reads the firmware reloads the entry, which forgets that the
+    events worked on the former one.
+    """
+    await pulls.wait()
+    await _hold(freezer, onvif, pulls)
+    assert hass.states.get(MOTION).state == STATE_OFF
+
+    runtime = init_integration.runtime_data
+    fake_device.set(
+        "getDeviceInfo",
+        {
+            "device_info": {
+                "basic_info": fake_device.identity
+                | {"sw_version": "9.9.9 Build 261222 Rel.12345"}
+            }
+        },
+    )
+    (root,) = runtime.coordinators.values()
+    pulls = Pulls(onvif)
+    await root.async_refresh()
+    await hass.async_block_till_done()
+    await pulls.wait()
+    assert init_integration.runtime_data is not runtime
+    assert hass.states.get(MOTION).state == STATE_UNAVAILABLE
+
+    await _close(freezer, onvif, pulls, count=CLOSED_DELAY, seconds=1)
+    issue = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert issue.translation_key == "onvif_closed"
+
+
+async def test_ignored_closed_pulls_through_a_reload(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    issue_registry: ir.IssueRegistry,
+    onvif: OnvifWire,
+    pulls: Pulls,
+    init_integration: MockConfigEntry,
+) -> None:
+    """Test that the repair issue of closed pulls the user ignored stays so."""
+    await pulls.wait()
+    await _close(freezer, onvif, pulls, count=CLOSED_DELAY, seconds=1)
+    ir.async_ignore_issue(hass, DOMAIN, ISSUE_ID, True)
+    ignored = issue_registry.async_get_issue(DOMAIN, ISSUE_ID)
+    assert ignored.translation_key == "onvif_closed"
+    assert ignored.dismissed_version is not None
+
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    pulls = Pulls(onvif)
+    assert await hass.config_entries.async_setup(init_integration.entry_id)
+    await pulls.wait()
+    await _close(freezer, onvif, pulls, count=CLOSED_DELAY, seconds=1)
+    assert state(init_integration).failures == 1
+    assert issue_registry.async_get_issue(DOMAIN, ISSUE_ID) == ignored
 
 
 @pytest.mark.parametrize("fault", [ClientConnectionError(), TimeoutError()])

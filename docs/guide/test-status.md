@@ -162,6 +162,18 @@ details.
   walked by, would tell: `repeated` names the detections it repeats, and
   `signs` grows to 10 within 10 to 20 minutes while something else receives them.
   Details: [behaviour and quirks](../protocols/events.md#behaviour-and-quirks).
+- Unconfirmed: how the repair of a camera that closes every request for its
+  detections behaves on a real one. It was only checked against a simulated
+  camera, from what owners saw of a C230 (hardware 1, firmware 1.9.1) and of a
+  C220 (hardware 1, firmware 1.4.4), which closes the requests while nothing
+  moves, as the C230 may do too. The `events` block of the diagnostics of such a
+  camera, ten minutes after a restart of Home Assistant then after somebody
+  walked by, would tell: `answered` counts the requests it answered.
+  Details: [behaviour and quirks](../protocols/events.md#behaviour-and-quirks).
+- Unconfirmed: which firmware lets a C216 accept the right camera account for
+  its detections. Two of them, on 1.3.1 and 1.3.2, refuse it. Detection sensors
+  that become available after a firmware update, and its version, would tell.
+  Details: [faults and errors](../protocols/events.md#faults-and-errors).
 - Unconfirmed: how the detection sensors behave on a real camera while another
   Home Assistant or a video recorder receives its detections: how late the end
   of a detection shows, and whether one ends while somebody is still there. The

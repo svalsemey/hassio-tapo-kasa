@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Zaznave naprave {name} ne prihajajo",
-      "description": "Naprava {name} zavrača račun kamere, zato njene zaznave ne prihajajo. Preverite račun kamere v aplikaciji Tapo, nato znova konfigurirajte integracijo z enakim uporabniškim imenom in geslom."
+      "description": "Naprava {name} zavrača račun kamere, zato njene zaznave ne prihajajo.\n\n1. V aplikaciji Tapo odprite nastavitve naprave {name}, nato **Advanced settings > Camera account** in preverite uporabniško ime in geslo.\n2. V Home Assistantu znova konfigurirajte napravo {name} z enakim uporabniškim imenom in geslom.\n3. Če sta sprejeta, ta težava pa je po desetih minutah še vedno prisotna, je račun pravilen. Posodobite vdelano programsko opremo naprave {name} v aplikaciji Tapo: nekatere različice zavračajo tudi pravilen račun.\n\nČe novejša različica ni na voljo, počakajte na naslednjo. Ta težava izgine, ko zaznave spet začnejo prihajati."
     },
     "onvif_unsupported": {
       "title": "Zaznave naprave {name} ne prihajajo",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Zaznave naprave {name} ne prihajajo",
       "description": "Naprava {name} še naprej zavrača naročnino na svoje zaznave. Znova zaženite napravo. Home Assistant poskuša znova in ta težava izgine, ko zaznave spet začnejo prihajati."
+    },
+    "onvif_closed": {
+      "title": "Zaznave naprave {name} ne prihajajo",
+      "description": "Naprava {name} vsako zahtevo po svojih zaznavah zapre brez odgovora, zato njeni senzorji zaznavanja ostajajo nedosegljivi.\n\n1. Izklopite **Način zasebnosti**, vklopite **Zaznavanje gibanja**, nato se sprehodite pred napravo {name}. Nekatere kamere odgovorijo le, ko se kaj premika.\n2. Poiščite drug Home Assistant, drugo integracijo, videosnemalnik ali nadzorno aplikacijo, ki se povezuje z napravo {name}, in obdržite samo enega od njih.\n3. Znova zaženite napravo {name} in posodobite njeno vdelano programsko opremo v aplikaciji Tapo.\n\nČe se nič ne spremeni, je verjeten vzrok njena vdelana programska oprema: počakajte na naslednjo različico ali tukaj onemogočite senzorje zaznavanja naprave {name}.\n\nTa težava izgine, ko naprava {name} znova odgovori."
     },
     "onvif_shared": {
       "title": "Nekatere zaznave naprave {name} se lahko izgubijo",

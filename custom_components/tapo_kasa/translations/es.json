@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "No se reciben las detecciones de {name}",
-      "description": "{name} rechaza la cuenta de la cámara, por lo que no se reciben sus detecciones. Comprueba la cuenta de la cámara en la aplicación Tapo y vuelve a configurar la integración con el mismo nombre de usuario y la misma contraseña."
+      "description": "{name} rechaza la cuenta de la cámara, por lo que no se reciben sus detecciones.\n\n1. En la aplicación Tapo, abre los ajustes de {name}, luego **Ajustes avanzados > Cuenta de la cámara**, y comprueba el nombre de usuario y la contraseña.\n2. En Home Assistant, vuelve a configurar {name} con el mismo nombre de usuario y la misma contraseña.\n3. Si se aceptan, pero este problema sigue ahí diez minutos después, la cuenta es correcta. Actualiza el firmware de {name} en la aplicación Tapo: algunas versiones rechazan la cuenta correcta.\n\nSi no se ofrece ninguna versión más reciente, espera a la siguiente. Este problema desaparece en cuanto se vuelven a recibir las detecciones."
     },
     "onvif_unsupported": {
       "title": "No se reciben las detecciones de {name}",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "No se reciben las detecciones de {name}",
       "description": "{name} sigue rechazando la suscripción a sus detecciones. Reinicia el dispositivo. Home Assistant lo sigue intentando y este problema desaparece en cuanto se vuelven a recibir las detecciones."
+    },
+    "onvif_closed": {
+      "title": "No se reciben las detecciones de {name}",
+      "description": "{name} cierra sin responder cada solicitud de sus detecciones, por lo que sus sensores de detección siguen sin estar disponibles.\n\n1. Desactiva **Modo de privacidad**, activa **Detección de movimiento** y luego pasa por delante de {name}. Algunas cámaras solo responden cuando algo se mueve.\n2. Busca otro Home Assistant, otra integración, un grabador de vídeo o una aplicación de vigilancia que se conecte a {name}, y conserva solo uno de ellos.\n3. Reinicia {name} y actualiza su firmware en la aplicación Tapo.\n\nSi nada cambia, la causa probable es su firmware: espera a la próxima versión o desactiva aquí los sensores de detección de {name}.\n\nEste problema desaparece en cuanto {name} vuelve a responder."
     },
     "onvif_shared": {
       "title": "Es posible que falten algunas detecciones de {name}",

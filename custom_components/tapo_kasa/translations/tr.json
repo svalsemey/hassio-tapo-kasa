@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "{name} cihazının algılamaları alınmıyor",
-      "description": "{name} kamera hesabını reddediyor, bu nedenle algılamaları alınmıyor. Kamera hesabını Tapo uygulamasında kontrol edin, ardından entegrasyonu aynı kullanıcı adı ve şifreyle yeniden yapılandırın."
+      "description": "{name} kamera hesabını reddediyor, bu nedenle algılamaları alınmıyor.\n\n1. Tapo uygulamasında {name} cihazının ayarlarını açın, ardından **Gelişmiş ayarlar > Kamera hesabı** bölümüne gidin ve kullanıcı adıyla şifreyi kontrol edin.\n2. Home Assistant'ta {name} cihazını aynı kullanıcı adı ve şifreyle yeniden yapılandırın.\n3. Bunlar kabul edildiği hâlde bu sorun on dakika sonra da devam ediyorsa hesap doğrudur. {name} cihazının donanım yazılımını Tapo uygulamasında güncelleyin: bazı sürümler doğru hesabı da reddeder.\n\nDaha yeni bir sürüm sunulmuyorsa bir sonrakini bekleyin. Algılamalar yeniden alınmaya başladığında bu sorun kaybolur."
     },
     "onvif_unsupported": {
       "title": "{name} cihazının algılamaları alınmıyor",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "{name} cihazının algılamaları alınmıyor",
       "description": "{name} algılamalarına aboneliği reddetmeye devam ediyor. Cihazı yeniden başlatın. Home Assistant denemeye devam eder ve algılamalar yeniden alınmaya başladığında bu sorun kaybolur."
+    },
+    "onvif_closed": {
+      "title": "{name} cihazının algılamaları alınmıyor",
+      "description": "{name}, algılamalarına yönelik her isteği yanıt vermeden kapatıyor, bu nedenle algılama sensörleri kullanılamaz durumda kalıyor.\n\n1. **Gizlilik modu** anahtarını kapatın, **Hareket algılama** anahtarını açın, ardından {name} cihazının önünden geçin. Bazı kameralar yalnızca bir şey hareket ettiğinde yanıt verir.\n2. {name} cihazına bağlanan başka bir Home Assistant, entegrasyon, video kayıt cihazı veya izleme uygulaması arayın ve yalnızca birini tutun.\n3. {name} cihazını yeniden başlatın ve donanım yazılımını Tapo uygulamasında güncelleyin.\n\nHiçbir şey değişmezse olası neden donanım yazılımıdır: bir sonraki sürümü bekleyin veya {name} cihazının algılama sensörlerini burada devre dışı bırakın.\n\nBu sorun, {name} yeniden yanıt verdiğinde ortadan kalkar."
     },
     "onvif_shared": {
       "title": "{name} cihazının bazı algılamaları kaçırılabilir",

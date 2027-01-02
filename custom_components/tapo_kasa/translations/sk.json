@@ -1127,7 +1127,7 @@
   "issues": {
     "onvif_auth": {
       "title": "Detekcie zo zariadenia {name} neprichádzajú",
-      "description": "Zariadenie {name} odmieta účet kamery, takže jeho detekcie neprichádzajú. Skontrolujte účet kamery v aplikácii Tapo a potom integráciu prekonfigurujte s rovnakým používateľským menom a heslom."
+      "description": "Zariadenie {name} odmieta účet kamery, takže jeho detekcie neprichádzajú.\n\n1. V aplikácii Tapo otvorte nastavenia zariadenia {name}, potom **Rozšírené nastavenia > Účet kamery** a skontrolujte používateľské meno a heslo.\n2. V Home Assistant prekonfigurujte zariadenie {name} s rovnakým používateľským menom a heslom.\n3. Ak sú prijaté, ale tento problém trvá aj po desiatich minútach, účet je správny. Aktualizujte firmvér zariadenia {name} v aplikácii Tapo: niektoré verzie odmietajú aj správny účet.\n\nAk nie je k dispozícii novšia verzia, počkajte na ďalšiu. Tento problém zmizne, keď detekcie opäť začnú prichádzať."
     },
     "onvif_unsupported": {
       "title": "Detekcie zo zariadenia {name} neprichádzajú",
@@ -1140,6 +1140,10 @@
     "onvif_failed": {
       "title": "Detekcie zo zariadenia {name} neprichádzajú",
       "description": "Zariadenie {name} opakovane odmieta odber svojich detekcií. Reštartujte zariadenie. Home Assistant to skúša ďalej a tento problém zmizne, keď detekcie opäť začnú prichádzať."
+    },
+    "onvif_closed": {
+      "title": "Detekcie zo zariadenia {name} neprichádzajú",
+      "description": "Zariadenie {name} ukončuje každú požiadavku na svoje detekcie bez odpovede, takže jeho snímače detekcie zostávajú nedostupné.\n\n1. Vypnite **Režim súkromia**, zapnite **Detekcia pohybu** a potom prejdite popred zariadenie {name}. Niektoré kamery odpovedajú, len keď sa niečo pohybuje.\n2. Vyhľadajte iný Home Assistant, inú integráciu, videorekordér alebo monitorovaciu aplikáciu, ktoré sa pripájajú k zariadeniu {name}, a ponechajte len jedno z nich.\n3. Reštartujte zariadenie {name} a aktualizujte jeho firmvér v aplikácii Tapo.\n\nAk sa nič nezmení, príčinou je pravdepodobne jeho firmvér: počkajte na ďalšiu verziu alebo tu zakážte snímače detekcie zariadenia {name}.\n\nTento problém zmizne, hneď ako zariadenie {name} opäť odpovie."
     },
     "onvif_shared": {
       "title": "Niektoré detekcie zo zariadenia {name} môžu chýbať",

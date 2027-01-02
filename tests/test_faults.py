@@ -578,14 +578,10 @@ type Shown = tuple[str, dict[str, Any]]
 class Logs(logging.Handler):
     """Records of a test, those of the integration at every level.
 
-    The records of the integration are kept apart from those pytest captures,
-    which it keeps in the report of the test until the end of the session:
+    The records of the integration are kept apart from those pytest captures:
     only a record from info level up that the root logger takes goes on to
-    it. The caplog fixture of Home Assistant sets the root logger to debug
-    level, and the debug lines of the exhaustive fault plan on a hub, with
-    the tracebacks of the failures they log and every client those hold,
-    amount to gigabytes. The records of any other logger are those pytest
-    captures.
+    the other handlers of that logger. The records of any other logger are
+    those pytest captures.
     """
 
     def __init__(self, caplog: pytest.LogCaptureFixture) -> None:
@@ -616,9 +612,18 @@ class Logs(logging.Handler):
             root.handle(record)
 
     def clear(self) -> None:
-        """Forget every record."""
+        """Forget every record, those pytest keeps for the report of the test included.
+
+        A case of the exhaustive fault plan replays its scenario up to
+        thousands of times. The records of all its runs, with the tracebacks
+        of the failures they log and every client those hold, amount to
+        gigabytes, which the report then sends to the process that gathers
+        the results. The report of a case that fails shows its last run.
+        """
         self._integration.clear()
-        self._caplog.clear()
+        for handler in logging.getLogger().handlers:
+            if isinstance(handler, type(self._caplog.handler)):
+                handler.clear()
 
 
 @pytest.fixture(name="logs")
@@ -686,17 +691,18 @@ def replayable() -> Generator[None]:
 
 @dataclass(slots=True)
 class Connections:
-    """Request layers the client opened, and those it closed."""
+    """Request layers the client opened and did not close, by the order of their opening.
 
-    opened: list[TapoKasaProtocol] = field(default_factory=list)
-    closed: list[TapoKasaProtocol] = field(default_factory=list)
+    A layer closed is forgotten, with the readings it holds: a case of the
+    exhaustive fault plan opens thousands of them.
+    """
+
+    opened: int = 0
+    open: dict[int, TapoKasaProtocol] = field(default_factory=dict)
 
     def left_open(self, since: int) -> int:
         """Return how many of the layers opened since a count are still open."""
-        return sum(
-            not any(protocol is closed for closed in self.closed)
-            for protocol in self.opened[since:]
-        )
+        return sum(order >= since for order in self.open)
 
 
 @pytest.fixture(name="connections")
@@ -711,11 +717,16 @@ def connections_fixture() -> Generator[Connections]:
     def opened(protocol: TapoKasaProtocol, *args: Any, **kwargs: Any) -> None:
         """Open a request layer and note it."""
         genuine_init(protocol, *args, **kwargs)
-        connections.opened.append(protocol)
+        connections.open[connections.opened] = protocol
+        connections.opened += 1
 
     async def closed(protocol: TapoKasaProtocol) -> None:
         """Note a request layer closed, and close it."""
-        connections.closed.append(protocol)
+        connections.open = {
+            order: layer
+            for order, layer in connections.open.items()
+            if layer is not protocol
+        }
         await genuine_close(protocol)
 
     with (
@@ -1433,7 +1444,7 @@ class Bench:
         if self.scenario is not Scenario.SETUP:
             await self.async_setup(entry)
         await self.async_prepare(entry)
-        opened, before = len(self.connections.opened), self.acted()
+        opened, before = self.connections.opened, self.acted()
         self.runtime = getattr(entry, "runtime_data", None)
         with self.plan.record() as steps:
             if fault is not None:

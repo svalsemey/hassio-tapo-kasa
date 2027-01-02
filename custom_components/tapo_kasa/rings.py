@@ -24,9 +24,13 @@ the first doorbell comes, and withdrawn when the last one leaves or the
 entry unloads. A port that cannot be opened, or an address that cannot be
 resolved, does not fail the setup: a ring is then only learned from the last
 alarm its doorbell reports at a refresh, and is missed when another alarm
-followed it before that refresh. The next change of the devices of the entry
-tries again, and the warning is logged once, however many entries meet the
-same failure.
+followed it before that refresh. The entry tries again every half minute, as
+it does once the socket is lost. The warning is logged by the first entry that
+fails, and its end once none fails any more.
+
+The announcements do not depend on the readings of the doorbell, so its ring
+entity stays available without them while the announcements reach it at once:
+the entity follows the registration for that.
 
 An announcement reaches the event entity of the doorbell that rang by a
 signal named after what identifies the device within its entry, never after
@@ -57,17 +61,19 @@ address of a device.
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
 import logging
 from typing import Final
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.signal_type import SignalType, SignalTypeFormat
 
@@ -79,7 +85,7 @@ from .client import (
     TapoKasaRingListener,
 )
 from .const import DOMAIN, SIGNAL_NEW_DEVICE
-from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator
+from .coordinator import TapoKasaConfigEntry, TapoKasaCoordinator, async_make_known
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -91,6 +97,14 @@ _RING_SIGNAL: Final = SignalTypeFormat[()](f"{DOMAIN}_ring_{{}}")
 # alarm reported, formatted like the one of the announced rings.
 _RING_FIRED_SIGNAL: Final = SignalTypeFormat[()](f"{DOMAIN}_ring_fired_{{}}")
 
+# Signal by which the ring entities of an entry learn that its registration was
+# made, lost or checked, formatted with the entry id.
+_REGISTRATION_SIGNAL: Final = SignalTypeFormat[()](f"{DOMAIN}_ring_registration_{{}}")
+
+# Seconds before the device of an entry is registered again after a failure, or
+# once the socket is lost.
+_RETRY_DELAY: Final = 30
+
 
 @dataclass(slots=True, kw_only=True)
 class _TapoKasaRings:
@@ -101,8 +115,6 @@ class _TapoKasaRings:
     # What identifies within its entry each doorbell whose ring entity
     # receives its rings.
     receivers: set[str] = field(default_factory=set)
-    # Whether the warning about a ring port that cannot be opened was logged.
-    warned: bool = False
 
 
 @dataclass(slots=True, kw_only=True)
@@ -114,6 +126,10 @@ class _TapoKasaRegistration:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Function that withdraws the registration, None while there is none.
     unregister: Callable[[], None] | None = None
+    # Removal of the timer of the next attempt, None while none is planned.
+    retry: CALLBACK_TYPE | None = None
+    # Whether the latest attempt to register the device failed.
+    failing: bool = False
     # Task that reads the doorbells to learn which of them rang, None before
     # the first announcement that needs it.
     reads: asyncio.Task[None] | None = None
@@ -128,6 +144,11 @@ class _TapoKasaRegistration:
 # the same socket.
 _RINGS: Final = HassKey[_TapoKasaRings](f"{DOMAIN}_rings")
 
+# Key of the registrations in the data of Home Assistant, by entry id.
+_REGISTRATIONS: Final = HassKey[dict[str, _TapoKasaRegistration]](
+    f"{DOMAIN}_ring_registrations"
+)
+
 
 def ring_signal(coordinator: TapoKasaCoordinator) -> SignalType[()]:
     """Return the signal of the rings announced for the device of a coordinator."""
@@ -141,14 +162,17 @@ def ring_fired_signal(coordinator: TapoKasaCoordinator) -> SignalType[()]:
 
 @callback
 def async_receive_rings(
-    hass: HomeAssistant, coordinator: TapoKasaCoordinator, target: Callable[[], None]
+    hass: HomeAssistant,
+    coordinator: TapoKasaCoordinator,
+    target: Callable[[], None],
+    follow: Callable[[], None],
 ) -> Callable[[], None]:
     """Hand the rings announced for the device of a coordinator to a target.
 
     Return the function that stops it. The ring entity of a doorbell
     receives its rings this way, which tells the reads that follow an
     announcement of a hub that the doorbell can fire the ring its last
-    alarm reports.
+    alarm reports. follow is called whenever rings_announced may have changed.
     """
     receivers = _rings(hass).receivers
     receivers.add(scope := coordinator.scope)
@@ -157,16 +181,38 @@ def async_receive_rings(
         receivers,
         scope,
         async_dispatcher_connect(hass, ring_signal(coordinator), target),
+        async_dispatcher_connect(
+            hass,
+            _REGISTRATION_SIGNAL.format(coordinator.config_entry.entry_id),
+            follow,
+        ),
     )
 
 
 @callback
 def _async_stop_receiving(
-    receivers: set[str], scope: str, disconnect: Callable[[], None]
+    receivers: set[str], scope: str, *disconnects: Callable[[], None]
 ) -> None:
     """Stop handing the rings of a device to the target that received them."""
     receivers.discard(scope)
-    disconnect()
+    for disconnect in disconnects:
+        disconnect()
+
+
+@callback
+def rings_announced(hass: HomeAssistant, coordinator: TapoKasaCoordinator) -> bool:
+    """Tell whether an announcement rings the doorbell of a coordinator at once.
+
+    It does while the device of its entry is registered and is or pairs no
+    other doorbell. Otherwise the ring is only learned from a read.
+    """
+    entry = coordinator.config_entry
+    return (
+        (registration := hass.data.get(_REGISTRATIONS, {}).get(entry.entry_id))
+        is not None
+        and registration.unregister is not None
+        and _sole_doorbell(entry) is coordinator
+    )
 
 
 def _announced(device: TapoKasaDevice) -> bool:
@@ -202,6 +248,22 @@ def _paired(entry: TapoKasaConfigEntry) -> list[TapoKasaDevice]:
     return [doorbell for doorbell in (device, *device.children) if _announced(doorbell)]
 
 
+def _sole_doorbell(entry: TapoKasaConfigEntry) -> TapoKasaCoordinator | None:
+    """Return the doorbell an entry holds when its device is or pairs no other one.
+
+    The doorbells the device pairs are those the client keeps now, which a
+    coordinator may not follow yet while the hub is read: a doorbell that
+    has no coordinator yet counts as another one.
+    """
+    return (
+        doorbells[0]
+        if len(paired := _paired(entry)) == 1
+        and (doorbells := _doorbells(entry))
+        and paired[0] is doorbells[0].device
+        else None
+    )
+
+
 def _label(device: TapoKasaDevice) -> str:
     """Return the name and the model of a device, as the log tells them."""
     return f"{device.info.name} ({device.info.model})"
@@ -213,46 +275,24 @@ def _async_fired(fired: set[str], coordinator: TapoKasaCoordinator) -> None:
     fired.add(coordinator.scope)
 
 
-async def _async_attribute(
-    hass: HomeAssistant,
+def _log_unfired(
     entry: TapoKasaConfigEntry,
     registration: _TapoKasaRegistration,
+    doorbells: list[TapoKasaCoordinator],
+    receiving: set[str],
 ) -> None:
-    """Read the doorbells a config entry holds at once, to learn which of them rang.
+    """Log an announced ring no doorbell of a config entry fired once read.
 
-    They share the connection of their hub, so they are read one after the
-    other. Each read starts at once, even within the cooldown of a refresh
-    asked for just before, so that it follows the announcement. When none
-    fired a ring and every doorbell the device is or pairs was read, the
-    warning is logged, once per entry: otherwise a doorbell another entry
-    holds, or one that has no coordinator yet, may be the one that rang. A
-    doorbell whose refresh failed, even one that kept its last snapshot,
-    and one whose ring entity did not receive its rings when the reads
-    started cannot fire the ring either: the ring is then only logged at
+    The warning is logged once per entry, and only when every doorbell the
+    device is or pairs was read: otherwise a doorbell another entry holds, or
+    one that has no coordinator yet, may be the one that rang. A doorbell
+    whose refresh failed, even one that kept its last snapshot, one whose hub
+    still fails and one whose ring entity did not receive its rings when the
+    reads started cannot fire the ring either: the ring is then only logged at
     debug level as not found, and the warning stays to be logged.
     """
-    if not (doorbells := _doorbells(entry)):
-        return
-    receiving = _rings(hass).receivers.intersection(
-        coordinator.scope for coordinator in doorbells
-    )
-    fired: set[str] = set()
-    disconnects = [
-        async_dispatcher_connect(
-            hass,
-            ring_fired_signal(coordinator),
-            partial(_async_fired, fired, coordinator),
-        )
-        for coordinator in doorbells
-    ]
-    try:
-        for coordinator in doorbells:
-            await coordinator.async_refresh()
-    finally:
-        for disconnect in disconnects:
-            disconnect()
     if (
-        fired
+        not doorbells
         or registration.warned
         or not {doorbell.info.device_id for doorbell in _paired(entry)}
         <= {coordinator.device.info.device_id for coordinator in doorbells}
@@ -261,7 +301,9 @@ async def _async_attribute(
     if unread := [
         coordinator.device
         for coordinator in doorbells
-        if coordinator.failures or coordinator.scope not in receiving
+        if coordinator.failures
+        or not coordinator.online
+        or coordinator.scope not in receiving
     ]:
         _LOGGER.debug(
             "Ring announced by %s not found: %s could not report it",
@@ -276,6 +318,49 @@ async def _async_attribute(
         _label(entry.runtime_data.device),
         ", ".join(_label(coordinator.device) for coordinator in doorbells),
     )
+
+
+async def _async_attribute(
+    hass: HomeAssistant,
+    entry: TapoKasaConfigEntry,
+    registration: _TapoKasaRegistration,
+) -> None:
+    """Read the doorbells a config entry holds at once, to learn which of them rang.
+
+    They share the connection of their hub, so they are read one after the
+    other. Each read starts at once, even within the cooldown of a refresh
+    asked for just before, so that it follows the announcement.
+
+    A hub whose failed refreshes left its doorbells unavailable is read
+    first: they stay so until it answers, whatever their own reads tell. Its
+    answer fires the ring a doorbell already reported, so the rings are noted
+    from before that read.
+    """
+    runtime = entry.runtime_data
+    root = runtime.coordinators[runtime.device.info.device_id]
+    fired: set[str] = set()
+    disconnects = [
+        async_dispatcher_connect(
+            hass,
+            ring_fired_signal(coordinator),
+            partial(_async_fired, fired, coordinator),
+        )
+        for coordinator in _doorbells(entry)
+    ]
+    try:
+        if not root.last_update_success:
+            await root.async_refresh()
+        doorbells = _doorbells(entry)
+        receiving = _rings(hass).receivers.intersection(
+            coordinator.scope for coordinator in doorbells
+        )
+        for coordinator in doorbells:
+            await coordinator.async_refresh()
+    finally:
+        for disconnect in disconnects:
+            disconnect()
+    if not fired:
+        _log_unfired(entry, registration, doorbells, receiving)
 
 
 async def _async_read(
@@ -300,22 +385,17 @@ def _async_ring(
     The ring goes at once to the doorbell the entry holds when it is the
     only doorbell the device is or pairs. Otherwise the doorbells the entry
     holds are read instead, each firing the ring its last alarm reports, so
-    that the ring of a doorbell another entry holds fires none of them. The
-    doorbells the device pairs are those the client keeps now, which a
-    coordinator may not follow yet while the hub is read: a doorbell that
-    has no coordinator yet counts as another one, and the coordinator of a
-    doorbell the client no longer keeps is read. An announcement that
-    arrives while the doorbells are read for an earlier one waits for the
-    end of that read. An announcement that arrives while the entry unloads,
-    or once its last doorbell left and before the registration is withdrawn,
-    is dropped.
+    that the ring of a doorbell another entry holds fires none of them: the
+    coordinator of a doorbell the client no longer keeps is read as well. An
+    announcement that arrives while the doorbells are read for an earlier one
+    waits for the end of that read. An announcement that arrives while the
+    entry unloads, or once its last doorbell left and before the registration
+    is withdrawn, is dropped.
     """
-    if entry.state is not ConfigEntryState.LOADED or not (
-        doorbells := _doorbells(entry)
-    ):
+    if entry.state is not ConfigEntryState.LOADED or not _doorbells(entry):
         return
-    if len(paired := _paired(entry)) == 1 and paired[0] is doorbells[0].device:
-        async_dispatcher_send(hass, ring_signal(doorbells[0]))
+    if (doorbell := _sole_doorbell(entry)) is not None:
+        async_dispatcher_send(hass, ring_signal(doorbell))
         return
     registration.pending = True
     if registration.reads is None or registration.reads.done():
@@ -343,42 +423,102 @@ def _rings(hass: HomeAssistant) -> _TapoKasaRings:
     return rings
 
 
+def _failing(hass: HomeAssistant) -> bool:
+    """Tell whether the device of a config entry could not be registered."""
+    return any(
+        registration.failing for registration in hass.data[_REGISTRATIONS].values()
+    )
+
+
 async def _async_register(
     hass: HomeAssistant,
     entry: TapoKasaConfigEntry,
     registration: _TapoKasaRegistration,
-) -> Callable[[], None] | None:
-    """Register the device of a config entry with the ring listener.
+) -> None:
+    """Register the device of a config entry, or plan another attempt.
 
-    Return the function that withdraws the registration, or None when the
-    port cannot be opened or the address of the device cannot be resolved:
-    that is logged once, until a registration succeeds again.
+    The port may be impossible to open, which every entry meets, or the
+    address of this device to resolve: that is logged once while an entry
+    fails, whatever the others do.
     """
-    rings = _rings(hass)
+    _async_cancel_retry(registration)
     try:
-        unregister = await rings.listener.async_register(
+        registration.unregister = await _rings(hass).listener.async_register(
             entry.runtime_data.device.connection.host,
             partial(_async_ring, hass, entry, registration),
+            partial(_async_lost, hass, entry, registration),
         )
     except TapoKasaConnectionError:
-        if not rings.warned:
-            rings.warned = True
+        if not _failing(hass):
             _LOGGER.warning(
                 "Doorbell rings cannot be received on UDP port %s, they may come"
                 " late or be missed",
                 RING_PORT,
             )
-        return None
-    rings.warned = False
-    return unregister
+        registration.failing = True
+        _async_plan(hass, entry, registration)
+    else:
+        failed, registration.failing = registration.failing, False
+        if failed and not _failing(hass):
+            _LOGGER.info("Doorbell rings are received again on UDP port %s", RING_PORT)
+
+
+@callback
+def _async_cancel_retry(registration: _TapoKasaRegistration) -> None:
+    """Cancel the next attempt to register the device of an entry, if one is planned."""
+    if (retry := registration.retry) is not None:
+        registration.retry = None
+        retry()
 
 
 @callback
 def _async_withdraw(registration: _TapoKasaRegistration) -> None:
     """Withdraw the registration of a config entry with the ring listener, if any."""
+    _async_cancel_retry(registration)
+    registration.failing = False
     if (unregister := registration.unregister) is not None:
         registration.unregister = None
         unregister()
+
+
+@callback
+def _async_plan(
+    hass: HomeAssistant,
+    entry: TapoKasaConfigEntry,
+    registration: _TapoKasaRegistration,
+) -> None:
+    """Plan the next attempt to register the device of a config entry."""
+
+    @callback
+    def _async_retry(_now: datetime) -> None:
+        """Try again, as after a change of the devices of the entry."""
+        registration.retry = None
+        _async_devices_changed(hass, entry, registration)
+
+    registration.retry = async_call_later(
+        hass,
+        _RETRY_DELAY,
+        HassJob(
+            _async_retry,
+            f"{DOMAIN} doorbell ring registration",
+            cancel_on_shutdown=True,
+        ),
+    )
+
+
+@callback
+def _async_lost(
+    hass: HomeAssistant,
+    entry: TapoKasaConfigEntry,
+    registration: _TapoKasaRegistration,
+) -> None:
+    """Plan a new registration once the listener lost its socket.
+
+    The wait keeps a socket lost again and again from being opened in a loop.
+    """
+    registration.unregister = None
+    _async_plan(hass, entry, registration)
+    async_dispatcher_send(hass, _REGISTRATION_SIGNAL.format(entry.entry_id))
 
 
 async def _async_follow(
@@ -389,13 +529,15 @@ async def _async_follow(
     """Keep the device of a config entry registered while the entry holds a doorbell.
 
     The changes are made one at a time, each from the doorbells the entry
-    holds when its turn comes.
+    holds when its turn comes. The ring entities are told even when the
+    registration stays, since another doorbell may have come or left.
     """
     async with registration.lock:
         if not _doorbells(entry):
             _async_withdraw(registration)
         elif registration.unregister is None:
-            registration.unregister = await _async_register(hass, entry, registration)
+            await _async_register(hass, entry, registration)
+    async_dispatcher_send(hass, _REGISTRATION_SIGNAL.format(entry.entry_id))
 
 
 @callback
@@ -425,6 +567,7 @@ async def async_start_rings(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
     last doorbell left. It is withdrawn when the entry unloads.
     """
     registration = _TapoKasaRegistration()
+    async_make_known(hass, entry, _REGISTRATIONS, registration)
     entry.async_on_unload(partial(_async_withdraw, registration))
     await _async_follow(hass, entry, registration)
     entry.async_on_unload(

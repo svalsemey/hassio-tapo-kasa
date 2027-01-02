@@ -24,8 +24,8 @@ H500) in [camera-hubs.md](camera-hubs.md).
 
 ## Models
 
-The table lists the doorbell models this documentation has data about. The
-status is the one of the integration at version 0.1.2.
+The table lists the doorbell models this documentation has data about, each
+with its status in the integration.
 
 | Model | Power | Reached | Live video (RTSP) and ONVIF | Status |
 |---|---|---|---|---|
@@ -236,7 +236,9 @@ once, as soon as possible, whatever reached Home Assistant first.
   never read, kept nor logged;
 - datagrams from one source closer than `RING_DEBOUNCE` (2 seconds) to the
   previous one are one ring;
-- a host name is resolved to an IPv4 address once, at registration.
+- a host name is resolved to an IPv4 address once, at registration;
+- a socket closed by an error withdraws every registration, and tells each
+  config entry so that it registers its host again.
 
 `custom_components/tapo_kasa/rings.py` registers the host of a config entry
 while that entry holds doorbells: a doorbell reached directly, or a camera
@@ -250,14 +252,17 @@ and unpairs doorbells, and leaves them to their own entries or takes them
 back, while the entry runs, the registration follows them: it is made when
 the first doorbell comes and withdrawn when the last one leaves or the entry
 unloads. When the port cannot be bound (another program holds it) or
-the host cannot be resolved, the setup does not fail: a warning is logged
-once, however many entries meet the same failure ("Doorbell rings cannot be
-received on UDP port 20005, they may come late or be missed"), and the next
-change of the devices of the entry tries again. Meanwhile a ring is only
-learned from the last alarm its doorbell reports at a refresh, and is missed
-when another alarm followed it before that refresh. The listener stops when
-Home Assistant stops, and rings that arrive while the entry is not loaded are
-dropped.
+the host cannot be resolved, the setup does not fail: a warning is logged by
+the first entry that fails, and not again while an entry fails ("Doorbell
+rings cannot be received on UDP port 20005, they may come late or be
+missed"), and the entry tries again every 30 seconds (`_RETRY_DELAY`), or at
+the next change of its devices when that comes first. It does the same once
+the socket is lost. Once no entry fails any more, the registration that
+succeeded last logs it at info level ("Doorbell rings are received again on
+UDP port 20005"). Meanwhile a ring is only learned from the last alarm its
+doorbell reports at a refresh, and is missed when another alarm followed it
+before that refresh. The listener stops when Home Assistant stops, and rings
+that arrive while the entry is not loaded are dropped.
 
 Since the announcement is a limited broadcast, the system hands each
 datagram to every socket bound to the port with `SO_REUSEPORT`, so programs
@@ -278,17 +283,20 @@ What a ring announcement does depends on where it comes from:
 | A hub that pairs one doorbell, which the entry of the hub holds | The ring is reported on that doorbell at once |
 | A hub that pairs several doorbells, whichever entry holds each | The datagram does not tell which doorbell rang: the integration reads each doorbell the entry of the hub holds at once, one after the other (`async_refresh`, even within the cooldown of a refresh asked for just before), and the ring is reported on the doorbell whose last alarm shows a new press; the ring of a doorbell another entry holds fires none of them, and that entry learns it from the last alarm of its doorbell at its next refresh, unless the doorbell announces it itself. One round of reads runs at a time per entry; the announcements that arrive during a round have the doorbells read once more when it ends |
 
-When the reads that follow an announcement fire no ring, while every
-doorbell the device pairs is held by the entry, was read by a refresh that
-succeeded and has its ring entity, the ring is lost: the last alarm of the
-doorbell that rang does not report it. A warning names the device and its
-doorbells by name and model, never by address ("Ring announced by %s is
-lost: none of its doorbells (%s) reports it as its last alarm"), once per
-loaded entry. When a read failed, or a doorbell has no ring entity (as when
-the user disabled it), nothing tells that the ring is lost, and only a
-debug message is logged ("Ring announced by %s not found: %s could not
-report it"). Nothing is logged when a doorbell another entry holds may be
-the one that rang.
+When the failed refreshes of the hub left its doorbells unavailable, the hub
+is read first: they stay so until it answers, whatever their own reads tell.
+
+When the reads that follow an announcement fire no ring, while every doorbell
+the device pairs is held by the entry, was read by a refresh that succeeded
+and has its ring entity, the ring is lost: the last alarm of the doorbell that
+rang does not report it. A warning names the device and its doorbells by name
+and model, never by address ("Ring announced by %s is lost: none of its
+doorbells (%s) reports it as its last alarm"), once per loaded entry. When a
+read failed, the hub still fails, or a doorbell has no ring entity (as when
+the user disabled it), nothing tells that the ring is lost, and only a debug
+message is logged ("Ring announced by %s not found: %s could not report it").
+Nothing is logged when a doorbell another entry holds may be the one that
+rang.
 
 The ring is passed on through the dispatcher signal
 `tapo_kasa_ring_<scope>` (`ring_signal`), and a ring entity that fires the
@@ -356,8 +364,37 @@ listens to the ring signal. Its rules (`_apply`):
 
 `PARALLEL_UPDATES` is 0 on this platform: the entity only reads.
 
+An automation ignores what an unavailable entity becomes: the doorbell
+triggers of Home Assistant skip a change from `unavailable`, and a state
+trigger usually excludes it. A ring is therefore fired on an entity shown as
+available, apart from the two cases listed under the limitations below:
+
+- the announcements do not depend on the readings of the doorbell, so the
+  entity stays available while the readings fail, as long as an announcement
+  rings it at once (`rings_announced`): the device of its entry is registered
+  with the listener, and is or pairs no other doorbell;
+- it is unavailable with its doorbell in every other case: the port cannot be
+  opened or was lost, the hub pairs several doorbells, the hub lists the
+  doorbell out of reach, or another device took the address of the doorbell;
+- a new ring the last alarm reports while the entity is unavailable waits for
+  the entity to be available again, as a paired doorbell only is once its hub
+  was read as well, or once an announcement rings it at once.
+
+The state of the entity is written first, then the ring.
+
 Limitations:
 
+- The entity of a doorbell that lost its power stays available while its
+  announcements can be received: nothing tells a doorbell that is off from
+  one whose readings fail. The other entities of the doorbell are
+  unavailable.
+- A ring announced while the hub lists its doorbell out of reach, or from an
+  address another device took, is fired on an unavailable entity: it is
+  recorded, and starts no automation.
+- When a ring was announced while the doorbell did not answer, and the
+  announcement of a later press was lost before the doorbell was read again,
+  that later press is not reported: the last alarm read then is taken for the
+  ring already announced, since the clock of a doorbell cannot tell them apart.
 - A doorbell whose firmware does not report presses in its last alarm, and
   that shares a camera hub with another doorbell, loses its presses: the
   integration cannot tell which doorbell rang. When none of the reads that
@@ -697,8 +734,7 @@ device that reports only `SOLAR`, without `battery_percent` or the
 A doorbell gets the entities of a camera, kept when the doorbell answers
 the matching read (see [cameras/README.md](cameras/README.md) and the
 documents next to it), plus the doorbell entities. The table sums up what
-matters for a doorbell; the status is the one of the integration at
-version 0.1.2.
+matters for a doorbell, with the status of each feature in the integration.
 
 | Feature | Platform and key | Mains powered doorbell | Battery doorbell or hub child | Status |
 |---|---|---|---|---|
@@ -769,6 +805,8 @@ update the firmware" (`update_low_battery`, `_CODE_LOW_ENERGY` in
   ring announcement.
 - Whether an H500 announces the rings of its doorbells from its own
   address.
+- Whether a doorbell, or its hub, still announces a press while it does not
+  answer the requests of the integration.
 - The requests and values of the chime type setting (`existingChime`
   component) of a wired doorbell.
 - The effect of `ring.status`, the content of the chime ring plan, the

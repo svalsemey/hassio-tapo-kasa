@@ -110,9 +110,22 @@ Details: [RTSP sessions and limits](../protocols/media.md#sessions-limits-and-tr
 - When UDP port 20005 cannot be opened, for example because another program
   holds it without sharing it, a warning is logged and the rings are only
   looked for when the doorbells are read, up to 30 seconds later (10 minutes
-  for a battery doorbell). A socket lost while running is logged as a
-  warning and only opened again when an entry registers a doorbell anew, as
-  when an entry is reloaded.
+  for a battery doorbell). The port is tried again every 30 seconds, and so is
+  a socket lost while running, which is logged as a warning.
+- While a doorbell, or its hub, does not answer, the ring still arrives when
+  it is announced, and the *Doorbell* event stays available for it. That
+  takes an open UDP port 20005, and a hub with a single doorbell. Otherwise
+  the event is unavailable like the rest of the doorbell. The ring then comes
+  once the doorbell is read again, and is missed when another alarm followed
+  it.
+- After a restart of Home Assistant or a reload of the entry, this only works
+  once the doorbell, and its hub, have answered. The rings made before that
+  are lost.
+- The *Doorbell* event of a doorbell that lost its power therefore stays
+  available. To tell whether the doorbell answers, look at another of its
+  entities.
+- A ring announced while the hub lists its doorbell out of reach starts no
+  automation: the event is unavailable then.
 - A ring announcement can be sent by any device of the local network: treat
   it as a hint for automations, never as a proof that someone is at the
   door.

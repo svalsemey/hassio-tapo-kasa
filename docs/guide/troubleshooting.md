@@ -409,8 +409,9 @@ Doorbell rings not received:
   [Doorbell rings](limitations.md#doorbell-rings)). The programs that share
   the port, as Home Assistant does, each receive every ring. A warning
   *Doorbell ring listener lost its socket* means the port was lost while
-  running: it is opened again when an entry registers a doorbell anew, as
-  when an entry is reloaded.
+  running. In both cases Home Assistant tries again every 30 seconds. After
+  the first warning, *Doorbell rings are received again on UDP port 20005*
+  tells, at info level, that it succeeded for every doorbell.
 - A warning *Ring announced by … is lost: none of its doorbells (…) reports
   it as its last alarm* means a hub announced a ring that none of its
   doorbells reports: the firmware of the doorbell that rang does not report
@@ -659,7 +660,9 @@ Home Assistant puts its own words around the messages of this page. Look up
 the message that follows the colon here:
 
 - *Error fetching … data: …*: a device stopped answering. Its entities are
-  unavailable, and it is asked again by itself.
+  unavailable, and it is asked again by itself. The *Doorbell* event of a
+  doorbell can stay available (see
+  [Doorbell rings](limitations.md#doorbell-rings)).
 - *Authentication failed while fetching … data: …* and *Config entry … could
   not authenticate: …*: the device refused the password of your TP-Link
   account (see [Credentials and logins](#credentials-and-logins)).

@@ -47,7 +47,7 @@ Home Assistant entities and actions.
 
 - **Status.** A device type is *Supported* or *Not supported*; a feature is
   *Implemented*, *Partially implemented* (with what is missing) or *Not
-  implemented*. Statuses describe version 0.1.2 of the integration.
+  implemented*.
 - **Untested.** The user guide and the README show a model as *Supported*,
   *Untested* or *Not yet supported*. An *Untested* model is a *Supported*
   model whose dialogue with the integration no capture of a real device and

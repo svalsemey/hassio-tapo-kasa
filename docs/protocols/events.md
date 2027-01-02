@@ -1111,8 +1111,13 @@ identity, time).
   read, kept or logged. Datagrams from an unregistered address are dropped.
 - A datagram less than 2 s after the previous one from the same address
   (`RING_DEBOUNCE`) belongs to the same ring and only extends it.
-- A socket closed by an error is forgotten and reopened by the next
-  registration.
+- A socket closed by an error is forgotten with every registration, and each
+  device registered with a `lost` callback is told so. The next registration
+  opens a new socket.
+
+Unconfirmed: that a doorbell, or its hub, still sends its datagram while it
+does not answer the control channel; a press during such an outage would
+confirm it.
 
 **Registration** (`async_start_rings`, `custom_components/tapo_kasa/rings.py`):
 the entry setup registers the host of the entry when the entry holds at
@@ -1126,29 +1131,36 @@ hub keeps for it is held, reads nothing and fires nothing (see
 The registration follows the devices of the entry (`SIGNAL_NEW_DEVICE`): it
 is made when the first doorbell comes, and withdrawn when the last one
 leaves or the entry unloads. A failure to
-open the port or resolve the host does not fail the setup: a warning is
-logged once for all entries, and rings are then learned from the last alarm
-only.
+open the port or resolve the host does not fail the setup: the first entry
+that fails logs a warning, which is not repeated while an entry fails, and
+rings are then learned from the last alarm only. The entry registers its host again 30 s later (`_RETRY_DELAY`), and as
+often as needed, or at the next change of its devices when that comes first.
+It does so as well 30 s after the socket was lost. Once no entry fails any
+more, the registration that succeeded last logs "Doorbell rings are received
+again on UDP port %s" at info level. The ring entities of the entry learn each change of
+the registration by the signal `tapo_kasa_ring_registration_<entry id>`
+(`_REGISTRATION_SIGNAL`).
 
 **Dispatch** (`_async_ring`): when the device is or pairs a single doorbell
 and the entry holds it, the ring is sent at once on the dispatcher signal
-`tapo_kasa_ring_<scope>` (`ring_signal`). Otherwise, with
-several doorbells behind a hub, whichever entry holds each, every doorbell
-the entry holds is read at once (`_async_attribute`: `async_refresh`, one
-after the other since they share the hub's connection, even within the
-cooldown of a refresh asked for just before), and the one whose last alarm
-reports a ring fires it, which its entity tells back on the signal
-`tapo_kasa_ring_fired_<scope>` (`ring_fired_signal`): the ring
-of a doorbell another entry holds fires none of them, and that entry learns
-it from the last alarm of its doorbell at its next refresh. One round of
-reads runs at a time per entry, and the announcements that arrive during it
-have the doorbells read once more when it ends (`_async_read`). A datagram
-arriving while the entry unloads, or once its last doorbell left, is
-dropped. The scope (`TapoKasaCoordinator.scope`) names the doorbell within
-its entry: the entry id for a device reached directly,
-`<entry id>-<16 hexadecimal digits>` for a device of a hub. The two entries
-of a doorbell reached both ways therefore have signals of their own, and a
-press fires one event, from the entry that owns the doorbell (see
+`tapo_kasa_ring_<scope>` (`ring_signal`). Otherwise, with several doorbells
+behind a hub, whichever entry holds each, every doorbell the entry holds is
+read at once (`_async_attribute`: `async_refresh`, one after the other since
+they share the hub's connection, even within the cooldown of a refresh asked
+for just before), and the one whose last alarm reports a ring fires it, which
+its entity tells back on the signal `tapo_kasa_ring_fired_<scope>`
+(`ring_fired_signal`): the ring of a doorbell another entry holds fires none
+of them, and that entry learns it from the last alarm of its doorbell at its
+next refresh. One round of reads runs at a time per entry, and the
+announcements that arrive during it have the doorbells read once more when it
+ends (`_async_read`). A hub whose failed refreshes left its doorbells
+unavailable is read before them, since they stay so until it answers. A
+datagram arriving while the entry unloads, or once its last doorbell left, is
+dropped. The scope (`TapoKasaCoordinator.scope`) names the doorbell within its
+entry: the entry id for a device reached directly, `<entry id>-<16 hexadecimal
+digits>` for a device of a hub. The two entries of a doorbell reached both
+ways therefore have signals of their own, and a press fires one event, from
+the entry that owns the doorbell (see
 [doorbells.md](../devices/doorbells.md#doorbell-with-an-entry-of-its-own-and-a-hub)).
 
 **Lost rings.** When a round fires no ring, while every doorbell the device
@@ -1187,6 +1199,18 @@ A ring is fired once whichever way it arrives first:
   `LATEST_TIMESTAMP` (the end of the year 9999) is unreadable and changes
   nothing. The event carries the `last_alarm_time` of the alarm, however
   old.
+
+Automations ignore what an unavailable entity becomes, so the entity is kept
+available for the rings it can receive. While the readings fail, it stays
+available as long as an announcement rings it at once (`rings_announced`): the
+host of its entry is registered, its device is or pairs no other doorbell, the
+hub does not list it out of reach, and no other device took its address.
+Otherwise it is unavailable, and a new ring of the last alarm waits for it to
+be available again: `_apply` leaves the alarm unread until then. `_fire`
+writes the state before any ring. An announced ring does not wait: one that
+arrives while the hub lists the doorbell out of reach, or from an address
+another device took, is fired on the unavailable entity, which records it and
+starts no automation.
 
 Every ring carries the attribute `alarm_time` (`ATTR_ALARM_TIME`, "Ring
 time"): the time of the press in ISO 8601 to the second, in UTC (for
@@ -1463,6 +1487,8 @@ Durations and times: `duration(120)` is `PT120S`; `zulu` writes
 - Whether any firmware sends sound detections (`IsBabyCry` or similar) over
   ONVIF.
 - Whether a wired hybrid doorbell (D235, D260) serves ONVIF.
+- Whether a doorbell, or its hub, still sends its ring datagram while it does
+  not answer the control channel.
 - What the undocumented part of the payload of the ring datagram holds,
   and whether the H100 and the H500 send it.
 - The `last_alarm_type` value of a doorbell press (`ring` or `doorbell`),

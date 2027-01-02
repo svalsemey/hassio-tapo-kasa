@@ -76,6 +76,10 @@ class RingWire:
         """Return whether the last endpoint opened is still open."""
         return bool(self.transports) and not self.transports[-1].close.called
 
+    def lose(self) -> None:
+        """Close the last endpoint opened by an error, as the system can."""
+        self.protocols[-1].connection_lost(OSError(9, "Bad file descriptor"))
+
     def ring(self, source: str = HOST) -> None:
         """Deliver a ring datagram from an address to the last endpoint opened."""
         self.protocols[-1].datagram_received(PAYLOAD, (source, SOURCE_PORT))

@@ -8,7 +8,7 @@ schemes of this channel (the challenge-and-digest login, also called the
 "secure" or "encrypt_type 3" login, and the older plain-hash login), the
 `securePassthrough` encrypted request channel with its `Seq` and `Tapo_tag`
 headers, session tokens, expiry, lockout and error codes. For every step it
-states how the integration (`custom_components/tapo_kasa`, version 0.1.2)
+states how the integration (`custom_components/tapo_kasa`)
 implements it.
 
 The SPAKE2+ login that recent camera firmware uses on the same port is a

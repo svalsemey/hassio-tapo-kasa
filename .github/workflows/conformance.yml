@@ -205,6 +205,7 @@ jobs:
         hub:
           - hub_h100
           - hub_h200_sensors
+          - hub_h200_doorbells
           - hub_h500_cameras
           - hub_h500_cameras+hub_h200_sensors
     steps:

@@ -1,17 +1,17 @@
 # Request dialects
 
-This document describes the JSON requests that travel inside a session once
-a transport has opened it: the SMART dialect of Tapo plugs, switches, hubs,
-chimes and other recent devices; the camera dialect of Tapo cameras,
-doorbells and camera hubs; and, briefly, the legacy IOT dialect of older Kasa
-devices. For each it gives the request envelope, batching with
-`multipleRequest` and its limits, relaying to the children of a hub or a
-strip, paging of long lists with `start_index`, the answer envelopes, the
-complete error code table with the meaning of each code and the reaction of
-the integration, time limits and concurrency, and the redaction of secrets.
-It then describes how the integration (`custom_components/tapo_kasa`,
-version 0.1.2) builds, batches, splits, relays and retries requests
-(`client/protocol.py`, `client/catalog.py`, `client/device.py`).
+This document describes the JSON requests that travel inside a session once a
+transport has opened it: the SMART dialect of Tapo plugs, switches, hubs,
+chimes and other recent devices; the camera dialect of Tapo cameras, doorbells
+and camera hubs; and, briefly, the legacy IOT dialect of older Kasa devices.
+For each it gives the request envelope, batching with `multipleRequest` and
+its limits, relaying to the children of a hub or a strip, paging of long lists
+with `start_index`, the answer envelopes, the complete error code table with
+the meaning of each code and the reaction of the integration, time limits and
+concurrency, and the redaction of secrets. It then describes how the
+integration (`custom_components/tapo_kasa`) builds, batches, splits, relays
+and retries requests (`client/protocol.py`, `client/catalog.py`,
+`client/device.py`).
 
 The transports that carry these requests are described in
 [Transports](transports.md) (KLAP, AES secure passthrough over HTTP, legacy

@@ -9,8 +9,8 @@ announce, every request and answer member known with its type and observed
 values, the write requests, the quirks, the entities a Home Assistant
 implementation would expose, and what the integration does with them today.
 
-**Status: Not supported.** Version 0.1.2 of the integration refuses every
-robot vacuum as soon as it identifies one (see
+**Status: Not supported.** The integration refuses every robot vacuum as soon
+as it identifies one (see
 [What the integration does today](#what-the-integration-does-today)).
 
 **How much is known.** The read side is known from complete answer sets of
@@ -1025,11 +1025,10 @@ answer after every firmware update.
 
 ## Entities a Home Assistant implementation would expose
 
-None of these entities exists in version 0.1.2. The integration has no
-`vacuum`, `image` or `time` platform today; its platforms are listed in
-[integration/architecture.md](../integration/architecture.md). The
-translation keys below are proposals that follow the naming of the
-integration.
+None of these entities exists. The integration has no `vacuum`, `image` or
+`time` platform today; its platforms are listed in
+[integration/architecture.md](../integration/architecture.md). The translation
+keys below are proposals that follow the naming of the integration.
 
 | Platform | Proposed translation key | Source | Notes |
 |---|---|---|---|

@@ -223,8 +223,8 @@ async def test_stop_withdraws_everything(
     endpoint: FakeEndpoint, listener: TapoKasaRingListener
 ) -> None:
     """Test that stopping closes the socket and drops every registration."""
-    rings = MagicMock()
-    unregister = await listener.async_register(DOORBELL, rings)
+    rings, lost = MagicMock(), MagicMock()
+    unregister = await listener.async_register(DOORBELL, rings, lost)
 
     await listener.async_stop()
     await _turn()
@@ -237,6 +237,7 @@ async def test_stop_withdraws_everything(
     await _turn()
 
     rings.assert_not_called()
+    lost.assert_not_called()
     endpoint.transports[0].close.assert_called_once_with()
 
 
@@ -301,25 +302,68 @@ async def test_socket_lost_to_an_error(
     listener: TapoKasaRingListener,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Test that a socket closed by an error is opened again by the next registration."""
-    rings, more = MagicMock(), MagicMock()
+    """Test that a socket closed by an error withdraws every registration.
+
+    Each one that asked for it is told once, and the next registration opens
+    a new socket, which neither the late report of the former one nor its
+    registrations close.
+    """
+    rings, lost, more = MagicMock(), MagicMock(), MagicMock()
+    unregister = await listener.async_register(DOORBELL, rings, lost)
     await listener.async_register(DOORBELL, rings)
+    withdrawn = await listener.async_register(OTHER_DOORBELL, rings, more)
+    withdrawn()
 
     endpoint.protocols[0].error_received(OSError(111, "Refused"))
     assert listener.listening
+    lost.assert_not_called()
     endpoint.protocols[0].connection_lost(OSError(9, "Bad descriptor"))
 
     assert not listener.listening
     assert "lost its socket" in caplog.text
+    lost.assert_called_once_with()
+    more.assert_not_called()
 
     await listener.async_register(OTHER_DOORBELL, more)
     endpoint.protocols[0].connection_lost(None)
+    unregister()
 
     assert listener.listening
     endpoint.send(DOORBELL)
+    endpoint.send(OTHER_DOORBELL)
     await _turn()
 
+    rings.assert_not_called()
+    more.assert_called_once_with()
+    lost.assert_called_once_with()
+
+
+async def test_each_loss_told_to_every_registration(
+    endpoint: FakeEndpoint, listener: TapoKasaRingListener
+) -> None:
+    """Test that a loss is told once to each registration it ends, and to no other.
+
+    A device registered again rings at once, even within the debounce of its
+    last ring, and a socket lost without an error is told as well.
+    """
+    rings, first, second, third = (MagicMock() for _ in range(4))
+    await listener.async_register(DOORBELL, MagicMock(), first)
+    await listener.async_register(OTHER_DOORBELL, MagicMock(), second)
+    endpoint.send(DOORBELL)
+
+    endpoint.protocols[0].connection_lost(OSError(9, "Bad descriptor"))
+    first.assert_called_once_with()
+    second.assert_called_once_with()
+
+    await listener.async_register(DOORBELL, rings, third)
+    endpoint.send(DOORBELL)
+    await _turn()
     rings.assert_called_once_with()
+
+    endpoint.protocols[1].connection_lost(None)
+    first.assert_called_once_with()
+    second.assert_called_once_with()
+    third.assert_called_once_with()
 
 
 async def test_closed_socket_replaced_before_its_loss(

@@ -16,10 +16,9 @@ thermostatic valves, cameras, doorbells, chimes, camera hubs, robot vacuums,
 locks and IR hubs. The same facts are given machine-readable in
 [catalogue.json](catalogue.json), one object per model.
 
-Statuses describe version 0.1.2 of the integration. A model is *Supported*
-when the integration sets it up and creates entities for it, *Not supported*
-otherwise. A statement starting with "Unconfirmed:" still needs a device to be
-confirmed, and says what would confirm it.
+A model is *Supported* when the integration sets it up and creates entities
+for it, *Not supported* otherwise. A statement starting with "Unconfirmed:"
+still needs a device to be confirmed, and says what would confirm it.
 
 ## Brands
 

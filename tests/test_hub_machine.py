@@ -51,6 +51,8 @@ After every step, what the step did and what it left are checked:
 - Each entity follows the entry that provides it: none of an entry is
   available while its device does not answer, and those of a child of the hub
   are while the hub lists it within reach and its latest refresh succeeded.
+  The ring of a doorbell is available without any answer too, while it is the
+  only doorbell the announcements of its entry can come from.
 - A hub sends nothing to a camera another entry owns, and no two requests are
   ever on the wire of a device at once.
 - Only the owner of a camera raises the repair issue of its memory card.
@@ -204,6 +206,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    ATTR_RESTORED,
     CONF_DEVICE_ID,
     CONF_HOST,
     STATE_ON,
@@ -224,6 +227,7 @@ from homeassistant.util.async_ import create_eager_task, get_scheduled_timer_han
 
 from .conftest import (
     GENERAL_HUB,
+    HUB_FIXTURE,
     OWN_HOST,
     TURNS,
     UNKNOWN_CODE,
@@ -240,6 +244,7 @@ from .conftest import (
     own_entry_of,
     serve_device,
 )
+from .doorbells import pair_doorbells
 from .fake_device import (
     CHILD_LIST,
     COMPONENT_LIST,
@@ -255,16 +260,22 @@ from .fake_device import (
 from .wire_aes import REQUEST, AesWire
 from .wire_passthrough import HOST, PassthroughWire
 
+# Camera hub that pairs two doorbells, whose announcements tell neither apart.
+# No fixture has this name: the doorbells are made from the one of a camera.
+DOORBELLS_HUB: Final = "hub_h200_doorbells"
+
 # Hubs the histories run on: a SMART hub and a camera hub, each pairing
 # buttons and sensors whose trigger logs the hub keeps, a camera hub that
-# lists its cameras apart from its child list, which it answers without the
-# list itself, and the same hub pairing the devices of the camera hub as
-# well, cameras and sub-GHz devices, in a child list it answers in full. A
-# name joins the fixture of the hub and those whose paired devices it takes,
-# with their child list and their components, by plus signs.
+# pairs two doorbells, a camera hub that lists its cameras apart from its
+# child list, which it answers without the list itself, and the same hub
+# pairing the devices of the camera hub as well, cameras and sub-GHz devices,
+# in a child list it answers in full. A name joins the fixture of the hub and
+# those whose paired devices it takes, with their child list and their
+# components, by plus signs. The in-depth workflow lists these names too.
 HUBS: Final = (
     "hub_h100",
     "hub_h200_sensors",
+    DOORBELLS_HUB,
     "hub_h500_cameras",
     "hub_h500_cameras+hub_h200_sensors",
 )
@@ -310,6 +321,9 @@ CAMERA_OFFER: Final = "getCloudConfig"
 CAMERA_UPGRADE: Final = "getFirmwareUpdateStatus"
 CAMERA_CARD: Final = "getSdCardStatus"
 CAMERA_INSTALL: Final = "startFirmwareUpgrade"
+
+# Key of the event entity of a doorbell.
+RING: Final = "doorbell"
 
 # State a camera reports for its latest installation once it failed.
 UPGRADE_FAILED: Final = {
@@ -846,6 +860,9 @@ def _hub(name: str) -> FakeDevice:
     The hub of the first fixture takes the child list, the component list
     and the paired devices of the next ones, of the same family, in turn.
     """
+    if name == DOORBELLS_HUB:
+        pair_doorbells(hub := FakeDevice.load(HUB_FIXTURE), 2)
+        return hub
     first, *others = name.split("+")
     hub = FakeDevice.load(first)
     for other in map(FakeDevice.load, others):
@@ -933,6 +950,37 @@ def _own_entities(
         )
         if entity.device_id == device_id and not entity.disabled
     }
+
+
+def _ring_announced(
+    hass: HomeAssistant, root: TapoKasaCoordinator, coordinator: TapoKasaCoordinator
+) -> str | None:
+    """Return the ring entity an announcement rings at once, None without any.
+
+    The address of the device an entry reaches directly announces the rings:
+    the doorbell must be within reach, its own to read, and the only one that
+    device is or pairs. An entity only restored from the registry is none: no
+    entry provides it before the doorbell answered once. No history has another
+    device answer at the address of a hub, which test_rings.py covers.
+    """
+    entity_id = er.async_get(hass).async_get_entity_id(
+        EVENT_DOMAIN, DOMAIN, f"{coordinator.identifier}_{RING}"
+    )
+    doorbells = [
+        device
+        for device in (root.device, *root.device.children)
+        if device.info.kind is TapoKasaDeviceKind.DOORBELL and not device.general
+    ]
+    return (
+        entity_id
+        if coordinator.device.online
+        and not (coordinator.held or coordinator.displaced)
+        and doorbells == [coordinator.device]
+        and entity_id is not None
+        and (state := hass.states.get(entity_id)) is not None
+        and not state.attributes.get(ATTR_RESTORED)
+        else None
+    )
 
 
 async def _async_forget_registries(hass: HomeAssistant) -> None:
@@ -3762,23 +3810,36 @@ class HubEntryMachine(RuleBasedStateMachine):
         """Check the availability of the entities against what each entry last read.
 
         While a hub does not answer, no entity of its entry is available,
-        whatever its device. While it answers, a child the hub listed last
+        whatever its device, but the ring of a doorbell its announcements
+        ring at once. While it answers, a child the hub listed last
         out of reach is unreachable, one it listed last within reach is
         reachable unless the latest complete list it comes from misses it,
         whatever the other list holds, and the event entities of each child
         are available exactly while the child is reachable and its own
-        latest refresh succeeded, those only the hub tells of a camera listed
+        latest refresh succeeded, or its announcements ring it at once,
+        those only the hub tells of a camera listed
         apart as long as it lists the camera, whose other ones are not. A list
         that is not complete changes none of that for a child it misses, and
         neither does a list given up after failures in a row, which tells of
         no child any more: one the list missed before stays unreachable. A hub
         shows nothing more of a device another entry took from it, until it
         lets its coordinator go. The entities of an entry of its own follow that entry alone: they
-        are available exactly while its camera answered its latest refresh.
+        are available exactly while its camera answered its latest refresh,
+        but the ring of a doorbell, available while it is announced as well.
         """
         for hub in self._loaded_hubs():
             if not hub.root.last_update_success:
-                assert not any(self._shown(hub.entry).values())
+                shown = {
+                    entity_id: available
+                    for (entity_id, _), available in self._shown(hub.entry).items()
+                }
+                announced = {
+                    _ring_announced(self.hass, hub.root, coordinator)
+                    for coordinator in hub.coordinators().values()
+                }
+                assert shown == {
+                    entity_id: entity_id in announced for entity_id in shown
+                }
                 continue
             for device_id, coordinator in hub.coordinators().items():
                 listed = _reachable(as_object(coordinator.device.entry))
@@ -3813,6 +3874,7 @@ class HubEntryMachine(RuleBasedStateMachine):
                         online
                         and coordinator.last_update_success
                         and not coordinator.dropped,
+                        _ring_announced(self.hass, hub.root, coordinator),
                     )
         for own in self.own.values():
             if not own.loaded:
@@ -3821,8 +3883,13 @@ class HubEntryMachine(RuleBasedStateMachine):
             root = own.root
             shown = _own_entities(self.hass, own.entry, root.device_id, own.key)
             direct = self._direct(own)
+            announced = _ring_announced(self.hass, root, root)
             assert shown == {
-                provided: direct[provided] and root.last_update_success
+                provided: direct[provided]
+                and (
+                    root.last_update_success
+                    or (provided == (EVENT_DOMAIN, RING) and announced is not None)
+                )
                 for provided in shown
             }
 
@@ -3839,10 +3906,15 @@ class HubEntryMachine(RuleBasedStateMachine):
             if (state := self.hass.states.get(entity.entity_id)) is not None
         }
 
-    def _events_follow(self, device_id: str, available: bool) -> bool:
-        """Tell whether the event entities of a child that show a state are as told."""
+    def _events_follow(
+        self, device_id: str, available: bool, announced: str | None = None
+    ) -> bool:
+        """Tell whether the event entities of a child that show a state are as told.
+
+        The one whose ring is announced is available either way.
+        """
         return all(
-            (state.state != STATE_UNAVAILABLE) is available
+            (state.state != STATE_UNAVAILABLE) is (available or entity_id == announced)
             for entity_id in self._event_entity_ids(device_id)
             if (state := self.hass.states.get(entity_id)) is not None
         )

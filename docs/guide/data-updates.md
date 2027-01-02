@@ -139,6 +139,9 @@ and [one device per product](../devices/camera-hubs.md#one-device-per-product).
   each refresh, which can catch a ring whose announcement was missed, unless
   another alarm followed it. Unconfirmed: that every doorbell reports its
   rings there (see [Doorbell rings](limitations.md#doorbell-rings)).
+- The announcements do not need the refreshes: while the doorbell does not
+  answer, its *Doorbell* event stays available as long as they ring it at
+  once.
 - The presses, turns and alerts of the devices paired with a hub are read
   from the logs the hub keeps for them, every 1 to 5 seconds, and only for
   the devices whose event entity is enabled. What these logs held before is

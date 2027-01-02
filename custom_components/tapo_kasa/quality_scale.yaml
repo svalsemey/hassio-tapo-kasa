@@ -36,7 +36,7 @@ rules:
   docs-installation-parameters: done
   entity-unavailable:
     status: done
-    comment: An entity is unavailable while its device, or the value it shows, is out of reach. A detection sensor follows the subscription to the events instead, and is unknown while the setting of its detection is read as turned off, since the camera can still be reached.
+    comment: An entity is unavailable while its device, or the value it shows, is out of reach. A detection sensor follows the subscription to the events instead, and is unknown while the setting of its detection is read as turned off, since the camera can still be reached. The ring of a doorbell also stays available while an announcement rings it at once, since the announcements do not depend on the readings.
   integration-owner: done
   log-when-unavailable:
     status: done

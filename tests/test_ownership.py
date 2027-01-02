@@ -153,6 +153,7 @@ from .conftest import (
     setup_integration,
     wire_of,
 )
+from .doorbells import DOORBELL_MODEL, report_alarm
 from .fake_device import (
     CHILD_LIST,
     FakeDevice,
@@ -161,7 +162,6 @@ from .fake_device import (
     listed_entries,
 )
 from .test_coordinator import _card
-from .test_event import DOORBELL_MODEL, _report_alarm
 from .test_media_player import FakeFfmpeg, _play
 from .wire_media import MediaWire
 from .wire_passthrough import HOST, PassthroughWire
@@ -7240,7 +7240,7 @@ async def test_takeover_shows_nothing_outdated(world: World, change: str) -> Non
             ],
         ):
             item.update(DOORBELL_MODEL)
-        _report_alarm(fake.children[HUB_CAMERA_ID], 1000)
+        report_alarm(fake.children[HUB_CAMERA_ID], 1000)
     relayed = world.hub.fake.children[HUB_CAMERA_ID]
     await world.start()
     states = world.hass.states
@@ -7255,7 +7255,7 @@ async def test_takeover_shows_nothing_outdated(world: World, change: str) -> Non
     )
     own = await world.add(HUB_CAMERA_ID)
     for device in (relayed, own.device):
-        _report_alarm(device, 2000)
+        report_alarm(device, 2000)
         device.set(
             catalog.LENS_MASK.method,
             {"lens_mask": {"lens_mask_info": {"enabled": "on"}}},

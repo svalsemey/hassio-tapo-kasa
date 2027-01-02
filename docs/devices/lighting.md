@@ -23,12 +23,12 @@ document only points out what they share with bulbs. Lamps of cameras
 (floodlight, spotlight, night light of a baby monitor) are described in
 [cameras/image-and-light.md](cameras/image-and-light.md).
 
-**Status: Not supported.** Version 0.1.2 of the integration refuses every
-light of this document during the configuration flow (see
-[What the integration does today](#what-the-integration-does-today)). No
-feature listed here is implemented: every feature status below is "Not
-implemented" unless stated otherwise. This document is written so that
-support can be implemented from it alone.
+**Status: Not supported.** The integration refuses every light of this
+document during the configuration flow (see [What the integration does
+today](#what-the-integration-does-today)). No feature listed here is
+implemented: every feature status below is "Not implemented" unless stated
+otherwise. This document is written so that support can be implemented from it
+alone.
 
 ## Contents
 

@@ -234,8 +234,8 @@ again.
 
 The repair *… suspended logins* is described under
 [Credentials and logins](#credentials-and-logins), and the repairs
-*Detections of … are not received* and *Some detections of … may be missed*
-under [Detections](#detections).
+*Detections of … are not received*, *Some detections of … may be missed* and
+*Detection sensors of … are disabled* under [Detections](#detections).
 
 Details: [third-party compatibility of a camera](../protocols/camera-channel.md#third-party-compatibility-in-the-tapo-app),
 [third-party compatibility of a smart hub](../devices/hubs.md#third-party-compatibility),
@@ -439,6 +439,31 @@ on too long.
   measured on an H500 with a C260.
 - The sensors stay available meanwhile, since a part of the detections still
   arrives. Do not rely on them for an alarm until the repair has gone.
+
+Repair *Detection sensors of … are disabled*: the detections it lists are turned
+on, but their sensors are disabled, so Home Assistant does not show them. There
+are two causes:
+
+- The sensor was already disabled when the camera was added, and Home Assistant
+  never enables an entity by itself afterwards.
+- The new entities of the camera were left disabled, and only the switch of the
+  detection was enabled since.
+
+Opening the repair gives two choices:
+
+- **Enable these sensors** enables all the sensors of the list. Home Assistant
+  then reloads the camera by itself after about half a minute, and shows them.
+- **Ignore** hides the repair, after a restart of Home Assistant too. It is
+  shown again when you turn one of the listed detections off, then on again.
+
+What the list holds:
+
+- It follows what you do: a sensor leaves it once it is enabled, or once its
+  detection is turned off. The repair disappears with the last one.
+- A sensor you disabled yourself is never listed. To show it again, enable it
+  from its settings (see [entities](entities.md)).
+- The sensors whose detection has no switch, such as *Intrusion* and *Package
+  pickup*, are never listed either.
 
 A detection sensor shows *Unknown*:
 

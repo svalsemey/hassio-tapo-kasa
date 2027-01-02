@@ -5,9 +5,10 @@ cannot solve alone and that the user can act on: a device whose login
 scheme the client cannot use, one that refuses the logins of local
 applications until a setting of the Tapo app is turned on, a memory card or
 a built-in disk that needs attention, logins suspended after too many failed
-attempts, and a device that stays unreachable for hours. None of them offers
-a fix flow: each text gives the steps, and the issue disappears by itself
-once the problem is gone.
+attempts, a device that stays unreachable for hours, and detections turned on
+whose sensors were left disabled. Only the last one offers a fix flow, which
+enables these sensors: the text of any other gives the steps. Each issue
+disappears by itself once the problem is gone.
 
 Each issue is identified by its key followed by what identifies the device
 it concerns within its config entry, never by what identifies it in the
@@ -19,12 +20,14 @@ shares, which hold no identifier of a device. Every issue is linked to its
 config entry, so that it is hidden while the entry is disabled and Home
 Assistant deletes it with the entry.
 
-The functions of this module are the only place that creates and deletes these
-issues: the entry setup and the coordinators call them with the device and the
-cause, and the issue registry is never written elsewhere for them. They also
-follow how long the device reached directly of an entry has been out of reach,
-across the setup attempts and the reloads of the entry, which is what tells an
-outage from a reboot.
+The functions of this module are the only place that creates and deletes
+these issues: the entry setup, the coordinators and what follows the
+disabled sensors call them with the device and the cause, and the issue
+registry is never written elsewhere for them, except by the fix flow, which
+ends or ignores the issue it was opened for. They also follow how long the
+device reached directly of an entry has been out of reach, across the setup
+attempts and the reloads of the entry, which is what tells an outage from a
+reboot.
 """
 
 from dataclasses import dataclass
@@ -42,6 +45,9 @@ from .client import TapoKasaConnectionError, TapoKasaError, TapoKasaLockoutError
 from .const import DOMAIN
 from .failures import lockout_minutes
 
+# Data of an issue for its fix flow, as Home Assistant keeps them.
+type TapoKasaIssueData = dict[str, str | int | float | None]
+
 
 class TapoKasaIssue(StrEnum):
     """Repair issue, named by its translation key."""
@@ -51,7 +57,11 @@ class TapoKasaIssue(StrEnum):
     SD_CARD = "sd_card"
     DEVICE_LOCKED = "device_locked"
     DEVICE_UNREACHABLE = "device_unreachable"
+    DETECTION_SENSORS_DISABLED = "detection_sensors_disabled"
 
+
+# Issues whose fix flow is in the repairs module.
+FIXABLE_ISSUES: Final = frozenset({TapoKasaIssue.DETECTION_SENSORS_DISABLED})
 
 # Issue -> its severity: an error while the integration cannot log in to the
 # device at all, a warning while the device works but needs attention.
@@ -61,6 +71,7 @@ _SEVERITIES: Final = {
     TapoKasaIssue.SD_CARD: ir.IssueSeverity.WARNING,
     TapoKasaIssue.DEVICE_LOCKED: ir.IssueSeverity.ERROR,
     TapoKasaIssue.DEVICE_UNREACHABLE: ir.IssueSeverity.WARNING,
+    TapoKasaIssue.DETECTION_SENSORS_DISABLED: ir.IssueSeverity.WARNING,
 }
 
 # Issue -> page that explains it further, for the issues whose steps happen
@@ -125,20 +136,27 @@ def async_raise_issue(
     entry_id: str,
     identifier: str,
     name: str,
+    data: TapoKasaIssueData | None = None,
+    again: bool = False,
     **placeholders: str,
 ) -> None:
     """Create an issue about a device, or bring its placeholders up to date.
 
-    The name is the one the text gives the device. An issue raised again
-    replaces the previous one, so a placeholder that changed, such as the
-    minutes of a suspension, shows its latest value.
+    The name is the one the text gives the device, and the data are those of
+    the fix flow. An issue raised again replaces the previous one, so a
+    placeholder that changed, such as the minutes of a suspension, shows its
+    latest value. It stays ignored when the user ignored it, until it is
+    deleted: again deletes it first, so that it is shown again.
     """
+    if again:
+        async_clear_issue(hass, issue, identifier)
     ir.async_create_issue(
         hass,
         DOMAIN,
         issue_id(issue, identifier),
         config_entry_id=entry_id,
-        is_fixable=False,
+        data=data,
+        is_fixable=issue in FIXABLE_ISSUES,
         learn_more_url=_LEARN_MORE.get(issue),
         severity=_SEVERITIES[issue],
         translation_key=issue,

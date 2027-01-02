@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} est injoignable",
       "description": "{name} ne répond plus depuis plusieurs heures. Assurez-vous que l'appareil est allumé et connecté au réseau, et que son adresse n'a pas changé ; si elle a changé, reconfigurez l'intégration avec la nouvelle adresse. Ce problème disparaît dès que l'appareil répond de nouveau."
+    },
+    "detection_sensors_disabled": {
+      "title": "Des capteurs de détection de {name} sont désactivés",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Des capteurs de détection de {name} sont désactivés",
+            "description": "Ces détections de {name} sont activées, mais leurs capteurs sont désactivés, donc Home Assistant ne les affiche pas :\n\n{sensors}\n\nUne fois les capteurs activés, Home Assistant recharge {name} de lui-même après une demi-minute environ, puis les affiche.",
+            "menu_options": {
+              "confirm": "Activer ces capteurs",
+              "ignore": "Ignorer"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Il n'y a plus aucun capteur à activer. Chacun a été activé ou désactivé entre-temps, ou sa détection a été désactivée.",
+          "issue_ignored": "Ce problème est ignoré. Il sera de nouveau affiché si vous désactivez puis réactivez l'une de ces détections."
+        }
+      }
     }
   },
   "services": {

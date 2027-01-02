@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} ei ole tavoitettavissa",
       "description": "{name} ei ole vastannut useaan tuntiin. Varmista, että laitteeseen on kytketty virta ja se on yhdistetty verkkoon ja ettei sen osoite ole muuttunut; jos se on muuttunut, määritä integraatio uudelleen uudella osoitteella. Tämä ongelma poistuu heti, kun laite vastaa taas."
+    },
+    "detection_sensors_disabled": {
+      "title": "Laitteen {name} tunnistusantureita on poistettu käytöstä",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Laitteen {name} tunnistusantureita on poistettu käytöstä",
+            "description": "Nämä laitteen {name} tunnistukset ovat päällä, mutta niiden anturit on poistettu käytöstä, joten Home Assistant ei näytä niitä:\n\n{sensors}\n\nKun otat anturit käyttöön, Home Assistant lataa laitteen {name} itse uudelleen noin puolen minuutin kuluttua ja näyttää ne sitten.",
+            "menu_options": {
+              "confirm": "Ota nämä anturit käyttöön",
+              "ignore": "Jätä huomiotta"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Käyttöön otettavia antureita ei ole enää. Jokainen on sillä välin otettu käyttöön tai poistettu käytöstä, tai sen tunnistus on kytketty pois päältä.",
+          "issue_ignored": "Tämä ongelma jätetään huomiotta. Se näytetään uudelleen, jos kytket jonkin näistä tunnistuksista pois päältä ja takaisin päälle."
+        }
+      }
     }
   },
   "services": {

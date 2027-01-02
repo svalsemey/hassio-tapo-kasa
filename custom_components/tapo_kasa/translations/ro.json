@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} nu poate fi accesat",
       "description": "{name} nu a mai răspuns de câteva ore. Asigură-te că este pornit și conectat la rețea și că adresa sa nu s-a schimbat; dacă s-a schimbat, reconfigurează integrarea cu noua adresă. Această problemă dispare imediat ce dispozitivul răspunde din nou."
+    },
+    "detection_sensors_disabled": {
+      "title": "Senzori de detectare pentru {name} sunt dezactivați",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Senzori de detectare pentru {name} sunt dezactivați",
+            "description": "Aceste detectări de la {name} sunt pornite, dar senzorii lor sunt dezactivați, așa că Home Assistant nu le afișează:\n\n{sensors}\n\nDupă ce activezi senzorii, Home Assistant reîncarcă singur {name} după aproximativ o jumătate de minut, apoi îi afișează.",
+            "menu_options": {
+              "confirm": "Activează acești senzori",
+              "ignore": "Ignoră"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Nu mai există niciun senzor de activat. Fiecare a fost activat sau dezactivat între timp ori detectarea lui a fost oprită.",
+          "issue_ignored": "Această problemă este ignorată. Va fi afișată din nou dacă oprești și apoi pornești din nou una dintre aceste detectări."
+        }
+      }
     }
   },
   "services": {

@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} is unreachable",
       "description": "{name} has not answered for several hours. Make sure it is powered on and connected to the network, and that its address has not changed; if it has, reconfigure the integration with the new address. This issue disappears once the device answers again."
+    },
+    "detection_sensors_disabled": {
+      "title": "Detection sensors of {name} are disabled",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Detection sensors of {name} are disabled",
+            "description": "These detections of {name} are turned on, but their sensors are disabled, so Home Assistant does not show them:\n\n{sensors}\n\nOnce you enable them, Home Assistant reloads {name} by itself after about half a minute, then shows them.",
+            "menu_options": {
+              "confirm": "Enable these sensors",
+              "ignore": "Ignore"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "There is no sensor left to enable. Each one was enabled or disabled meanwhile, or its detection was turned off.",
+          "issue_ignored": "This issue is ignored. It is shown again if you turn one of these detections off, then on again."
+        }
+      }
     }
   },
   "services": {

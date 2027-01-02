@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} kan ikke nås",
       "description": "{name} har ikke svaret i flere timer. Sørg for, at den er tændt og forbundet til netværket, og at dens adresse ikke er ændret; hvis den er, så konfigurer integrationen igen med den nye adresse. Dette problem forsvinder, så snart enheden svarer igen."
+    },
+    "detection_sensors_disabled": {
+      "title": "Detekteringssensorer for {name} er deaktiveret",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Detekteringssensorer for {name} er deaktiveret",
+            "description": "Disse detekteringer fra {name} er slået til, men deres sensorer er deaktiveret, så Home Assistant viser dem ikke:\n\n{sensors}\n\nNår du aktiverer sensorerne, genindlæser Home Assistant selv {name} efter cirka et halvt minut og viser dem derefter.",
+            "menu_options": {
+              "confirm": "Aktivér disse sensorer",
+              "ignore": "Ignorer"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Der er ikke flere sensorer at aktivere. Hver af dem er i mellemtiden blevet aktiveret eller deaktiveret, eller dens detektering er blevet slået fra.",
+          "issue_ignored": "Dette problem ignoreres. Det vises igen, hvis du slår en af disse detekteringer fra og derefter til igen."
+        }
+      }
     }
   },
   "services": {

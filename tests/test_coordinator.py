@@ -197,6 +197,7 @@ from .conftest import (
     until_reached,
     wire_of,
 )
+from .doorbells import make_hybrid, set_power_mode
 from .fake_device import (
     CHILD_LIST,
     COMPONENT_LIST,
@@ -1998,42 +1999,6 @@ async def test_new_firmware_reloads_entry_once(
     ]
 
 
-def _hybrid(device: FakeDevice, power_mode: str | None) -> None:
-    """Make a fake doorbell a hybrid one, with a battery, in a power mode.
-
-    A power mode of None leaves the mode out of the identity, as a doorbell
-    that runs on its battery answers.
-    """
-    components = device.responses["getAppComponentList"]
-    assert isinstance(components, dict)
-    names = components["app_component"]["app_component_list"]
-    if all(item["name"] != "battery" for item in names):
-        names.append({"name": "battery", "version": 3})
-    _set_power_mode(device, power_mode)
-
-
-def _set_power_mode(device: FakeDevice, power_mode: str | None) -> None:
-    """Set the power mode and the battery level a fake doorbell reports."""
-    answer = device.responses["getDeviceInfo"]
-    assert isinstance(answer, dict)
-    basic = {
-        key: value
-        for key, value in answer["device_info"]["basic_info"].items()
-        if key != "power_mode"
-    } | {"battery_percent": 90}
-    device.set(
-        "getDeviceInfo",
-        answer
-        | {
-            "device_info": answer["device_info"]
-            | {
-                "basic_info": basic
-                | ({} if power_mode is None else {"power_mode": power_mode})
-            }
-        },
-    )
-
-
 @pytest.mark.usefixtures("log_hunt")
 @pytest.mark.parametrize("fixture_name", ["doorbell_d225"])
 @pytest.mark.parametrize(
@@ -2062,7 +2027,7 @@ async def test_power_source_change_reloads_entry_once(
     again reloads nothing.
     """
     caplog.set_level(logging.INFO, logger=INTEGRATION_LOGGER)
-    _hybrid(fake_device, before)
+    make_hybrid(fake_device, before)
     await setup_integration(hass, mock_config_entry)
     runtime = mock_config_entry.runtime_data
     root = runtime.coordinators[runtime.device.info.device_id]
@@ -2077,7 +2042,7 @@ async def test_power_source_change_reloads_entry_once(
         await advance(hass, freezer, root.update_interval)
         reload.assert_not_called()
 
-        _set_power_mode(fake_device, after)
+        set_power_mode(fake_device, after)
         await advance(hass, freezer, root.update_interval)
         await advance(hass, freezer, interval)
 
@@ -2106,9 +2071,9 @@ async def test_power_source_read_during_setup_never_reloads(
 
     The source the setup reads last is the one of the entry.
     """
-    _hybrid(fake_device, None)
+    make_hybrid(fake_device, None)
     on_battery = fake_device.responses["getDeviceInfo"]
-    _set_power_mode(fake_device, "W-ALWAYS-ON")
+    set_power_mode(fake_device, "W-ALWAYS-ON")
     fake_device.set(
         "getDeviceInfo", [on_battery, fake_device.responses["getDeviceInfo"]]
     )
@@ -2140,11 +2105,11 @@ async def test_paired_hybrid_doorbell_interval_follows_its_power(
     assert camera.update_interval == BATTERY_UPDATE_INTERVAL
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        _set_power_mode(child, "W-ALWAYS-ON")
+        set_power_mode(child, "W-ALWAYS-ON")
         await camera.async_refresh()
         assert camera.update_interval == UPDATE_INTERVAL
 
-        _set_power_mode(child, None)
+        set_power_mode(child, None)
         await camera.async_refresh()
 
     assert camera.update_interval == BATTERY_UPDATE_INTERVAL

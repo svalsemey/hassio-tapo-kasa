@@ -789,6 +789,14 @@ A sensor is unavailable while the subscription fails, but not when a lost
 subscription is replaced at once. A sensor exists when the device
 reports the settings read of its detection (motion, person, vehicle, pet,
 tamper, line crossing) or announces its component (intrusion, package).
+When the detection is read as on and its switch is enabled in Home Assistant
+while the integration left its sensor disabled, `async_follow_disabled_sensors`
+(`custom_components/tapo_kasa/disabled_sensors.py`) raises the repair issue
+`detection_sensors_disabled_<entry_id>`, one for all the sensors of the camera,
+whose fix flow enables them or ignores the issue. A sensor the user disabled is
+never listed, and neither are the intrusion and package sensors, whose
+detections have no switch (see
+[repairs](../../integration/architecture.md#repairs)).
 Status: **Implemented**.
 
 ### Last alert

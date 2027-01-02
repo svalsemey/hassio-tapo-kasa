@@ -1172,6 +1172,25 @@
     "device_unreachable": {
       "title": "{name} no está accesible",
       "description": "{name} lleva varias horas sin responder. Asegúrate de que está encendido y conectado a la red, y de que su dirección no ha cambiado; si ha cambiado, vuelve a configurar la integración con la nueva dirección. Este problema desaparece en cuanto el dispositivo vuelve a responder."
+    },
+    "detection_sensors_disabled": {
+      "title": "Hay sensores de detección de {name} desactivados",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Hay sensores de detección de {name} desactivados",
+            "description": "Estas detecciones de {name} están activadas, pero sus sensores están desactivados, por lo que Home Assistant no las muestra:\n\n{sensors}\n\nCuando actives los sensores, Home Assistant recargará {name} por sí solo al cabo de medio minuto aproximadamente y luego los mostrará.",
+            "menu_options": {
+              "confirm": "Activar estos sensores",
+              "ignore": "Ignorar"
+            }
+          }
+        },
+        "abort": {
+          "nothing_to_enable": "Ya no queda ningún sensor por activar. Cada uno se ha activado o desactivado mientras tanto, o se ha desactivado su detección.",
+          "issue_ignored": "Has ignorado este problema. Se mostrará de nuevo si desactivas una de estas detecciones y la vuelves a activar."
+        }
+      }
     }
   },
   "services": {

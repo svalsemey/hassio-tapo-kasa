@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Kameran har redan för många tittare: stäng appen eller inspelaren som visar den och försök sedan igen"
     },
+    "stream_locked": {
+      "message": "Kameran har spärrat sin video efter för många misslyckade inloggningar. Stoppa alla andra program som använder ett felaktigt lösenord för kamerakontot och kontrollera kamerakontot som har angetts i Home Assistant. Starta sedan om kameran eller vänta: spärren varar ofta i en halvtimme, ibland längre."
+    },
     "stream_no_picture": {
       "message": "Kameran öppnade sin video men skickar ingen bild: försök igen om en minut och starta om kameran om problemet kvarstår"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Ange en giltig IP-adress eller ett giltigt värdnamn",
       "invalid_stream_auth": "Enheten avvisade kamerakontot, kontrollera användarnamnet och lösenordet: det är de som skapades under Avancerade inställningar > Kamerakonto, inte de för ditt TP-Link-konto",
       "login_scheme": "Enheten har bytt till en annan inloggningsmetod, till exempel efter en firmwareuppdatering, och avvisade inloggningen även med den. Se till att integrationen är uppdaterad och ange sedan enhetens adress igen så att den identifieras på nytt",
+      "stream_locked": "Enheten avvisade anslutningen och kan ha spärrat sin video efter för många misslyckade inloggningar. Stoppa alla andra program som använder ett felaktigt lösenord för kamerakontot, starta om enheten och försök sedan igen",
       "third_party_compatibility": "Enheten avvisar lokala program. Aktivera Kompatibilitet med tredje part i Tapo-appen under Jag > Tredjepartstjänster medan enheten är online, eller stäng av den och aktivera den igen om den redan är aktiverad, och försök sedan igen. Starta om enheten om den fortfarande avvisar",
       "unsupported_device": "Enheten eller dess inloggningsmetod stöds inte"
     },

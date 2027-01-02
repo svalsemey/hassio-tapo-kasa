@@ -38,7 +38,7 @@ from hmac import compare_digest
 import secrets
 from typing import Final, override
 
-from .errors import TapoKasaAuthError, TapoKasaError
+from .errors import TapoKasaAuthError, TapoKasaError, TapoKasaStreamLockedError
 from .models import TapoKasaCredentials
 from .rtsp import TapoKasaRtspMessage, TapoKasaRtspWire
 from .rtsp_feed import TapoKasaRtspFeed, TapoKasaSpawn
@@ -330,6 +330,7 @@ class TapoKasaRelay:
                 partial(TapoKasaRtspSession, host, stream, account, port=port),
                 spawn=spawn,
                 on_trouble=partial(on_trouble, stream),
+                lock=self._lock,
             )
             for stream in TapoKasaStream
         }
@@ -403,6 +404,22 @@ class TapoKasaRelay:
             for stream, feed in self.feeds.items()
             if feed.sessions
         }
+
+    def _lock(self) -> TapoKasaError | None:
+        """Return the lock a stream met, while the device is left alone for it."""
+        return next(
+            (
+                refusal
+                for feed in self.feeds.values()
+                if isinstance(refusal := feed.refusal, TapoKasaStreamLockedError)
+            ),
+            None,
+        )
+
+    def end_pauses(self) -> None:
+        """Ask the device again at once for the streams that wait to do so."""
+        for feed in self.feeds.values():
+            feed.end_pause()
 
     def hang_up(self, stream: TapoKasaStream) -> None:
         """End a stream and its players, and refuse it until it is asked for again."""

@@ -29,6 +29,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaRelayOutlet,
     TapoKasaStream,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
 )
 from custom_components.tapo_kasa.client.const import CODE_COMMON_FAILED
 from custom_components.tapo_kasa.const import BATTERY_UPDATE_INTERVAL
@@ -985,6 +986,7 @@ async def test_view_takes_no_still_of_a_camera_that_left(
         (False, None, "camera_no_picture"),
         (True, None, "camera_no_picture"),
         (True, TapoKasaStreamBusyError(), "stream_busy"),
+        (True, TapoKasaStreamLockedError(), "stream_locked"),
         (True, TapoKasaNoPictureError(), "stream_no_picture"),
         (True, TapoKasaAuthError(), "camera_account_refused"),
         (True, TapoKasaRefusedError(), "cannot_connect"),

@@ -50,6 +50,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaResponseError,
     TapoKasaRetryableError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
     catalog,
@@ -931,6 +932,7 @@ def _read_uses(path: Path) -> set[tuple[str, str | None, TapoKasaQuery]]:
         (TapoKasaTimeoutError(), "cannot_connect", {}, None, False),
         (TapoKasaOtherDeviceError(), "unexpected_device", {}, None, False),
         (TapoKasaStreamBusyError(), "stream_busy", {}, None, False),
+        (TapoKasaStreamLockedError(), "stream_locked", {}, None, False),
         (TapoKasaNoPictureError(), "stream_no_picture", {}, None, False),
         (TapoKasaResponseError(), "invalid_response", {}, None, False),
         (

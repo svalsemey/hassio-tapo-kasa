@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Kameralla on jo liian monta katsojaa: sulje sovellus tai tallennin, joka näyttää sitä, ja yritä sitten uudelleen"
     },
+    "stream_locked": {
+      "message": "Kamera lukitsi videonsa liian monen epäonnistuneen kirjautumisen jälkeen. Pysäytä kaikki muut ohjelmat, jotka käyttävät kameratiliä väärällä salasanalla, ja tarkista Home Assistantiin syötetty kameratili. Käynnistä sitten kamera uudelleen tai odota: lukitus kestää usein puoli tuntia, joskus pidempään."
+    },
     "stream_no_picture": {
       "message": "Kamera avasi videonsa mutta ei lähetä kuvaa: yritä uudelleen minuutin kuluttua ja käynnistä kamera uudelleen, jos ongelma jatkuu"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Anna kelvollinen IP-osoite tai isäntänimi",
       "invalid_stream_auth": "Laite hylkäsi kameratilin, tarkista sen käyttäjätunnus ja salasana: ne on luotu kohdassa Lisäasetukset > Kameratili, eivätkä ne ole TP-Link-tilisi tunnukset",
       "login_scheme": "Laite on siirtynyt toiseen kirjautumistapaan esimerkiksi laiteohjelmiston päivityksen jälkeen ja hylkäsi kirjautumisen myös sillä. Varmista, että integraatio on ajan tasalla, ja anna sitten laitteen osoite uudelleen, jotta se tunnistetaan uudelleen",
+      "stream_locked": "Laite hylkäsi yhteyden ja on saattanut lukita videonsa liian monen epäonnistuneen kirjautumisen jälkeen. Pysäytä kaikki muut ohjelmat, jotka käyttävät kameratiliä väärällä salasanalla, käynnistä laite uudelleen ja yritä sitten uudelleen",
       "third_party_compatibility": "Laite torjuu paikalliset sovellukset. Ota Tapo-sovelluksessa laitteen ollessa verkossa käyttöön Kolmannen osapuolen yhteensopivuus kohdassa Minä > Kolmannen osapuolen palvelut, tai poista se käytöstä ja ota uudelleen käyttöön, jos se on jo käytössä, ja yritä sitten uudelleen. Käynnistä laite uudelleen, jos se hylkää edelleen",
       "unsupported_device": "Laitetta tai sen kirjautumistapaa ei tueta"
     },

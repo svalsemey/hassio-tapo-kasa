@@ -618,6 +618,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapoKasaConfigEntry) -> 
                 hass, SIGNAL_CONFIG_ENTRY_CHANGED, root.async_follow_entries
             )
         )
+    if relay is not None:
+        # A restart ends the lock a device puts on its video.
+        entry.async_on_unload(root.async_listen_recovery(relay.end_pauses))
     if (events := runtime.events) is None:
         # A camera account the entry no longer has leaves no repair issue.
         async_delete_issues(hass, entry.entry_id)

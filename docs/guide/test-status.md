@@ -143,13 +143,19 @@ details.
   tell.
   Details: [installing a firmware](../devices/cameras/system.md#installing).
 - Unconfirmed: what a camera answers to one viewer too many, on another model
-  than the C260: the message shown could name the wrong reason. The log of a
-  camera watched by several players at once would tell.
+  than the C200, C260 and C310: the message shown could name the wrong reason.
+  The log of a camera watched by several players at once would tell.
   Details: [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
-- Unconfirmed: what a camera answers to a wrong camera account, on every model:
-  the message shown could name the wrong reason. The log of an entry whose camera
-  account was changed in the Tapo app, while its live video is shown, would tell.
+- Unconfirmed: what a camera answers to a wrong camera account, on another model
+  than the C310 and C500: the message shown could name the wrong reason. The log
+  of an entry whose camera account was changed in the Tapo app, while its live
+  video is shown, would tell.
   Details: [errors of the live video](../protocols/media.md#errors-of-the-live-video).
+- Unconfirmed: how many wrong logins make a camera lock its video, how long the
+  lock lasts, and which models other than the C100 and C200 have it. The log of
+  a camera in that state, with debug logging on, from the first refusal to the
+  return of the video, would tell.
+  Details: [sessions, limits and transport](../protocols/media.md#sessions-limits-and-transport).
 - Unconfirmed: whether a camera of another model than the C260 gives each
   detection to a single receiver, and repeats a detection while it lasts. The
   `events` block of the diagnostics of the camera, downloaded after somebody

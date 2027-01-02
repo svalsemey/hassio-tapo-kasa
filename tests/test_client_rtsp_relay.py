@@ -32,6 +32,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaError,
     TapoKasaRefusedError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
 )
 from custom_components.tapo_kasa.client.models import TapoKasaCredentials
@@ -1177,6 +1178,89 @@ async def test_refused_account(stage: Stage, camera: FakeRtspCamera) -> None:
     assert [(stream, type(trouble)) for stream, trouble in stage.troubles] == [
         (HD, TapoKasaAuthError)
     ]
+
+
+async def test_locked_camera(stage: Stage, camera: FakeRtspCamera) -> None:
+    """Test that a locked camera is left alone until the owner ends the pauses.
+
+    The lock one stream meets is told to whoever asks for another one.
+    """
+    camera.locked = True
+    for stream in (HD, HD, SD, SD):
+        reader = stage.reader()
+        assert await reader.async_open(stage.relay.address(stream, LIVE)) == 503
+        await async_settle()
+        assert reader.ended.is_set()
+        assert isinstance(stage.relay.trouble(stream), TapoKasaStreamLockedError)
+    assert camera.connections == 1
+    assert [(stream, type(trouble)) for stream, trouble in stage.troubles] == [
+        (HD, TapoKasaStreamLockedError)
+    ]
+
+    camera.locked = False
+    stage.relay.end_pauses()
+    for stream in (HD, SD):
+        reader = stage.reader()
+        assert await reader.async_open(stage.relay.address(stream, LIVE)) == 200
+    assert camera.connections == 3
+    await stage.async_send()
+    assert (stage.relay.trouble(HD), stage.relay.trouble(SD)) == (None, None)
+
+
+async def test_streams_take_turns_with_a_locked_camera(
+    stage: Stage, camera: FakeRtspCamera
+) -> None:
+    """Test that two streams asked for all the time share the pauses of a lock.
+
+    Two series of calls, each with its own pauses, would leave the camera alone
+    for less than either of them does.
+    """
+    camera.locked = True
+    calls = [0]
+    for streams in [(HD,)] * 12 + [(SD, HD)] * 108:
+        for stream in streams:
+            reader = stage.reader()
+            assert await reader.async_open(stage.relay.address(stream, LIVE)) == 503
+        calls.append(camera.connections)
+        await stage.clock.async_pass(60)
+    assert [
+        minute
+        for minute, (before, after) in enumerate(pairwise(calls))
+        if after > before
+    ] == [0, 5, 15, 20, 30, 50, 90]
+
+
+async def test_lock_met_while_another_stream_plays(
+    stage: Stage, camera: FakeRtspCamera
+) -> None:
+    """Test that a stream that plays takes readers whatever another one meets."""
+    await stage.async_open(stream=SD)
+    camera.locked = True
+    reader = stage.reader()
+    assert await reader.async_open(stage.relay.address(HD, LIVE)) == 503
+
+    await stage.async_open(stream=SD)
+    await stage.async_send()
+    assert stage.relay.states()[SD].readers == 2
+    assert stage.relay.trouble(SD) is None
+    assert camera.connections == 2
+
+
+async def test_refused_account_of_each_stream(
+    stage: Stage, camera: FakeRtspCamera
+) -> None:
+    """Test that each stream has its own pause after a refusal, which the owner ends."""
+    password, camera.password = camera.password, "another password"
+    for stream in (HD, SD):
+        reader = stage.reader()
+        assert await reader.async_open(stage.relay.address(stream, LIVE)) == 401
+    assert camera.connections == 2
+
+    camera.password = password
+    stage.relay.end_pauses()
+    for stream in (HD, SD):
+        reader = stage.reader()
+        assert await reader.async_open(stage.relay.address(stream, LIVE)) == 200
 
 
 @pytest.mark.parametrize("outlet", TapoKasaRelayOutlet)

@@ -40,6 +40,9 @@ The options of the camera are the defects and the limits of the real ones:
   the pictures;
 - slow: seconds before each answer;
 - digests: the algorithms of the login, each with a challenge of its own;
+- locked: every request is refused, whatever its login, by an answer that
+  tells so in its first line and does not repeat the number of the request, as
+  after too many wrong logins;
 - session_timeout: seconds without any request after which send() hangs up on
   a viewer.
 
@@ -732,17 +735,23 @@ class _Connection(asyncio.Protocol):
             return
         method, url, _ = request.start.split(" ")
         digest = self._login(method, url, request.fields)
-        status, fields, body = self._outcome(method, url, request.fields, digest)
+        locked = self._camera.locked
+        status, fields, body = (
+            (400, (("Allow", _METHODS),), b"")
+            if locked
+            else self._outcome(method, url, request.fields, digest)
+        )
         self._camera.requests.append(
             FakeRequest(
                 method, url, self._number, status, digest or "", dict(request.fields)
             )
         )
         if status:
+            reason = "Server is locked" if locked else _REASONS.get(status, "Refused")
             self.transport.write(
                 _encoded(
-                    f"RTSP/1.0 {status} {_REASONS.get(status, 'Refused')}",
-                    ("CSeq", request.fields.get("cseq", "0")),
+                    f"RTSP/1.0 {status} {reason}",
+                    *(() if locked else (("CSeq", request.fields.get("cseq", "0")),)),
                     *fields,
                     *(self._challenges() if status == 401 else ()),
                     body=body,
@@ -907,6 +916,7 @@ class FakeRtspCamera:
     mute_from: int | None = None
     slow: float = 0
     digests: tuple[str, ...] = ("MD5",)
+    locked: bool = False
     session_timeout: int = 15
     film: bytes | None = None
     key_size: int = 3_000

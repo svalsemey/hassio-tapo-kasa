@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Kameranın zaten çok fazla izleyicisi var: onu gösteren uygulamayı veya kayıt cihazını kapatın, ardından tekrar deneyin"
     },
+    "stream_locked": {
+      "message": "Kamera, çok fazla başarısız oturum açma denemesinden sonra videosunu kilitledi. Kamera hesabı için yanlış şifre kullanan diğer tüm programları durdurun ve Home Assistant'a girilen kamera hesabını kontrol edin. Ardından kamerayı yeniden başlatın veya bekleyin: kilit çoğu zaman yarım saat, bazen daha uzun sürer."
+    },
     "stream_no_picture": {
       "message": "Kamera videosunu açtı ancak görüntü göndermiyor: bir dakika sonra tekrar deneyin ve sorun sürerse kamerayı yeniden başlatın"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Geçerli bir IP adresi veya ana bilgisayar adı girin",
       "invalid_stream_auth": "Cihaz kamera hesabını reddetti, kullanıcı adını ve şifresini kontrol edin: bunlar TP-Link hesabınıza ait olanlar değil, Gelişmiş ayarlar > Kamera hesabı altında oluşturulanlardır",
       "login_scheme": "Cihaz, örneğin bir donanım yazılımı güncellemesinden sonra başka bir oturum açma yöntemine geçti ve bu yöntemle de oturum açmayı reddetti. Entegrasyonun güncel olduğundan emin olun, ardından cihazın yeniden tanımlanması için adresini tekrar girin",
+      "stream_locked": "Cihaz bağlantıyı reddetti ve çok fazla başarısız oturum açma denemesinden sonra videosunu kilitlemiş olabilir. Kamera hesabı için yanlış şifre kullanan diğer tüm programları durdurun, cihazı yeniden başlatın, ardından tekrar deneyin",
       "third_party_compatibility": "Cihaz yerel uygulamaları geri çeviriyor. Tapo uygulamasında, cihaz çevrimiçiyken Ben > Üçüncü taraf hizmetleri altında Üçüncü taraf uyumluluğunu etkinleştirin veya zaten etkinse kapatıp yeniden açın, ardından tekrar deneyin. Cihaz hâlâ reddediyorsa yeniden başlatın",
       "unsupported_device": "Cihaz veya oturum açma yöntemi desteklenmiyor"
     },

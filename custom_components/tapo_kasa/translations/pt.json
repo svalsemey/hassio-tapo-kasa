@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "A câmara já tem demasiados espectadores: feche a aplicação ou o gravador que a mostra e tente novamente"
     },
+    "stream_locked": {
+      "message": "A câmara bloqueou o seu vídeo após demasiados inícios de sessão falhados. Feche qualquer outro programa que use uma palavra-passe errada para a conta da câmara e verifique a conta da câmara introduzida no Home Assistant. Depois, reinicie a câmara ou aguarde: o bloqueio dura frequentemente meia hora, por vezes mais."
+    },
     "stream_no_picture": {
       "message": "A câmara abriu o seu vídeo, mas não envia nenhuma imagem: tente novamente dentro de um minuto e reinicie a câmara se o problema persistir"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Introduza um endereço IP ou um nome de anfitrião válido",
       "invalid_stream_auth": "O dispositivo recusou a conta da câmara, verifique o nome de utilizador e a palavra-passe: são os criados em Definições avançadas > Conta da câmara, e não os da sua conta TP-Link",
       "login_scheme": "O dispositivo passou para outro método de início de sessão, por exemplo após uma atualização do firmware, e também recusou o início de sessão com ele. Certifique-se de que a integração está atualizada e, em seguida, introduza novamente o endereço do dispositivo para que seja identificado de novo",
+      "stream_locked": "O dispositivo recusou a ligação e pode ter bloqueado o seu vídeo após demasiados inícios de sessão falhados. Feche qualquer outro programa que use uma palavra-passe errada para a conta da câmara, reinicie o dispositivo e tente novamente",
       "third_party_compatibility": "O dispositivo recusa as aplicações locais. Na aplicação Tapo, com o dispositivo online, ative a Compatibilidade com terceiros em Eu > Serviços de terceiros, ou desative-a e volte a ativá-la se já estiver ativada, e tente novamente. Reinicie o dispositivo se continuar a recusar",
       "unsupported_device": "O dispositivo ou o seu método de início de sessão não é suportado"
     },

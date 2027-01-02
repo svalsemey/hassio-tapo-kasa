@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Kamera ima že preveč gledalcev: zaprite aplikacijo ali snemalnik, ki jo prikazuje, nato poskusite znova"
     },
+    "stream_locked": {
+      "message": "Kamera je po preveč neuspelih prijavah zaklenila svoj video. Ustavite vsak drug program, ki za račun kamere uporablja napačno geslo, in preverite račun kamere, vnesen v Home Assistantu. Nato kamero znova zaženite ali počakajte: zaklep pogosto traja pol ure, včasih dlje."
+    },
     "stream_no_picture": {
       "message": "Kamera je odprla svoj video, vendar ne pošilja slike: poskusite znova čez minuto, če se težava nadaljuje, pa kamero znova zaženite"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Vnesite veljaven IP-naslov ali ime gostitelja",
       "invalid_stream_auth": "Naprava je zavrnila račun kamere, preverite njegovo uporabniško ime in geslo: to so podatki, ustvarjeni v razdelku Advanced settings > Camera account, ne pa podatki vašega računa TP-Link",
       "login_scheme": "Naprava je prešla na drug način prijave, na primer po posodobitvi vdelane programske opreme, in je zavrnila prijavo tudi z njim. Prepričajte se, da je integracija posodobljena, nato znova vnesite naslov naprave, da se znova prepozna",
+      "stream_locked": "Naprava je zavrnila povezavo in je po preveč neuspelih prijavah morda zaklenila svoj video. Ustavite vsak drug program, ki za račun kamere uporablja napačno geslo, znova zaženite napravo in nato poskusite znova",
       "third_party_compatibility": "Naprava zavrača lokalne aplikacije. V aplikaciji Tapo, ko je naprava povezana, vklopite možnost Third-Party Compatibility (združljivost z drugimi ponudniki) v meniju Me > Third-Party Services ali jo izklopite in znova vklopite, če je že vklopljena, nato poskusite znova. Če naprava še vedno zavrača, jo znova zaženite",
       "unsupported_device": "Naprava ali njen način prijave ni podprt"
     },

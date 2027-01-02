@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Kamera ma już zbyt wielu widzów: zamknij aplikację lub rejestrator, który ją pokazuje, a następnie spróbuj ponownie"
     },
+    "stream_locked": {
+      "message": "Kamera zablokowała swoje wideo po zbyt wielu nieudanych logowaniach. Zatrzymaj każdy inny program, który używa błędnego hasła do konta kamery, i sprawdź konto kamery podane w Home Assistant. Następnie uruchom ponownie kamerę lub poczekaj: blokada trwa często pół godziny, czasem dłużej."
+    },
     "stream_no_picture": {
       "message": "Kamera otworzyła swoje wideo, ale nie wysyła obrazu: spróbuj ponownie za minutę, a jeśli problem się powtarza, uruchom ponownie kamerę"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Wprowadź prawidłowy adres IP lub nazwę hosta",
       "invalid_stream_auth": "Urządzenie odrzuciło konto kamery, sprawdź jego nazwę użytkownika i hasło: są to dane utworzone w sekcji Ustawienia zaawansowane > Konto kamery, a nie dane Twojego konta TP-Link",
       "login_scheme": "Urządzenie przeszło na inny sposób logowania, na przykład po aktualizacji oprogramowania sprzętowego, i odrzuciło logowanie również w ten sposób. Upewnij się, że integracja jest aktualna, a następnie wprowadź ponownie adres urządzenia, aby zostało zidentyfikowane od nowa",
+      "stream_locked": "Urządzenie odrzuciło połączenie i mogło zablokować swoje wideo po zbyt wielu nieudanych logowaniach. Zatrzymaj każdy inny program, który używa błędnego hasła do konta kamery, uruchom ponownie urządzenie, a następnie spróbuj jeszcze raz",
       "third_party_compatibility": "Urządzenie odrzuca aplikacje lokalne. W aplikacji Tapo, gdy urządzenie jest online, włącz zgodność z usługami innych firm w sekcji Ja > Usługi innych firm lub, jeśli jest już włączona, wyłącz ją i włącz ponownie, a następnie spróbuj jeszcze raz. Uruchom ponownie urządzenie, jeśli nadal odmawia",
       "unsupported_device": "Urządzenie lub jego sposób logowania nie jest obsługiwany"
     },

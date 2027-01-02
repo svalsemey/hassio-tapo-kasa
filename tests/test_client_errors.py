@@ -58,6 +58,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaRetryableError,
     TapoKasaSessionLostError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
     refusal,
@@ -85,6 +86,7 @@ REFUSAL_CODES: Final = (
         (TapoKasaTimeoutError, (TapoKasaConnectionError, TimeoutError)),
         (TapoKasaRefusedError, (TapoKasaConnectionError,)),
         (TapoKasaStreamBusyError, (TapoKasaConnectionError,)),
+        (TapoKasaStreamLockedError, (TapoKasaConnectionError,)),
         (TapoKasaNoPictureError, (TapoKasaConnectionError,)),
         (TapoKasaResponseError, (TapoKasaError,)),
         (TapoKasaDeviceError, (TapoKasaError,)),
@@ -116,6 +118,10 @@ def test_hierarchy(
         (TapoKasaTimeoutError(), "No answer from the device within the time limit"),
         (TapoKasaRefusedError(), "Connection refused by the device"),
         (TapoKasaStreamBusyError(), "The device serves no more viewers"),
+        (
+            TapoKasaStreamLockedError(),
+            "The device locked its video after refused logins",
+        ),
         (TapoKasaNoPictureError(), "The device sends no picture"),
         (
             TapoKasaOtherDeviceError(),

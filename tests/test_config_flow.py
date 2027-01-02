@@ -50,6 +50,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaRetryableError,
     TapoKasaSessionLostError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
     TapoKasaUnsupportedError,
     async_connect,
@@ -204,6 +205,7 @@ GENERIC_FAILURES: Final = (
     TapoKasaConnectionError(),
     TapoKasaRefusedError(),
     TapoKasaStreamBusyError(),
+    TapoKasaStreamLockedError(),
     TapoKasaNoPictureError(),
     TapoKasaTimeoutError(),
     TapoKasaResponseError(),
@@ -3227,7 +3229,8 @@ async def test_camera_account_checked_by_the_stream_integration(
 
     Only PyAV is replaced: the standard definition stream is opened with the
     options of the stream integration, and a refusal of the camera comes
-    back as an error of the camera account.
+    back as an error of the camera account. A camera that has locked its video
+    turns every request down as a bad one.
     """
     assert await async_setup_component(hass, "stream", {})
     stream_check.side_effect = async_check_stream_client_error
@@ -3238,6 +3241,7 @@ async def test_camera_account_checked_by_the_stream_integration(
         AV_OPEN,
         side_effect=[
             av.HTTPUnauthorizedError(-1, "Server returned 401 Unauthorized"),
+            av.HTTPBadRequestError(-1, "Server returned 400 Bad Request"),
             MagicMock(),
         ],
     ) as av_open:
@@ -3245,10 +3249,13 @@ async def test_camera_account_checked_by_the_stream_integration(
         assert result["errors"] == {"base": "invalid_stream_auth"}
 
         result = await _async_submit(hass, result, STREAM_ACCOUNT)
+        assert result["errors"] == {"base": "stream_locked"}
+
+        result = await _async_submit(hass, result, STREAM_ACCOUNT)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == _camera_data(fake_device, **STREAM_ACCOUNT)
-    assert [call.args for call in av_open.call_args_list] == [(STREAM_URL,)] * 2
+    assert [call.args for call in av_open.call_args_list] == [(STREAM_URL,)] * 3
     assert av_open.call_args.kwargs["options"]["rtsp_flags"] == "prefer_tcp"
 
 

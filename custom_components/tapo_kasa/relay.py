@@ -15,7 +15,9 @@ opened when a reader asks for a stream. The sessions run as background tasks of
 the entry, and the relay closes when the entry unloads, when its setup fails
 and when Home Assistant stops. In that last case the background tasks are
 cancelled first, and a stream component whose reader is not hung up on would
-hold the stop until it gives the silent stream up.
+hold the stop until it gives the silent stream up. A device that refuses
+everybody is left alone for minutes, which its return ends, since a restart may
+be what it needed.
 
 What keeps a stream from its readers is logged here, for the user to know why
 the live video is missing. The relay tells each failure of a trouble that

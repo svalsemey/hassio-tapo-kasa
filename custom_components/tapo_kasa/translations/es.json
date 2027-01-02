@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "La cámara ya tiene demasiados espectadores: cierra la aplicación o el grabador que la muestra e inténtalo de nuevo"
     },
+    "stream_locked": {
+      "message": "La cámara ha bloqueado su vídeo tras demasiados inicios de sesión fallidos. Detén cualquier otro programa que use una contraseña incorrecta para la cuenta de la cámara y comprueba la cuenta de la cámara introducida en Home Assistant. Después, reinicia la cámara o espera: el bloqueo suele durar media hora, a veces más."
+    },
     "stream_no_picture": {
       "message": "La cámara ha abierto su vídeo, pero no envía ninguna imagen: inténtalo de nuevo en un minuto y reinicia la cámara si el problema continúa"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Introduce una dirección IP o un nombre de host válidos",
       "invalid_stream_auth": "El dispositivo rechazó la cuenta de la cámara, comprueba su nombre de usuario y su contraseña: son los que se crearon en Ajustes avanzados > Cuenta de la cámara, no los de tu cuenta TP-Link",
       "login_scheme": "El dispositivo cambió a otro método de inicio de sesión, por ejemplo tras una actualización del firmware, y también rechazó el inicio de sesión con él. Asegúrate de que la integración está actualizada y vuelve a introducir la dirección del dispositivo para que se identifique de nuevo",
+      "stream_locked": "El dispositivo rechazó la conexión y puede haber bloqueado su vídeo tras demasiados inicios de sesión fallidos. Detén cualquier otro programa que use una contraseña incorrecta para la cuenta de la cámara, reinicia el dispositivo e inténtalo de nuevo",
       "third_party_compatibility": "El dispositivo rechaza las aplicaciones locales. En la aplicación Tapo, con el dispositivo en línea, activa la Compatibilidad con terceros en Yo > Servicios de terceros, o desactívala y vuelve a activarla si ya está activada, y vuelve a intentarlo. Reinicia el dispositivo si sigue rechazándolo",
       "unsupported_device": "El dispositivo o su método de inicio de sesión no es compatible"
     },

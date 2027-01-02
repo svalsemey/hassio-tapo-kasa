@@ -196,11 +196,14 @@ _UPDATE_SOURCES: Final = (SOURCE_REAUTH, SOURCE_RECONFIGURE)
 # one sets the same device up.
 _DISCOVERY_SOURCES: Final = frozenset({SOURCE_DHCP, SOURCE_INTEGRATION_DISCOVERY})
 
-# Failures to open a stream that mean the camera account was refused. Any
-# other one means the stream could not be reached.
-_STREAM_AUTH_ERRORS: Final = frozenset(
-    {StreamClientError.Unauthorized, StreamClientError.Forbidden}
-)
+# Failure to open a stream -> error of the form of the camera account: the
+# account was refused, or the device turned everybody down, as it does once it
+# has locked its video. Any other one means the stream could not be reached.
+_STREAM_ERRORS: Final = {
+    StreamClientError.Unauthorized: "invalid_stream_auth",
+    StreamClientError.Forbidden: "invalid_stream_auth",
+    StreamClientError.BadRequest: "stream_locked",
+}
 
 # Field of a password: masked while typed, and never filled in advance.
 _PASSWORD_SELECTOR: Final = TextSelector(
@@ -673,11 +676,7 @@ class TapoKasaConfigFlow(ConfigFlow, domain=DOMAIN):
             )
         except StreamOpenClientError as err:
             _LOGGER.debug("Video stream of the device not opened: %s", err.error_code)
-            return {
-                "base": "invalid_stream_auth"
-                if err.error_code in _STREAM_AUTH_ERRORS
-                else "cannot_connect_stream"
-            }
+            return {"base": _STREAM_ERRORS.get(err.error_code, "cannot_connect_stream")}
         return None
 
     @callback

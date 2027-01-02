@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Camera are deja prea mulți spectatori: închide aplicația sau înregistratorul care o afișează, apoi încearcă din nou"
     },
+    "stream_locked": {
+      "message": "Camera și-a blocat fluxul video după prea multe autentificări eșuate. Oprește orice alt program care folosește o parolă greșită pentru contul camerei și verifică contul camerei introdus în Home Assistant. Apoi repornește camera sau așteaptă: blocarea durează adesea o jumătate de oră, uneori mai mult."
+    },
     "stream_no_picture": {
       "message": "Camera și-a deschis fluxul video, dar nu trimite nicio imagine: încearcă din nou peste un minut și repornește camera dacă problema persistă"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Introdu o adresă IP sau un nume de gazdă valid",
       "invalid_stream_auth": "Dispozitivul a refuzat contul camerei, verifică numele de utilizator și parola: sunt cele create la Setări avansate > Contul camerei, nu cele ale contului tău TP-Link",
       "login_scheme": "Dispozitivul a trecut la o altă metodă de autentificare, de exemplu după o actualizare de firmware, și a refuzat autentificarea și cu aceasta. Asigură-te că integrarea este actualizată, apoi introdu din nou adresa dispozitivului pentru ca acesta să fie identificat din nou",
+      "stream_locked": "Dispozitivul a refuzat conexiunea și este posibil să își fi blocat fluxul video după prea multe autentificări eșuate. Oprește orice alt program care folosește o parolă greșită pentru contul camerei, repornește dispozitivul, apoi încearcă din nou",
       "third_party_compatibility": "Dispozitivul respinge aplicațiile locale. În aplicația Tapo, cu dispozitivul online, activează Compatibilitatea cu terțe părți din Eu > Servicii terțe sau, dacă este deja activată, dezactiveaz-o și activeaz-o din nou, apoi încearcă din nou. Repornește dispozitivul dacă refuză în continuare",
       "unsupported_device": "Dispozitivul sau metoda sa de autentificare nu este acceptată"
     },

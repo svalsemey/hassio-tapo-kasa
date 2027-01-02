@@ -33,6 +33,7 @@ from custom_components.tapo_kasa.client import (
     TapoKasaRelayState,
     TapoKasaStream,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
 )
 import numpy as np
 import pytest
@@ -58,7 +59,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
-from .conftest import STREAM_ACCOUNT, setup_integration
+from .conftest import STREAM_ACCOUNT, missed_refresh, setup_integration
 from .fake_device import FakeDevice
 from .wire_media import MediaWire
 from .wire_passthrough import HOST
@@ -892,6 +893,7 @@ async def test_missing_picture_told_once_the_lens_is_uncovered(
     ("defects", "key", "cause"),
     [
         ({"limit": 0}, "stream_busy", TapoKasaStreamBusyError),
+        ({"locked": True}, "stream_locked", TapoKasaStreamLockedError),
         ({"mute_from": 1}, "stream_no_picture", TapoKasaNoPictureError),
         ({"password": "another"}, "camera_account_refused", TapoKasaAuthError),
         (
@@ -901,7 +903,7 @@ async def test_missing_picture_told_once_the_lens_is_uncovered(
         ),
         ({}, "camera_no_picture", type(None)),
     ],
-    ids=["full", "mute", "account", "unreachable", "silent"],
+    ids=["full", "locked", "mute", "account", "unreachable", "silent"],
 )
 @pytest.mark.usefixtures("impatient", "streamed")
 async def test_still_tells_what_the_stream_lacks(
@@ -926,3 +928,62 @@ async def test_still_tells_what_the_stream_lacks(
         await async_get_image(hass, CAMERA)
     assert raised.value.translation_key == key
     assert isinstance(raised.value.__cause__, cause)
+
+
+async def test_corrected_account_plays_at_once(
+    hass: HomeAssistant,
+    served: FakeRtspCamera,
+    streamed: Camera,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a corrected camera account does not wait for the end of a pause.
+
+    The form reloads the entry, whose new relay knows nothing of the refusals.
+    """
+    account = STREAM_ACCOUNT | {"stream_password": "corrected password"}
+    served.password = account["stream_password"]
+    assert (source := await streamed.stream_source()) is not None
+    for _ in range(2):
+        status = await FakeRtspReader().async_open(source)
+        assert status == HTTPStatus.UNAUTHORIZED
+    assert served.connections == 1
+
+    result = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_stream"}
+    )
+    with patch(
+        "custom_components.tapo_kasa.config_flow.async_check_stream_client_error"
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], account
+        )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    camera = get_camera_from_entity_id(hass, CAMERA)
+    assert (corrected := await camera.stream_source()) is not None
+    assert await (reader := FakeRtspReader()).async_open(corrected) == HTTPStatus.OK
+    assert served.connections == 2
+    reader.close()
+
+
+async def test_restarted_camera_plays_at_once(
+    served: FakeRtspCamera, streamed: Camera, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a locked camera gives its video as soon as it is back from a restart."""
+    (coordinator,) = mock_config_entry.runtime_data.coordinators.values()
+    served.locked = True
+    assert (source := await streamed.stream_source()) is not None
+    for _ in range(2):
+        status = await FakeRtspReader().async_open(source)
+        assert status == HTTPStatus.SERVICE_UNAVAILABLE
+    assert served.connections == 1
+
+    served.locked = False
+    with missed_refresh(coordinator):
+        await coordinator.async_refresh()
+    await coordinator.async_refresh()
+    assert await (reader := FakeRtspReader()).async_open(source) == HTTPStatus.OK
+    assert served.connections == 2
+    reader.close()

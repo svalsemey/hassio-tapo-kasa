@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "La caméra a déjà trop de spectateurs : fermez l'application ou l'enregistreur qui l'affiche, puis réessayez"
     },
+    "stream_locked": {
+      "message": "La caméra a verrouillé sa vidéo après trop de tentatives de connexion échouées. Arrêtez tout autre programme qui utilise un mauvais mot de passe pour le compte de la caméra, et vérifiez le compte de la caméra saisi dans Home Assistant. Redémarrez ensuite la caméra, ou patientez : le verrouillage dure souvent une demi-heure, parfois plus longtemps."
+    },
     "stream_no_picture": {
       "message": "La caméra a ouvert sa vidéo mais n'envoie aucune image : réessayez dans une minute, et redémarrez la caméra si le problème persiste"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Saisissez une adresse IP ou un nom d'hôte valide",
       "invalid_stream_auth": "L'appareil a refusé le compte de la caméra, vérifiez son nom d'utilisateur et son mot de passe : ce sont ceux créés sous Paramètres avancés > Compte de la caméra, et non ceux de votre compte TP-Link",
       "login_scheme": "L'appareil est passé à une autre méthode de connexion, par exemple après une mise à jour du micrologiciel, et a également refusé la connexion avec celle-ci. Assurez-vous que l'intégration est à jour, puis saisissez de nouveau l'adresse de l'appareil pour relancer son identification",
+      "stream_locked": "L'appareil a refusé la connexion, et a peut-être verrouillé sa vidéo après trop de tentatives échouées. Arrêtez tout autre programme qui utilise un mauvais mot de passe pour le compte de la caméra, redémarrez l'appareil, puis réessayez",
       "third_party_compatibility": "L'appareil refuse les applications locales. Pendant que l'appareil est en ligne, ouvrez Moi > Services tiers dans l'application Tapo et activez l'option Compatibilité tierce, ou désactivez-la puis réactivez-la si elle est déjà activée, puis réessayez. Redémarrez l'appareil s'il refuse toujours",
       "unsupported_device": "L'appareil ou sa méthode de connexion n'est pas pris en charge"
     },

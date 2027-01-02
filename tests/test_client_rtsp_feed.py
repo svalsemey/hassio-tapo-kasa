@@ -28,6 +28,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaNoPictureError,
     TapoKasaRefusedError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
 )
 from custom_components.tapo_kasa.client.models import TapoKasaCredentials
@@ -46,11 +47,35 @@ ACCOUNT: Final = TapoKasaCredentials(
 )
 
 # Seconds a session outlives its last reader, pauses after one failure, two
-# and so on, the last one for all that follow, and the pause after a refused
-# account.
+# and so on, the last one for all that follow, and those after a refused account
+# and after a lock of the camera.
 LINGER: Final = 10
 PAUSES: Final = (1, 2, 4, 5)
-REFUSAL_PAUSE: Final = 60
+REFUSAL_PAUSES: Final = (60, 300, 900)
+LOCK_PAUSES: Final = (300, 600, 1200, 2400)
+
+# Least seconds the camera is left alone after each of these failures.
+LEAST_PAUSES: Final = {
+    TapoKasaAuthError: REFUSAL_PAUSES[0],
+    TapoKasaStreamLockedError: LOCK_PAUSES[0],
+}
+
+# What makes the camera refuse every viewer, the trouble it gives and the pauses
+# that follow.
+BARRED: Final = pytest.mark.parametrize(
+    ("defect", "trouble", "pauses"),
+    [
+        pytest.param(
+            {"password": "another password"},
+            TapoKasaAuthError,
+            REFUSAL_PAUSES,
+            id="account",
+        ),
+        pytest.param(
+            {"locked": True}, TapoKasaStreamLockedError, LOCK_PAUSES, id="locked"
+        ),
+    ],
+)
 
 # Seconds without picture after which a session fails.
 PICTURE: Final = 5
@@ -121,9 +146,13 @@ class Stage:
             partial(TapoKasaRtspSession, "192.0.2.40", "stream1", ACCOUNT),
             spawn=self._spawn,
             on_trouble=self.troubles.append,
+            lock=lambda: None,
         )
-        # Seconds at which the camera was called.
+        # Seconds at which the camera was called, those of the calls that came
+        # before the end of a pause, and whether the next one may.
         self.calls: list[float] = []
+        self.early: list[float] = []
+        self._free = False
 
     def _spawn(self, work: Coroutine[Any, Any, None], name: str) -> asyncio.Task[None]:
         """Run a task of the feed, which may begin before it is returned."""
@@ -139,12 +168,31 @@ class Stage:
 
     async def async_connect(self, *args: Any) -> Any:
         """Connect to the camera and note when."""
-        if isinstance(self.feed.trouble, TapoKasaAuthError):
-            assert self.clock.now >= self.calls[-1] + REFUSAL_PAUSE
-        elif self.feed.trouble:
-            assert self.clock.now >= self.calls[-1] + PAUSES[0]
-        self.calls.append(self.clock.now)
+        now = self.clock.now
+        if (
+            (trouble := self.feed.trouble)
+            and not self._free
+            and now < self.calls[-1] + LEAST_PAUSES.get(type(trouble), PAUSES[0])
+        ):
+            self.early.append(now)
+        self._free = False
+        self.calls.append(now)
         return await self.camera.async_connect(*args)
+
+    def end_pause(self) -> None:
+        """End the pause under way, as the owner of the feed does."""
+        self._free = True
+        self.feed.end_pause()
+
+    def have(self, defect: dict[str, Any]) -> None:
+        """Give the camera a defect."""
+        for name, value in defect.items():
+            setattr(self.camera, name, value)
+
+    def heal(self) -> None:
+        """Take its defects from the camera."""
+        self.camera.password, self.camera.locked = ACCOUNT.password, False
+        self.camera.unreachable = None
 
     @property
     def running(self) -> list[asyncio.Task[None]]:
@@ -224,6 +272,7 @@ async def stage_fixture(
         stage.feed.hang_up()
         await async_settle()
     stage.assert_idle()
+    assert not stage.early
     assert asyncio.all_tasks() == {asyncio.current_task()}
 
 
@@ -747,57 +796,176 @@ async def test_failure_after_the_last_reader(
     assert len(stage.calls) == 1
 
 
-async def test_refused_account(stage: Stage, camera: FakeRtspCamera) -> None:
-    """Test that a wrong account is tried once a minute, whoever asks."""
-    camera.password = "another password"
+@BARRED
+async def test_camera_that_refuses_everybody(
+    stage: Stage,
+    defect: dict[str, Any],
+    trouble: type[TapoKasaError],
+    pauses: tuple[int, ...],
+) -> None:
+    """Test that such a camera is called ever less often, whoever asks.
+
+    A login refused or a request made to a locked camera may make it worse.
+    """
+    stage.have(defect)
     asked = [asyncio.create_task(stage.feed.async_tracks()) for _ in range(4)]
     await async_settle()
-    assert {type(task.exception()) for task in asked} == {TapoKasaAuthError}
+    assert {type(task.exception()) for task in asked} == {trouble}
     assert stage.troubles == [stage.feed.trouble]
-    assert stage.methods == ["DESCRIBE"] * 2
     stage.assert_idle()
 
-    for _ in range(3):
-        await stage.clock.async_pass(REFUSAL_PAUSE / 4)
-        with pytest.raises(TapoKasaAuthError):
+    for calls, pause in enumerate((*pauses, pauses[-1]), 1):
+        for part in (pause / 2, pause / 2 - 0.25):
+            await stage.clock.async_pass(part)
+            with pytest.raises(trouble):
+                await stage.feed.async_tracks()
+            stage.assert_idle()
+        assert len(stage.calls) == calls
+        await stage.clock.async_pass(0.25)
+        with pytest.raises(trouble):
             await stage.feed.async_tracks()
-    await stage.clock.async_pass(REFUSAL_PAUSE / 4 - 0.25)
-    with pytest.raises(TapoKasaAuthError):
-        await stage.feed.async_tracks()
-    stage.assert_idle()
-    assert len(stage.calls) == 1
+        assert len(stage.calls) == calls + 1
+    assert [type(told) for told in stage.troubles] == [trouble] * len(stage.calls)
 
-    await stage.clock.async_pass(0.25)
-    with pytest.raises(TapoKasaAuthError):
-        await stage.feed.async_tracks()
-    assert len(stage.calls) == 2
-    assert [type(trouble) for trouble in stage.troubles] == [TapoKasaAuthError] * 2
-
-    camera.password = ACCOUNT.password
-    await stage.clock.async_pass(REFUSAL_PAUSE)
+    stage.heal()
+    told = len(stage.troubles)
+    await stage.clock.async_pass(pauses[-1])
     await stage.async_join()
     await stage.async_send()
-    assert stage.troubles[2:] == [None]
+    assert stage.troubles[told:] == [None]
+
+    # The pictures came: the next refusal is the first one again.
+    stage.have(defect)
+    stage.camera.cut()
+    await stage.clock.async_pass(PAUSES[0])
+    assert type(stage.feed.trouble) is trouble
+    calls = len(stage.calls)
+    await stage.clock.async_pass(pauses[0])
+    with pytest.raises(trouble):
+        await stage.feed.async_tracks()
+    assert len(stage.calls) == calls + 1
 
 
-async def test_account_changed_while_somebody_reads(
-    stage: Stage, camera: FakeRtspCamera
+async def _async_pause(stage: Stage, trouble: type[TapoKasaError]) -> float:
+    """Ask for the tracks until the next call, which gives the trouble.
+
+    Return the seconds since the call before.
+    """
+    calls = len(stage.calls)
+    while len(stage.calls) == calls:
+        asked = asyncio.create_task(stage.feed.async_tracks())
+        await stage.clock.async_pass(1)
+        asked.cancel()
+        await asyncio.gather(asked, return_exceptions=True)
+    assert type(stage.feed.trouble) is trouble
+    return stage.calls[-1] - stage.calls[-2]
+
+
+async def test_failures_of_each_kind_are_counted_apart(stage: Stage) -> None:
+    """Test that a pause grows with the failures that call for it, and no other.
+
+    A camera that was out of reach for a night begins with the first pause when
+    it then refuses the account, and one that locked itself in between goes on
+    with the next one.
+    """
+    stage.camera.unreachable = ConnectionRefusedError()
+    with pytest.raises(TapoKasaRefusedError):
+        await stage.feed.async_tracks()
+    for _ in range(10):
+        await _async_pause(stage, TapoKasaRefusedError)
+
+    stage.heal()
+    stage.camera.password = "another password"
+    await _async_pause(stage, TapoKasaAuthError)
+    stage.camera.locked = True
+    assert await _async_pause(stage, TapoKasaStreamLockedError) == REFUSAL_PAUSES[0]
+    stage.camera.locked = False
+    assert await _async_pause(stage, TapoKasaAuthError) == LOCK_PAUSES[0]
+    stage.camera.locked = True
+    assert await _async_pause(stage, TapoKasaStreamLockedError) == REFUSAL_PAUSES[1]
+    stage.heal()
+    stage.camera.unreachable = ConnectionRefusedError()
+    assert await _async_pause(stage, TapoKasaRefusedError) == LOCK_PAUSES[1]
+
+
+@BARRED
+async def test_refusal_while_somebody_reads(
+    stage: Stage,
+    defect: dict[str, Any],
+    trouble: type[TapoKasaError],
+    pauses: tuple[int, ...],
 ) -> None:
-    """Test that a refused account hangs up on the readers held until then."""
+    """Test that a camera that refuses everybody hangs up on the readers held."""
     readers = [await stage.async_join() for _ in range(2)]
     await stage.async_send(2)
-    camera.password = "another password"
-    camera.cut()
+    stage.have(defect)
+    stage.camera.cut()
     await stage.clock.async_pass(PAUSES[0])
 
     assert [reader.hung_up for reader in readers] == [1, 1]
     assert (stage.feed.readers, stage.feed.tracks) == (set(), ())
-    assert [type(trouble) for trouble in stage.troubles] == [TapoKasaAuthError]
+    assert [type(told) for told in stage.troubles] == [trouble]
     stage.assert_idle()
     # The connections of the readers end later on, which changes nothing.
     for reader in readers:
         stage.feed.leave(reader)
     stage.assert_idle()
+    await stage.clock.async_pass(2 * pauses[-1])
+    assert len(stage.calls) == 2
+
+
+@BARRED
+async def test_end_of_a_long_pause(
+    stage: Stage,
+    defect: dict[str, Any],
+    trouble: type[TapoKasaError],
+    pauses: tuple[int, ...],
+) -> None:
+    """Test that a pause ended early gives one call, and the next one still grows."""
+    stage.have(defect)
+    with pytest.raises(trouble):
+        await stage.feed.async_tracks()
+    await async_settle()
+    stage.end_pause()
+    stage.assert_idle()
+    assert len(stage.calls) == 1
+
+    with pytest.raises(trouble):
+        await stage.feed.async_tracks()
+    assert len(stage.calls) == 2
+    await stage.clock.async_pass(pauses[1] - 0.25)
+    with pytest.raises(trouble):
+        await stage.feed.async_tracks()
+    assert len(stage.calls) == 2
+
+    stage.heal()
+    stage.end_pause()
+    await stage.async_join()
+    await stage.async_send()
+    assert stage.feed.trouble is None
+
+
+async def test_end_of_a_short_pause(stage: Stage) -> None:
+    """Test that a reader that waits gets the next session at once."""
+    reader = await stage.async_join()
+    await stage.async_send()
+    stage.camera.cut()
+    await async_settle()
+    assert len(stage.calls) == 1
+    stage.end_pause()
+    await async_settle()
+    assert len(stage.calls) == 2
+    await stage.async_send()
+    assert (stage.feed.trouble, reader.hung_up) == (None, 0)
+
+    # There is nothing to end while it plays, nor once nobody reads.
+    stage.end_pause()
+    stage.feed.leave(reader)
+    await stage.clock.async_pass(LINGER)
+    stage.end_pause()
+    await async_settle()
+    stage.assert_idle()
+    assert len(stage.calls) == 2
 
 
 async def test_error_that_serves_many_callers(
@@ -906,15 +1074,19 @@ async def test_hang_up_while_it_plays(stage: Stage, camera: FakeRtspCamera) -> N
     assert [reader.hung_up for reader in readers] == [1, 1]
 
 
-@pytest.mark.parametrize("refused", [False, True])
+@pytest.mark.parametrize(
+    ("defect", "refused"),
+    [({}, False), ({"password": "another password"}, True), ({"locked": True}, True)],
+    ids=["full", "account", "locked"],
+)
 async def test_hang_up_during_a_pause(
-    stage: Stage, camera: FakeRtspCamera, refused: bool
+    stage: Stage, camera: FakeRtspCamera, defect: dict[str, Any], refused: bool
 ) -> None:
     """Test that a dropped stream keeps the pause for the next one who asks."""
     camera.limit = 0
     reader = await stage.async_join()
     if refused:
-        camera.password = "another password"
+        stage.have(defect)
         await stage.clock.async_pass(PAUSES[0])
     stage.feed.hang_up()
     assert reader.hung_up == 1
@@ -927,7 +1099,7 @@ async def test_hang_up_during_a_pause(
     assert len(stage.calls) == calls
     await stage.clock.async_pass(0.25)
     assert len(stage.calls) == calls + (not refused)
-    with suppress(TapoKasaAuthError):
+    with suppress(TapoKasaAuthError, TapoKasaStreamLockedError):
         await asked
 
 
@@ -1069,12 +1241,14 @@ EVENTS: Final = st.lists(
                 "full",
                 "away",
                 "account",
+                "locked",
+                "restarted",
                 "sound",
                 "pictures",
                 "pictures",
             ]
         )
-        | st.sampled_from([0.5, 1, 4, 5, 6, 10, 60]),
+        | st.sampled_from([0.5, 1, 4, 5, 6, 10, 60, 300]),
         st.integers(0, 12) | st.none(),
     ),
     max_size=40,
@@ -1084,6 +1258,53 @@ EVENTS: Final = st.lists(
 # time limit of a single test on a shared runner, and the nightly profile plays
 # thousands.
 LIVES_TIMEOUT: Final = 3600
+
+
+async def _async_happen(
+    stage: Stage, event: str | float, asked: list[asyncio.Task[Reader]]
+) -> None:
+    """Have something happen to a stream, and keep the readers that ask for it."""
+    camera = stage.camera
+    match event:
+        case "join":
+            asked.append(asyncio.create_task(stage.async_join()))
+        case "leave":
+            for reader in [*stage.feed.readers][:1]:
+                stage.feed.leave(reader)
+        case "give up":
+            for task in asked[-1:]:
+                task.cancel()
+        case "hang up":
+            stage.feed.hang_up()
+        case "cancel":
+            for task in stage.running[-1:]:
+                task.cancel()
+        case "cut":
+            camera.cut()
+        case "full":
+            camera.limit = 1 - camera.limit
+        case "away":
+            camera.unreachable = (
+                None if camera.unreachable else ConnectionRefusedError()
+            )
+        case "account":
+            camera.password = (
+                "another password"
+                if camera.password == ACCOUNT.password
+                else ACCOUNT.password
+            )
+        case "locked":
+            camera.locked = not camera.locked
+        case "restarted":
+            camera.locked = False
+            camera.cut()
+            stage.end_pause()
+        case "sound":
+            camera.sound = not camera.sound
+        case "pictures":
+            camera.send(3)
+        case float() | int():
+            await stage.clock.async_pass(event)
 
 
 @pytest.mark.timeout(LIVES_TIMEOUT)
@@ -1096,49 +1317,13 @@ def test_any_life_of_a_stream(
     Nobody is left waiting nor held for nothing: a reader is hung up on once
     at most, and then forgotten, those who read get the pictures once the
     camera is well, and nothing remains once they left. The camera sees one
-    session at a time, and none before the pause after a failure is over. The
-    owner is told a trouble before its end, which it is told once.
+    session at a time, and none before the pause after a failure is over, unless
+    the owner ends it. The owner is told a trouble before its end, which it is
+    told once.
     """
     camera = FakeRtspCamera(limit=1)
     readers: list[Reader] = []
     asked: list[asyncio.Task[Reader]] = []
-
-    async def _async_happen(stage: Stage, event: str | float) -> None:
-        """Have something happen."""
-        match event:
-            case "join":
-                asked.append(asyncio.create_task(stage.async_join()))
-            case "leave":
-                for reader in [*stage.feed.readers][:1]:
-                    stage.feed.leave(reader)
-            case "give up":
-                for task in asked[-1:]:
-                    task.cancel()
-            case "hang up":
-                stage.feed.hang_up()
-            case "cancel":
-                for task in stage.running[-1:]:
-                    task.cancel()
-            case "cut":
-                camera.cut()
-            case "full":
-                camera.limit = 1 - camera.limit
-            case "away":
-                camera.unreachable = (
-                    None if camera.unreachable else ConnectionRefusedError()
-                )
-            case "account":
-                camera.password = (
-                    "another password"
-                    if camera.password == ACCOUNT.password
-                    else ACCOUNT.password
-                )
-            case "sound":
-                camera.sound = not camera.sound
-            case "pictures":
-                camera.send(3)
-            case float() | int():
-                await stage.clock.async_pass(event)
 
     def _check(stage: Stage) -> None:
         """Check what holds at any time."""
@@ -1152,6 +1337,7 @@ def test_any_life_of_a_stream(
             assert reader.hung_up <= 1
             assert not (reader.hung_up and reader in stage.feed.readers)
         assert camera.playing <= 1
+        assert not stage.early
         assert all(
             before or after for before, after in pairwise([None, *stage.troubles])
         )
@@ -1163,14 +1349,16 @@ def test_any_life_of_a_stream(
             stage = Stage(clock, camera, eager=eager)
             with patch.object(loop, "create_connection", stage.async_connect):
                 for event, turns in events:
-                    await _async_happen(stage, event)
+                    await _async_happen(stage, event, asked)
                     for _ in range(50 if turns is None else turns):
                         await asyncio.sleep(0)
                     _check(stage)
 
-                camera.password, camera.limit = ACCOUNT.password, 1
-                camera.unreachable = None
-                for _ in range(REFUSAL_PAUSE // PAUSES[-1] + 2):
+                stage.heal()
+                camera.limit = 1
+                stage.end_pause()
+                asked.append(asyncio.create_task(stage.async_join()))
+                for _ in range(3):
                     await stage.async_send()
                     await clock.async_pass(PAUSES[-1] - 0.5)
                 _check(stage)

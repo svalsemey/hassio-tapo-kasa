@@ -30,25 +30,39 @@ The readers do not see the sessions come and go. The description of the
 stream is remembered from one to the next, and the numbers and the times of
 the packets go on, so that a reader held through a failure sees a pause and
 not another stream. It is hung up on when that cannot be: the device describes
-its stream otherwise, refuses the account, or the stream is dropped. A
-refused account is not tried again for a minute, whoever asks, since a device
-counts the wrong logins.
+its stream otherwise, refuses everybody, or the stream is dropped.
+
+A device refuses everybody when the account is a wrong one, and when it has
+locked its streams after too many wrong logins. Asking again makes both worse,
+since it counts the logins, and may begin the time of a lock anew. It is
+therefore left alone for minutes, more of them after each failure of the kind,
+and whoever asks meanwhile gets the trouble at once. A lock is one of the whole
+device: during the pause of the stream that met it, whoever asks for another
+stream gets it at once as well. Only the owner ends such a pause early, as it
+may once the device has restarted, which ends a lock. A corrected account comes
+with another feed, which has no pause to wait for.
 
 A failure is kept as the trouble of the stream as soon as it happens, for
 whoever asks why there is no picture, and is over at the next key picture. It
 is only told to the owner of the feed when the next session fails as well, or
-at once for a refused account, which no other try repairs: a cut the first try
-repairs is not worth a word. From then on every failure is told, since what it
-is worth may change for the owner while the trouble lasts, until the pictures
-are back, which is told in turn.
+at once when the device refuses everybody, which no other try repairs: a cut
+the first try repairs is not worth a word. From then on every failure is told,
+since what it is worth may change for the owner while the trouble lasts, until
+the pictures are back, which is told in turn.
 """
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable, Coroutine, Sequence
 import logging
 from typing import Any, Final, Protocol
 
-from .errors import TapoKasaAuthError, TapoKasaConnectionError, TapoKasaError
+from .errors import (
+    TapoKasaAuthError,
+    TapoKasaConnectionError,
+    TapoKasaError,
+    TapoKasaStreamLockedError,
+)
 from .rtp import TapoKasaRtpClock, TapoKasaRtpGroup, TapoKasaRtpPacket, weight
 from .rtsp import TapoKasaRtspTrack
 from .rtsp_session import TapoKasaRtspSession, TapoKasaRtspSink
@@ -60,11 +74,18 @@ _LOGGER = logging.getLogger(__name__)
 _LINGER: Final = 10
 
 # Seconds from the end of a session that failed to the next one, by the number
-# of failures in a row. The last pause stands for all that follow.
+# of failures since the last pictures. The last pause stands for all that follow.
 _PAUSES: Final = (1, 2, 4, 5)
 
-# Seconds without any login after the device refused the account.
-_REFUSAL_PAUSE: Final = 60
+# The same after a failure by which the device refuses everybody. Ten wrong logins
+# are told to lock a device: a stream gives it four in the first half hour of a
+# refused account, and two in each one after it. The last pause of a lock is
+# longer than the half hour most locks are told to last, in case each request
+# begins that time anew.
+_LONG_PAUSES: Final = {
+    TapoKasaAuthError: (60, 300, 900),
+    TapoKasaStreamLockedError: (300, 600, 1200, 2400),
+}
 
 # Most bytes of memory of the group kept, far above the few seconds of a 4K
 # stream one holds: half of what a reader may have unsent.
@@ -90,8 +111,9 @@ class TapoKasaRtspFeed:
 
     The tracks are those of the last description, empty before the first one
     and once the stream is dropped. The trouble is what the last session
-    failed with, None once a key picture came. The sessions are counted from
-    the start.
+    failed with, or the lock another stream met when this one was asked for
+    since, None once a key picture came. The sessions are counted from the
+    start.
     """
 
     def __init__(
@@ -101,13 +123,15 @@ class TapoKasaRtspFeed:
         *,
         spawn: TapoKasaSpawn,
         on_trouble: Callable[[TapoKasaError | None], None],
+        lock: Callable[[], TapoKasaError | None],
     ) -> None:
         """Prepare the feed of a stream; nothing is opened before somebody reads.
 
         The name of the stream stands in the name of its tasks and in the log.
         The session is made for each connection, spawn runs it as a task of
         the owner, and on_trouble takes each failure of a trouble that lasts,
-        then None once it is over.
+        then None once it is over. lock returns the lock any stream of the
+        device met, None once its pause is over.
         """
         self.tracks: tuple[TapoKasaRtspTrack, ...] = ()
         self.trouble: TapoKasaError | None = None
@@ -117,6 +141,7 @@ class TapoKasaRtspFeed:
         self._session = session
         self._spawn = spawn
         self._on_trouble = on_trouble
+        self._lock = lock
         self._loop = asyncio.get_running_loop()
         # Task of the session, None without one that is to go on.
         self._task: asyncio.Task[None] | None = None
@@ -126,9 +151,10 @@ class TapoKasaRtspFeed:
         self._timer: asyncio.TimerHandle | None = None
         # Those who wait for the tracks, or for the failure to get them.
         self._waiting: set[asyncio.Future[None]] = set()
-        # Failures since the last key picture, time before which no session is
-        # opened, and whether the trouble was told, until it is over.
-        self._failures = 0
+        # Failures since the last key picture, counted by the pauses they call
+        # for, time before which no session is opened, and whether the trouble
+        # was told, until it is over.
+        self._failures: Counter[tuple[int, ...]] = Counter()
         self._next = 0.0
         self._told = False
         # Clock of each track, and packets put right since the read began.
@@ -139,20 +165,27 @@ class TapoKasaRtspFeed:
         self._group: TapoKasaRtpGroup | None = None
         self._size = 0
 
+    @property
+    def refusal(self) -> TapoKasaError | None:
+        """Return the trouble of a device that refuses everybody, during its pause."""
+        return (
+            self.trouble
+            if type(self.trouble) in _LONG_PAUSES and self._loop.time() < self._next
+            else None
+        )
+
     async def async_tracks(self) -> tuple[TapoKasaRtspTrack, ...]:
         """Return the tracks of the stream, opening a session when none runs.
 
         The caller joins as soon as it has them, or the session ends in a
         while. Tracks that are not known yet are waited for until the session
-        brings them or fails, which raises the trouble; so does an account the
-        device refused lately, without another login. The wait may last as
+        brings them or fails, which raises the trouble; so does a device that
+        refused everybody lately, without another call. The wait may last as
         long as a pause and an opening: the caller sets its own limit.
         """
-        if (
-            isinstance(self.trouble, TapoKasaAuthError)
-            and self._loop.time() < self._next
-        ):
-            raise self.trouble.with_traceback(None)
+        if self._task is None and (refusal := self.refusal or self._lock()):
+            self.trouble = refusal
+            raise refusal.with_traceback(None)
         self._waiting.add(told := self._loop.create_future())
         self._plan()
         try:
@@ -195,6 +228,14 @@ class TapoKasaRtspFeed:
         self._stop()
         self._forget()
         self._tell()
+        self._plan()
+
+    def end_pause(self) -> None:
+        """End the pause under way, for a device that may do better from now on.
+
+        The failures still count: one more is followed by the next pause.
+        """
+        self._next = 0.0
         self._plan()
 
     def _plan(self) -> None:
@@ -265,14 +306,10 @@ class TapoKasaRtspFeed:
 
     def _fail(self, error: TapoKasaError) -> None:
         """Keep what a session failed with, and prepare the next one."""
-        refused = isinstance(error, TapoKasaAuthError)
+        barred = (pauses := _LONG_PAUSES.get(type(error), _PAUSES)) is not _PAUSES
         self.trouble = error
-        self._failures += 1
-        pause = (
-            _REFUSAL_PAUSE
-            if refused
-            else _PAUSES[min(self._failures, len(_PAUSES)) - 1]
-        )
+        self._failures[pauses] += 1
+        pause = pauses[min(self._failures[pauses], len(pauses)) - 1]
         self._next = self._loop.time() + pause
         _LOGGER.debug(
             "Live video %s failed and is not asked for again within %s s: %s",
@@ -280,10 +317,10 @@ class TapoKasaRtspFeed:
             pause,
             error,
         )
-        if refused or self._failures > 1:
+        if barred or self._failures.total() > 1:
             self._told = True
             self._on_trouble(error)
-        if refused:
+        if barred:
             self._forget()
         self._task = None
         self._tell()
@@ -292,7 +329,7 @@ class TapoKasaRtspFeed:
     def _recover(self) -> None:
         """Forget the trouble, now that pictures come."""
         self.trouble = None
-        self._failures = 0
+        self._failures.clear()
         if self._told:
             self._told = False
             self._on_trouble(None)

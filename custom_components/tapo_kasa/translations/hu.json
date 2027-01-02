@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "A kamerának már túl sok nézője van: zárja be az alkalmazást vagy a rögzítőt, amely a képét mutatja, majd próbálja újra"
     },
+    "stream_locked": {
+      "message": "A kamera túl sok sikertelen bejelentkezés után zárolta a videóját. Állítson le minden más programot, amely hibás jelszót használ a kamerafiókhoz, és ellenőrizze a Home Assistantban megadott kamerafiókot. Ezután indítsa újra a kamerát, vagy várjon: a zárolás gyakran fél óráig tart, néha tovább."
+    },
     "stream_no_picture": {
       "message": "A kamera megnyitotta a videóját, de nem küld képet: próbálja újra egy perc múlva, és indítsa újra a kamerát, ha a probléma továbbra is fennáll"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Adjon meg érvényes IP-címet vagy gépnevet",
       "invalid_stream_auth": "Az eszköz elutasította a kamerafiókot, ellenőrizze a felhasználónevét és a jelszavát: ezek a Speciális beállítások > Kamerafiók menüpontban létrehozott adatok, nem pedig a TP-Link fiókja adatai",
       "login_scheme": "Az eszköz másik bejelentkezési módra váltott, például egy firmware-frissítés után, és azzal is elutasította a bejelentkezést. Győződjön meg róla, hogy az integráció naprakész, majd adja meg újra az eszköz címét, hogy újból azonosítható legyen",
+      "stream_locked": "Az eszköz elutasította a kapcsolatot, és túl sok sikertelen bejelentkezés után zárolhatta a videóját. Állítson le minden más programot, amely hibás jelszót használ a kamerafiókhoz, indítsa újra az eszközt, majd próbálja újra",
       "third_party_compatibility": "Az eszköz elutasítja a helyi alkalmazásokat. A Tapo alkalmazásban, miközben az eszköz online, engedélyezze a harmadik féltől származó kompatibilitást az Én > Harmadik féltől származó szolgáltatások menüpontban, vagy ha már engedélyezve van, kapcsolja ki, majd újra be, és próbálja újra. Ha az eszköz továbbra is elutasítja, indítsa újra",
       "unsupported_device": "Az eszköz vagy annak bejelentkezési módja nem támogatott"
     },

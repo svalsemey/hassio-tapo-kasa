@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "Kamera už má příliš mnoho diváků: zavřete aplikaci nebo rekordér, který ji zobrazuje, a zkuste to znovu"
     },
+    "stream_locked": {
+      "message": "Kamera po příliš mnoha neúspěšných přihlášeních zablokovala své video. Ukončete každý jiný program, který pro účet kamery používá nesprávné heslo, a zkontrolujte účet kamery zadaný v Home Assistantu. Poté kameru restartujte, nebo počkejte: blokování často trvá půl hodiny, někdy i déle."
+    },
     "stream_no_picture": {
       "message": "Kamera otevřela své video, ale neposílá žádný obraz: zkuste to znovu za minutu, a pokud problém přetrvává, restartujte kameru"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Zadejte platnou IP adresu nebo název hostitele",
       "invalid_stream_auth": "Zařízení odmítlo účet kamery, zkontrolujte jeho uživatelské jméno a heslo: jsou to údaje vytvořené v části Pokročilé nastavení > Účet kamery, nikoli údaje vašeho účtu TP-Link",
       "login_scheme": "Zařízení přešlo na jiný způsob přihlašování, například po aktualizaci firmwaru, a odmítlo přihlášení i tímto způsobem. Ujistěte se, že je integrace aktuální, a poté znovu zadejte adresu zařízení, aby bylo znovu identifikováno",
+      "stream_locked": "Zařízení odmítlo připojení a po příliš mnoha neúspěšných přihlášeních možná zablokovalo své video. Ukončete každý jiný program, který pro účet kamery používá nesprávné heslo, restartujte zařízení a zkuste to znovu",
       "third_party_compatibility": "Zařízení odmítá místní aplikace. V aplikaci Tapo, když je zařízení online, zapněte kompatibilitu s produkty třetích stran v nabídce Já > Služby třetích stran, nebo ji vypněte a znovu zapněte, pokud už zapnutá je, a poté to zkuste znovu. Pokud zařízení stále odmítá, restartujte ho",
       "unsupported_device": "Zařízení nebo jeho způsob přihlašování není podporován"
     },

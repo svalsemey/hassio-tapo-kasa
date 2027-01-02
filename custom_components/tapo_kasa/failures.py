@@ -31,6 +31,7 @@ from .client import (
     TapoKasaOtherDeviceError,
     TapoKasaResponseError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaUnsupportedError,
 )
 from .client.const import LOCKOUT_DELAY, MINUTE
@@ -165,6 +166,8 @@ def error_translation(err: TapoKasaError) -> TapoKasaTranslation:
             key = "unexpected_device"
         case TapoKasaStreamBusyError():
             key = "stream_busy"
+        case TapoKasaStreamLockedError():
+            key = "stream_locked"
         case TapoKasaNoPictureError():
             key = "stream_no_picture"
         case TapoKasaConnectionError():

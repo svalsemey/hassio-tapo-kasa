@@ -224,6 +224,7 @@ TapoKasaError                          "Request to the device failed"
 │   ├── TapoKasaTimeoutError           also a built-in TimeoutError
 │   ├── TapoKasaOtherDeviceError       another device answers at the address of the device
 │   ├── TapoKasaStreamBusyError        video stream not served to one more viewer
+│   ├── TapoKasaStreamLockedError      video served to nobody for a while, after refused logins
 │   └── TapoKasaNoPictureError         video stream open, without a picture
 ├── TapoKasaResponseError              unexpected HTTP status, undecodable answer
 │   └── TapoKasaOnvifSubscriptionError (client/onvif.py) subscription no longer served
@@ -646,8 +647,9 @@ The live video, the recordings and the stills of the streams come from a relay t
 | --- | --- |
 | `async_start()` | Opens the local port. The device is not called |
 | `address(stream, outlet, *, wait=None)` | Local address of a stream, for a player (`TapoKasaRelayOutlet.LIVE`) or for the stream component (`SEGMENTS`). Asking for it allows the stream again after `hang_up`. `wait` is asked, as a reader of `SEGMENTS` gets its first picture, for the shortest segment that reader makes: the lead-in is made for it, and there is none for 0. The latest `wait` given for a stream stands until `hang_up` |
-| `trouble(stream)` | Error the last session failed with, `None` once a key picture came, or when the stream was never played |
+| `trouble(stream)` | Error the last session failed with, or the lock another stream met for a stream asked for during its pause. `None` once a key picture came, or when the stream was never played |
 | `states()` | State of each stream played since the start (`TapoKasaRelayState`), for the diagnostics |
+| `end_pauses()` | Ends the pauses between two sessions, so that a stream somebody reads is asked for at once. `async_setup_entry` has it called each time the device answers again (`async_listen_recovery`), since a restart ends the lock a device puts on its video |
 | `hang_up(stream)` | Ends the session with the device and the readers, and refuses the stream until its address is asked for again |
 | `close()` | Ends everything, at once |
 
@@ -655,7 +657,8 @@ Rules that hold the parts together:
 
 - Nothing waits for the device to give an address, so asking for one never fails. A camera whose former stream is still ending gives its address after that end, `_STREAM_END_WAIT` at most, since `hang_up` would refuse one given before.
 - The tasks of the relay are background tasks of the entry, so its unload cancels them, and `close()` leaves no timer.
-- A trouble is one of the classes of `client/errors.py`. The feed keeps it as soon as it happens, since a still needs the reason, and tells it to the log at each failure from the second in a row on, or from the first on for a refused camera account. The log makes one warning of each kind, and none of a missing picture while privacy mode is on.
+- A trouble is one of the classes of `client/errors.py`. The feed keeps it as soon as it happens, since a still needs the reason, and tells it to the log at each failure from the second in a row on, or from the first on for a refused camera account and a locked device. The log makes one warning of each kind, and none of a missing picture while privacy mode is on.
+- A lock is one of the whole device: a feed asks the relay (`lock`) whether another one is in the pause of a lock before it opens a session for somebody who asks, and gives that error at once when one is. The refusal of a camera account holds its own stream only.
 - The relay never writes an address, a key, an account or a host in an error or in the log.
 
 ### ONVIF client
@@ -853,7 +856,7 @@ Other helpers several modules share:
 | `cloud_password` | Camera dialect. | Password of the TP-Link account, user name fixed to `admin` (`_ADMIN`). The text also asks to turn on Third-Party Compatibility in the Tapo app before going on. |
 | `account` | Smart dialect (chimes, smart hubs). | E-mail address and password of the TP-Link account. |
 | login (both) | | `_async_login`: `async_connect(..., retries=0)`; if the device refuses by announcing another scheme (`_announced_scheme`), one more attempt with that scheme, without spending another attempt on the account. Error keys (`_error`): `account_locked` (placeholder `minutes`), `invalid_auth`, `third_party_compatibility`, `login_scheme` (a scheme the client cannot use, at login), `unsupported_device`, `cannot_connect`; the failure is logged at debug level ("Login to the device failed: %s"). Then `_async_recognise` tells which device logged in, in this order. The identifier read at login is the one the updated entry stores: the update goes on, whatever MAC address the device reports, as the setup of the entry would. It is the one another entry stores, in a flow that adds a device: the flow stops there with `already_configured`, that entry taking the new host under the rules of its source. Otherwise the MAC address read at login outweighs the one of the probe, of the lease or of the search: the flow goes on under it and looks for the hub that lists the device again, an entry that has it aborts the flow, an update aborts with `unique_id_mismatch`, and a device the camera search found under another address aborts with `unsupported_device`. A device that reports no address that tells it apart keeps the one it was found or identified with, and gives `unsupported_device` without any. The connection is stored with the login version the device proved. The kind and the identifier of the device read at login are stored (`CONF_KIND` with the value of `info.kind`, `CONF_DEVICE_ID` with `info.device_id`), by every flow that logs in: user, discoveries, reauthentication and new address; the reconfiguration of the camera account alone does not log in and keeps the stored values. |
-| `stream` | New device whose `info.streams` is true. | Optional camera account. Both fields or none (`incomplete_stream_account`); checked with `async_check_stream_client_error` on the SD RTSP address (`invalid_stream_auth` for `_STREAM_AUTH_ERRORS`, otherwise `cannot_connect_stream`; "Video stream of the device not opened: %s", debug, with the error code alone, since the address holds the camera account). Then the entry is created with `title = info.name` (or the host). |
+| `stream` | New device whose `info.streams` is true. | Optional camera account. Both fields or none (`incomplete_stream_account`); checked with `async_check_stream_client_error` on the SD RTSP address (`_STREAM_ERRORS`: `invalid_stream_auth` for a refused account, `stream_locked` for a request turned down as a bad one, which is how the stream integration reports a locked device, without the words of its answer; otherwise `cannot_connect_stream`; "Video stream of the device not opened: %s", debug, with the error code alone, since the address holds the camera account). Then the entry is created with `title = info.name` (or the host). |
 | `dhcp`, `integration_discovery` | DHCP matchers of `manifest.json`; the [camera search](#camera-search) of a hub entry. | See [Discovered devices](#discovered-devices). |
 | `discovery_confirm` | A discovered device. | Confirmation, then `older_login` when it applies, then `cloud_password` or `account`. The hub that lists the device and the name shown are looked up each time the confirmation is (`_async_describe`), so a hub set up after the discovery is named, and a device named in Home Assistant since takes that name. |
 | `discovery_confirm_hub` | A discovered device whose MAC address a connected hub lists (`async_listing_hub`, cameras listed apart included). | The same with the name of the hub: set up on its own, the camera stays one device in Home Assistant, linked to the hub, which keeps adding what only it lists. The text tells that the device will not show twice, and which accounts the next steps ask for. A device a hub lists that does not speak the camera dialect aborts with `unsupported_device` instead of being shown: the login of the other dialect would hand the e-mail address of the account to a host that only claims to be a camera of the hub. |
@@ -960,6 +963,7 @@ What a hub lists, as the other entries follow it (`TapoKasaHubListing`, `listing
 | other `TapoKasaDeviceError` | `request_refused` | `code` |
 | `TapoKasaOtherDeviceError` (another device answers at the address of the entry) | `unexpected_device` | |
 | `TapoKasaStreamBusyError` | `stream_busy` | |
+| `TapoKasaStreamLockedError` | `stream_locked` | |
 | `TapoKasaNoPictureError` | `stream_no_picture` | |
 | any other `TapoKasaConnectionError`, `TapoKasaRefusedError` and `TapoKasaTimeoutError` included | `cannot_connect` | |
 | `TapoKasaResponseError` | `invalid_response` | |

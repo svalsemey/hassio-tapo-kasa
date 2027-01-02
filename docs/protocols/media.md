@@ -165,19 +165,30 @@ camera, packets and RTCP reports included, would confirm them.
 
 ### Sessions, limits and transport
 
-- A device serves a few RTSP sessions at a time. Viewers beyond that are
-  refused with `401 Unauthorized` or `500 Internal Server Error`, or receive
-  an almost empty image (a 26-byte body was seen).
-- `SETUP` is answered `406 Not Acceptable` when the same client already
-  holds a session on the device.
-- A device that serves no more viewers may also accept the next one up to
-  `SETUP`, then close the connection without an answer when it sends `PLAY`.
-  FFmpeg then reports *Operation not permitted*, which has nothing to do with
-  the camera account. Seen on a C260 paired with an H500, which serves two
-  viewers of `stream1` at once.
-- Such a device must not be called again without a pause: ten calls a second
-  kept being refused, while the video of the session being served froze.
-  Unconfirmed: that the calls are what froze it.
+- A device serves a few RTSP sessions at a time, whoever holds them. One viewer
+  too many has its login accepted, and is turned down after the description of
+  the stream, in one of two ways:
+  - `SETUP` is answered `406 Not Acceptable` (C200 with firmware 1.3.17 and
+    1.5.7, for the third viewer of `stream1`);
+  - the connection is closed without an answer (C310, C260). A C260 paired with
+    an H500, which serves two viewers of `stream1` at once, does so when `PLAY`
+    is sent. FFmpeg then reports *Operation not permitted*, which has nothing to
+    do with the camera account.
+- `SETUP` may also be answered `400 Bad Request` right after an accepted login,
+  under the `CSeq` of the request before: 4 for the request numbered 5 (C510W,
+  firmware 1.2.1, to a program that asked for UDP). The reason is unknown.
+- A wrong camera account is answered `401 Unauthorized` at `DESCRIBE` (C310
+  with firmware 1.9.2, C500 with firmware 1.3.3). The right one may be as well,
+  some time after a start of the device and until the next one: one owner told it
+  of a C200 (V3, firmware 1.3.15), another of a C210 (V2, firmware 1.4.7). The
+  reason is unknown.
+- A device that counted too many wrong logins locks its RTSP service. Every
+  request is then answered `RTSP/1.0 400 Server is locked`, without any `CSeq`,
+  `OPTIONS` and a request under the right account included (C200, C100). A
+  restart of the device ends the lock.
+- A device that serves no more viewers must not be called again without a pause:
+  ten calls a second kept being refused, while the video of the session being
+  served froze. Unconfirmed: that the calls are what froze it.
 - A session ends when the client stays silent for longer than the device
   announces with it, 15 seconds on a C260 (`Session: ...;timeout=15`). Any
   request, such as `OPTIONS`, keeps it open.
@@ -190,7 +201,14 @@ camera, packets and RTCP reports included, would confirm them.
 
 Unconfirmed: the exact number of sessions per model, and whether a hub that
 records a camera takes one of them. Opening sessions one by one with a plain
-RTSP client until the refusal, with and without the hub, would confirm it.
+RTSP client until the refusal, with and without the hub, would confirm it, and
+tell whether a model answers `401 Unauthorized` to one viewer too many.
+
+Unconfirmed: how many wrong logins lock the RTSP service, 10 being told for a
+C200, how long the lock lasts, from 5 minutes to 24 hours being told and half an
+hour most often, whether a request made meanwhile makes it longer, and which
+other models have it. Wrong logins sent one by one, then an `OPTIONS` every ten
+minutes on one camera and a single one after an hour on another, would tell.
 
 ### Devices without RTSP
 
@@ -268,7 +286,29 @@ players do.
 | Keeping it open | `OPTIONS` at half the time the device announces, less one second: every 6.5 seconds for 15 seconds. The answer is waited for 5 seconds |
 | End | 10 seconds after the last reader left, so that a page opened again finds the stream playing. `TEARDOWN` is sent at every end the device did not make, which frees its place at once |
 | Another try | 1, 2, 4, then every 5 seconds, only while somebody reads |
-| Refused camera account | The readers are hung up on, and the device is not called again for 60 seconds, since each wrong login counts |
+| Refused camera account | The readers are hung up on, and the device is not called again for 1 minute, then 5, then every 15, since each wrong login counts |
+| Locked device | The readers are hung up on, and the device is not called again for 5 minutes, then 10, 20, then every 40: longer than most locks are told to last, in case each request prolongs them |
+
+The two long pauses belong to a stream and hold whoever asks for it. The pause
+of a lock also holds whoever asks for another stream of the device, unless that
+stream is under way: two streams asked for by turns would otherwise leave the
+device alone for less time than either of them does. The pauses are counted for
+each stream, those of an account, those of a lock and the short ones apart, and
+start from the first again once pictures have come. Two things end a long pause
+early:
+
+- the device answers the control channel again after a refresh it missed, as
+  after a restart, which ends a lock. A failure that follows is given the next
+  pause, not the first one;
+- the entry is set up again, by a reload or by **Reconfigure**, which a
+  corrected camera account goes through: its relay is a new one, and knows
+  nothing of the failures.
+
+An answer is taken for the request under way when it repeats its `CSeq`. An
+error, whose status is 400 or more, is taken whatever its `CSeq` and without
+one: the requests go one at a time, and one left without an answer ends the
+session, so an error cannot be about another one. An error that comes while
+nothing is asked is dropped.
 
 The description of the stream is remembered from one session to the next, and
 the numbers and the times of the packets go on: a reader sees a pause, not
@@ -277,8 +317,9 @@ the device then describes its stream otherwise.
 
 A reader that asks for a description the relay does not have yet waits 4
 seconds at most, then gets `503 Service Unavailable`, or `401 Unauthorized`
-for a refused camera account. Once it has the description, it is never sent an
-error: it waits for the device or is hung up on.
+for a refused camera account. It gets them at once during a long pause. Once it
+has the description, it is never sent an error: it waits for the device or is
+hung up on.
 
 #### Times put right
 
@@ -359,6 +400,7 @@ and the key picture itself at 8.75. In general, for a shortest segment of
 |---|---|---|---|
 | The device closes the connection, or refuses with any status, at `SETUP` or `PLAY`, once it has taken the login for the description | `TapoKasaStreamBusyError` | Wait | `stream_busy` |
 | The camera account is refused (`401` or `403`) when the description is asked for | `TapoKasaAuthError` | Hung up on | `camera_account_refused` |
+| A request is refused, at any step or while the video plays, by an error whose first line holds the word *locked*, in any case and whatever the status | `TapoKasaStreamLockedError` | Hung up on | `stream_locked` |
 | The session is open, but no picture comes for 5 seconds; the sound does not count | `TapoKasaNoPictureError` | Wait | `stream_no_picture` |
 | The connection is refused, cut or too slow | `TapoKasaConnectionError` and its subclasses | Wait | `cannot_connect` |
 | The description is refused for another reason, or holds no picture in H.264 or H.265 | `TapoKasaResponseError` | Wait | `invalid_response` |
@@ -368,11 +410,12 @@ and the key picture itself at 8.75. In general, for a shortest segment of
 The user is told in two ways: a request for a still that fails gives the text
 of the trouble the stream is in, and a warning is written in the log. One
 failure that the next try repairs is not worth a warning: a trouble is told at
-the second failure in a row, or at once for a refused camera account. Each
-kind of trouble is a warning the first time in a setup of the entry and a
-debug line after that, and the return of the video is told at info level when
-a warning was. While privacy mode is on, a stream without a picture is only
-told at debug level; a failure that follows once it is off is a warning.
+the second failure in a row, or at once for a refused camera account and for a
+locked device. Each kind of trouble is a warning the first time in a setup of
+the entry and a debug line after that, and the return of the video is told at
+info level when a warning was. While privacy mode is on, a stream without a
+picture is only told at debug level; a failure that follows once it is off is a
+warning.
 Privacy mode is the one of the latest refresh, up to 30 seconds old: a lens
 masked from the Tapo app may be warned of. A C260 goes on sending pictures
 while its lens is masked, all black, so its stream does not stop (see

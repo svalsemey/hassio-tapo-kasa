@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "La telecamera ha già troppi spettatori: chiudi l'app o il registratore che la mostra, poi riprova"
     },
+    "stream_locked": {
+      "message": "La telecamera ha bloccato il suo video dopo troppi accessi falliti. Chiudi qualsiasi altro programma che usa una password errata per l'account della telecamera e verifica l'account della telecamera inserito in Home Assistant. Poi riavvia la telecamera, oppure attendi: il blocco dura spesso mezz'ora, a volte di più."
+    },
     "stream_no_picture": {
       "message": "La telecamera ha aperto il suo video ma non invia alcuna immagine: riprova tra un minuto e riavvia la telecamera se il problema persiste"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Inserisci un indirizzo IP o un nome host valido",
       "invalid_stream_auth": "Il dispositivo ha rifiutato l'account della telecamera, verifica il nome utente e la password: sono quelli creati in Impostazioni avanzate > Account della telecamera, non quelli del tuo account TP-Link",
       "login_scheme": "Il dispositivo è passato a un altro metodo di accesso, ad esempio dopo un aggiornamento del firmware, e ha rifiutato l'accesso anche con quello. Assicurati che l'integrazione sia aggiornata, poi inserisci di nuovo l'indirizzo del dispositivo perché venga identificato di nuovo",
+      "stream_locked": "Il dispositivo ha rifiutato la connessione e potrebbe aver bloccato il suo video dopo troppi accessi falliti. Chiudi qualsiasi altro programma che usa una password errata per l'account della telecamera, riavvia il dispositivo, poi riprova",
       "third_party_compatibility": "Il dispositivo respinge le applicazioni locali. Nell'app Tapo, con il dispositivo online, attiva la Compatibilità con terze parti in Io > Servizi di terze parti, oppure disattivala e riattivala se è già attiva, poi riprova. Riavvia il dispositivo se continua a rifiutare",
       "unsupported_device": "Il dispositivo o il suo metodo di accesso non è supportato"
     },

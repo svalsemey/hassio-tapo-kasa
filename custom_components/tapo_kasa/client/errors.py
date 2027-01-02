@@ -100,6 +100,18 @@ class TapoKasaStreamBusyError(TapoKasaConnectionError):
     _text = "The device serves no more viewers"
 
 
+class TapoKasaStreamLockedError(TapoKasaConnectionError):
+    """Report a device that serves its video to nobody after refused logins.
+
+    Too many wrong logins in a row lock the service of the streams: it turns
+    every request down for a while, whatever the account, and tells so in its
+    answer. Nobody knows how long it lasts, requests made meanwhile may make
+    it longer, and a restart of the device ends it.
+    """
+
+    _text = "The device locked its video after refused logins"
+
+
 class TapoKasaNoPictureError(TapoKasaConnectionError):
     """Report a video stream that opened but brings no picture.
 

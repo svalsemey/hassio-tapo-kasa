@@ -794,6 +794,9 @@
     "stream_busy": {
       "message": "The camera serves too many viewers already: close the app or the recorder that shows it, then try again"
     },
+    "stream_locked": {
+      "message": "The camera locked its video after too many failed logins. Stop any other program that uses a wrong password for the camera account, and check the camera account entered in Home Assistant. Then restart the camera, or wait: the lock often lasts half an hour, sometimes longer."
+    },
     "stream_no_picture": {
       "message": "The camera opened its video but sends no picture: try again in a minute, and restart the camera if this goes on"
     },
@@ -1070,6 +1073,7 @@
       "invalid_host": "Enter a valid IP address or hostname",
       "invalid_stream_auth": "The device refused the camera account, check its username and password: they are the ones created under Advanced settings > Camera account, not those of your TP-Link account",
       "login_scheme": "The device moved to another login scheme, for example after a firmware update, and refused the login with it as well. Make sure the integration is up to date, then enter the address of the device again so that it is identified anew",
+      "stream_locked": "The device turned the connection down, and may have locked its video after too many failed logins. Stop any other program that uses a wrong password for the camera account, restart the device, then try again",
       "third_party_compatibility": "The device turns local applications away. In the Tapo app, with the device online, turn Third-Party Compatibility on under Me > Third-Party Services, or off and on again if it is already on, then try again. Restart the device if it still refuses",
       "unsupported_device": "The device or its login scheme is not supported"
     },

@@ -14,12 +14,19 @@ challenge and answers it in every request that follows, and takes a new one
 once per request: a second refusal is one of the account, since a device
 counts the wrong logins before it suspends them all.
 
+The requests go one at a time, and one left without an answer ends the session.
+An error is therefore about the request under way, whatever number it repeats:
+some devices number their errors wrongly, or not at all. Any other answer needs
+the number of its request.
+
 The error tells why the stream is not received. A device serves a few viewers
 at once and only turns the next one down after it has described the stream: a
 connection it closes or a request it refuses from there on means that it is
-full, whatever the status, once it has taken the login for the description.
-A session that is open and brings no picture for a few seconds is over as
-well, even when the sound goes on.
+full, whatever the status, once it has taken the login for the description. One
+that counted too many wrong logins refuses every request instead, and answers
+that it is locked, which no other error is taken for. A session that is open
+and brings no picture for a few seconds is over as well, even when the sound
+goes on.
 
 A device keeps the place of a viewer that vanishes until it notices, and
 another viewer is turned down meanwhile. Whatever ends a session, the
@@ -47,6 +54,7 @@ from .errors import (
     TapoKasaRefusedError,
     TapoKasaResponseError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
 )
 from .models import TapoKasaCredentials
@@ -84,6 +92,11 @@ _USER_AGENT: Final = "Home Assistant"
 
 # Statuses that refuse a login.
 _REFUSED: Final = frozenset({HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN})
+
+# Word of the first line of an error that tells a locked device, which answers
+# "400 Server is locked". The status alone tells nothing, since a device answers
+# the same one to a request it does not understand.
+_LOCKED: Final = re.compile(r"\blocked\b", re.IGNORECASE)
 
 # Channel of the packets of a track in the answer that prepares it, and the
 # time after which a silent client loses its session.
@@ -145,7 +158,8 @@ class TapoKasaRtspSession:
         """Open the session and keep it up until it fails, which raises.
 
         Raises TapoKasaAuthError for a refused account, TapoKasaStreamBusyError
-        for a device that takes no more viewers, TapoKasaNoPictureError for one
+        for a device that takes no more viewers, TapoKasaStreamLockedError for
+        one that refuses them all for a while, TapoKasaNoPictureError for one
         that sends no picture, TapoKasaResponseError for an answer that makes
         no sense, and another TapoKasaConnectionError for a connection that is
         refused, cut or too slow.
@@ -183,6 +197,8 @@ class TapoKasaRtspSession:
             for index, track in enumerate(tracks):
                 await self._async_set_up(index, track)
             await self._async_request("PLAY", self._base, ("Range", "npt=0.000-"))
+        except TapoKasaStreamLockedError:
+            raise
         except TapoKasaError as err:
             if isinstance(err, TapoKasaAuthError) and not accepted:
                 raise
@@ -233,10 +249,11 @@ class TapoKasaRtspSession:
         """Send a request and return its answer, logging in when the device asks.
 
         The request is sent once more under the challenge of its refusal, and
-        renewed tells that it was. Raises TapoKasaAuthError when the device
-        refuses the login of the request, TapoKasaResponseError for any other
-        refusal, a login the client cannot answer included, and the reason of
-        the end of the session when it comes first.
+        renewed tells that it was. Raises TapoKasaStreamLockedError when the
+        device is locked, TapoKasaAuthError when it refuses the login of the
+        request, TapoKasaResponseError for any other refusal, a login the client
+        cannot answer included, and the reason of the end of the session when it
+        comes first.
         """
         answered = self._challenge is not None
         self._answer = self._loop.create_future()
@@ -249,6 +266,8 @@ class TapoKasaRtspSession:
         reply = self._answer.result()
         if reply.status == HTTPStatus.OK:
             return reply
+        if _LOCKED.search(reply.start):
+            raise TapoKasaStreamLockedError
         if (
             not renewed
             and reply.status == HTTPStatus.UNAUTHORIZED
@@ -300,11 +319,17 @@ class TapoKasaRtspSession:
             self._over.set_result(reason)
 
     def message_received(self, message: TapoKasaRtspMessage) -> None:
-        """Take the final answer to the last request; any other message is dropped."""
-        if (
-            message.status >= HTTPStatus.OK
-            and message.value("cseq") == str(self._sequence)
-            and not self._answer.done()
+        """Take the final answer to the last request; any other message is dropped.
+
+        An error answers the request under way even when its number is another
+        one or is missing.
+        """
+        if not self._answer.done() and (
+            message.status >= HTTPStatus.BAD_REQUEST
+            or (
+                message.status >= HTTPStatus.OK
+                and message.value("cseq") == str(self._sequence)
+            )
         ):
             self._answer.set_result(message)
 

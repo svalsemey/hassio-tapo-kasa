@@ -22,6 +22,7 @@ from custom_components.tapo_kasa.client.errors import (
     TapoKasaRefusedError,
     TapoKasaResponseError,
     TapoKasaStreamBusyError,
+    TapoKasaStreamLockedError,
     TapoKasaTimeoutError,
 )
 from custom_components.tapo_kasa.client.models import TapoKasaCredentials
@@ -566,6 +567,13 @@ async def test_connection_that_never_opens(clock: LoopClock) -> None:
             id="forbidden-account",
         ),
         pytest.param(
+            {"locked": True},
+            TapoKasaStreamLockedError,
+            None,
+            OPEN[:1],
+            id="locked",
+        ),
+        pytest.param(
             {"statuses": {"SETUP": 0}},
             TapoKasaStreamBusyError,
             TapoKasaConnectionError,
@@ -741,13 +749,18 @@ async def test_answers_with_little_in_them(clock: LoopClock) -> None:
 
 
 async def test_other_messages_are_dropped(clock: LoopClock) -> None:
-    """Test that only the final answer to the last request counts, and once."""
-    late = _reply(status="500 Late").replace("#", "0")
+    """Test that only the final answer to the last request counts, and once.
+
+    An answer that grants something has the number of its request, and an error
+    that comes while nothing is asked is about nothing.
+    """
+    late = _reply("Session: 11", body="v=0\r\n").replace("#", "0")
     asked = "OPTIONS * RTSP/1.0\r\nCSeq: #\r\n\r\n"
     device = Script(
         late
         + asked
         + _reply(status="100 Continue")
+        + _reply(status="302 Found").replace("#", "0")
         + _reply(body=DESCRIPTION)
         + _reply(status="500 Again"),
         late + _reply("Session: 77"),
@@ -758,6 +771,139 @@ async def test_other_messages_are_dropped(clock: LoopClock) -> None:
     assert type(await _async_error(task)) is TapoKasaStreamBusyError
     assert len(sink.tracks) == 1
     assert device.methods == ["DESCRIBE", "SETUP", "PLAY", TEARDOWN]
+    assert "Session: 77\r\n" in device.requests[-1]
+
+
+# What stands for the number of a request in an error a device numbers wrongly.
+WRONG_NUMBERS: Final = pytest.mark.parametrize(
+    ("number", "instead"),
+    [
+        pytest.param("CSeq: #\r\n", "", id="no-number"),
+        pytest.param("#", "1", id="number-of-another-request"),
+        pytest.param("#", "", id="empty-number"),
+    ],
+)
+
+
+@WRONG_NUMBERS
+@pytest.mark.parametrize(
+    ("played", "expected"),
+    [
+        pytest.param([], TapoKasaResponseError, id="describe"),
+        pytest.param(
+            [_reply(body=DESCRIPTION)],
+            TapoKasaStreamBusyError,
+            id="setup",
+        ),
+        pytest.param(
+            [_reply(body=DESCRIPTION), _reply("Session: 77")],
+            TapoKasaStreamBusyError,
+            id="play",
+        ),
+    ],
+)
+async def test_error_with_a_wrong_number(
+    clock: LoopClock,
+    played: list[str],
+    expected: type[TapoKasaError],
+    number: str,
+    instead: str,
+) -> None:
+    """Test that an error is taken at once whatever request it says it is about.
+
+    The requests before it were numbered so that none of them has the number
+    the error gives.
+    """
+    refusal = _reply(status="400 Bad Request").replace(number, instead)
+    device = Script(_challenge("first"), *played, refusal)
+    task, _ = _start(device.async_connect)
+
+    assert type(await _async_error(task)) is expected
+    assert len(device.requests) - device.methods.count(TEARDOWN) == len(played) + 2
+
+
+@WRONG_NUMBERS
+async def test_refused_sign_of_life_with_a_wrong_number(
+    clock: LoopClock, number: str, instead: str
+) -> None:
+    """Test that a session ends with the refusal of its sign of life, not later."""
+    device = Script(
+        _reply(body=DESCRIPTION),
+        _reply("Session: 77;timeout=6"),
+        _reply(),
+        _reply(status="454 Session Not Found").replace(number, instead),
+    )
+    task, _ = _start(device.async_connect)
+    await clock.async_pass(2)
+
+    assert type(await _async_error(task)) is TapoKasaResponseError
+    assert device.methods == ["DESCRIBE", "SETUP", "PLAY", "OPTIONS", TEARDOWN]
+
+
+async def test_login_asked_for_with_a_wrong_number(clock: LoopClock) -> None:
+    """Test that a login is answered whatever the number of its challenge."""
+    device = Script(
+        _challenge("first").replace("CSeq: #\r\n", ""),
+        _reply(body=DESCRIPTION),
+        _challenge("second").replace("#", "1"),
+    )
+    task, sink = _start(device.async_connect)
+    await async_settle()
+
+    assert len(sink.tracks) == 1
+    assert [re.findall(r'nonce="(\w+)"', request) for request in device.requests] == [
+        [],
+        ["first"],
+        ["first"],
+        ["second"],
+    ]
+    await _async_cancel(task)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["Server is locked", "server is LOCKED", "Locked", "Service locked (retry later)"],
+)
+@pytest.mark.parametrize(
+    "played",
+    [
+        pytest.param([], id="describe"),
+        pytest.param([_challenge("first")], id="login"),
+        pytest.param([_challenge("first"), _reply(body=DESCRIPTION)], id="setup"),
+        pytest.param([_reply(body=DESCRIPTION), _reply("Session: 77")], id="play"),
+    ],
+)
+async def test_locked_device(clock: LoopClock, played: list[str], reason: str) -> None:
+    """Test that a lock is told by its words at each step, and never as a full device."""
+    device = Script(*played, _reply(status=f"400 {reason}").replace("CSeq: #\r\n", ""))
+    task, _ = _start(device.async_connect)
+
+    error = await _async_error(task)
+    assert type(error) is TapoKasaStreamLockedError
+    assert error.__cause__ is None
+    assert len(device.requests) - device.methods.count(TEARDOWN) == len(played) + 1
+
+
+async def test_device_locked_while_it_plays(clock: LoopClock) -> None:
+    """Test that a session whose sign of life meets a lock ends with it."""
+    camera = FakeRtspCamera()
+    task, _ = await _async_play(camera)
+    camera.locked = True
+    await clock.async_pass(PACE - 2)
+    camera.send()
+    await clock.async_pass(2)
+
+    assert type(await _async_error(task)) is TapoKasaStreamLockedError
+    assert _methods(camera) == [*OPEN, "OPTIONS", TEARDOWN]
+    _assert_nothing_left(clock, camera)
+
+
+@pytest.mark.parametrize("reason", ["Bad Request", "Blocked", ""])
+async def test_refusal_that_is_no_lock(clock: LoopClock, reason: str) -> None:
+    """Test that an error of the same status without the word is no lock."""
+    device = Script(_reply(status=f"400 {reason}"))
+    task, _ = _start(device.async_connect)
+    assert type(await _async_error(task)) is TapoKasaResponseError
 
 
 async def test_renewed_challenge(clock: LoopClock) -> None:

@@ -240,8 +240,28 @@ Camera account refused or stream not opened:
   account.
 - *The device refused the camera account, check it in the Tapo app and
   reconfigure the entry*: the account was changed or deleted in the Tapo app.
-  Enter the new one with **⋮ → Reconfigure**. The live video asks the camera
-  again after a minute at the soonest, since a camera counts the wrong logins.
+  Enter the new one with **⋮ → Reconfigure**: the live video then asks the camera
+  at once. Otherwise it asks again after a minute, then 5, then every 15, since a
+  camera counts the wrong logins. If you only put the account right in the Tapo
+  app, reload the entry with **⋮ → Reload** so as not to wait. If the account is
+  the right one, restart the camera: a few refuse it until then.
+- *The camera locked its video after too many failed logins …*: the camera
+  refuses everybody for a while, even with the right account. Another program may
+  be the cause: a recorder, or another Home Assistant, that still uses an old
+  password.
+  1. Stop that program, or give it the right camera account.
+  2. Restart the camera with its *Restart* button or by its power supply.
+  3. If the account of the camera changed, enter it with **⋮ → Reconfigure**. A
+     locked camera refuses that form as well, so restart the camera first.
+
+  Open the live video again once the camera has restarted. Without a restart,
+  the lock often lasts half an hour, sometimes much longer. Home Assistant then
+  asks the camera after 5 minutes, then 10, 20, and every 40, so as not to
+  prolong the lock.
+- *The device turned the connection down, and may have locked its video …*, when
+  you enter the camera account: follow the first two steps above, then send the
+  form again.
+  If a restart changes nothing, create the camera account anew in the Tapo app.
 - *The video stream of the device could not be opened*: check that the
   camera account exists and that port 554 of the device is reachable; a
   camera already streaming to several viewers may refuse another one.
@@ -267,6 +287,8 @@ Camera account refused or stream not opened:
   reason:
   - *The device serves no more viewers*: see *The camera serves too many
     viewers already* above.
+  - *The device locked its video after refused logins*: see *The camera locked
+    its video after too many failed logins* above.
   - *The device sends no picture*: see *The camera opened its video but sends
     no picture* above.
   - *DESCRIBE failed with code 401*, or *403*: see *The device refused the
@@ -691,7 +713,7 @@ the clock or the recordings, are described in its section above.
 | *A device suspended its logins without telling for how long, no login is sent to it for 30 minutes* | The device locked its login after a few refused attempts | Wait, and see [Credentials and logins](#credentials-and-logins) |
 | *Events of … are not received: …* | A first attempt to receive the detections of a camera failed. It is repeated by itself | Nothing, unless the repair *Detections of … are not received* follows: see [Detections](#detections) |
 | *Events of … are shared with another client: some detections arrive late or never* | Something else has received a part of the detections of the camera for 10 to 20 minutes. The repair *Some detections of … may be missed* comes with it | Keep a single receiver: see [Detections](#detections) |
-| *Live video … of … is not received: …* | The live video stopped, or did not open, twice in a row, or the camera account was refused. The reason follows. Each reason is told once until the entry is set up again | Look up the reason in the list of [Camera account and streams](#camera-account-and-streams) |
+| *Live video … of … is not received: …* | The live video stopped, or did not open, twice in a row, or the camera refused its account or locked its video. The reason follows. Each reason is told once until the entry is set up again | Look up the reason in the list of [Camera account and streams](#camera-account-and-streams) |
 | *Pairing with … failed: …* | The search started with *Pair new device* stopped, for the reason given | Check that the hub is available, put the device in pairing mode again, then press the button again |
 | *Batches refused by the device, given up for … queries or … seconds*, or the same about *Batches relayed to a child* or *Batches of relays to several children* | The device refused several requests sent at once: they are sent one by one for a while, which is slower | Nothing |
 | *Trigger log of … not read: …* or *Trigger logs of the devices paired with … not read: …* | The presses, turns and detections of the devices paired with the hub could not be read twice in a row. They are asked for again by itself | Check that the hub is available. What is older than 2 minutes when the hub answers again is not fired |

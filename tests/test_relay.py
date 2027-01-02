@@ -24,7 +24,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .conftest import ENTRY_ID, HUB_FIXTURE, setup_integration
+from .conftest import ENTRY_ID, HUB_FIXTURE, missed_refresh, setup_integration
 from .fake_device import FakeDevice
 from .wire_passthrough import HOST
 
@@ -114,6 +114,24 @@ async def test_relay_of_an_entry(
 
     assert await hass.config_entries.async_unload(ENTRY_ID)
     relay.close.assert_called_once_with()
+
+
+async def test_pauses_ended_by_the_return_of_the_device(
+    hass: HomeAssistant, relay: Mock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a device that answers again is asked for its video at once.
+
+    It may have restarted, which ends the lock it puts on its video.
+    """
+    await setup_integration(hass, mock_config_entry)
+    (coordinator,) = mock_config_entry.runtime_data.coordinators.values()
+    await coordinator.async_refresh()
+    with missed_refresh(coordinator):
+        await coordinator.async_refresh()
+    relay.end_pauses.assert_not_called()
+
+    await coordinator.async_refresh()
+    relay.end_pauses.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
